@@ -22,6 +22,10 @@ const mocks = vi.hoisted(() => ({
   sendEmail: vi.fn(),
   ensureCognitoUser: vi.fn(),
   refundCreate: vi.fn(),
+  piRetrieve: vi.fn(),
+  piCancel: vi.fn(),
+  piCapture: vi.fn(),
+  sendNotConfirmed: vi.fn(),
   syncChargeRefunds: vi.fn(),
   syncDispute: vi.fn(),
   pendingOrder: { findUnique: vi.fn(), deleteMany: vi.fn() },
@@ -40,6 +44,7 @@ vi.mock("@/lib/stripe", () => ({
   getStripe: () => ({
     webhooks: { constructEvent: mocks.constructEvent },
     refunds: { create: mocks.refundCreate },
+    paymentIntents: { retrieve: mocks.piRetrieve, cancel: mocks.piCancel, capture: mocks.piCapture },
   }),
 }));
 
@@ -59,6 +64,7 @@ vi.mock("@/lib/prisma", () => ({
 
 vi.mock("@/lib/email", () => ({
   sendRegistrationConfirmationEmail: mocks.sendEmail,
+  sendEntryNotConfirmedEmail: mocks.sendNotConfirmed,
 }));
 
 vi.mock("@/lib/payment-adjustments", () => ({
@@ -145,6 +151,9 @@ beforeEach(() => {
   mocks.notification.create.mockResolvedValue({});
   mocks.userNotification.create.mockResolvedValue({});
   mocks.refundCreate.mockResolvedValue({ id: "re_123" });
+  mocks.piCancel.mockResolvedValue({ id: "pi_auth", status: "canceled" });
+  mocks.piCapture.mockResolvedValue({ id: "pi_auth", status: "succeeded" });
+  mocks.sendNotConfirmed.mockResolvedValue(undefined);
   mocks.organiserBlock.findFirst.mockResolvedValue(null);
   mocks.pendingOrder.findUnique.mockResolvedValue(null);
   mocks.pendingOrder.deleteMany.mockResolvedValue({ count: 1 });
@@ -769,3 +778,144 @@ describe("POST /api/stripe/webhook", () => {
   });
 });
 
+// #569: checkout authorises the card and the webhook captures it only once the
+// entry is saved, so a place that sold out mid-checkout is never charged.
+describe("authorise, then capture (#569)", () => {
+  const authorised = (overrides: Record<string, unknown> = {}) => ({
+    id: "pi_auth",
+    status: "requires_capture",
+    amount: 10540,
+    amount_capturable: 10540,
+    amount_received: 0,
+    currency: "aud",
+    metadata: metadata(ONE_PARTICIPANT),
+    ...overrides,
+  });
+
+  const soldOut = () => {
+    mocks.event.findUnique.mockResolvedValue({
+      ...approvedEvent,
+      cap: 1,
+      waves: [{ label: "General", price: "100.00", qty: 1 }],
+    });
+    // Idempotency under the lock sees nothing, then the event is already full.
+    mocks.registration.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+    mocks.registration.groupBy.mockResolvedValue([{ waveLabel: "General", _count: { _all: 1 } }]);
+  };
+
+  it("saves the entry, then captures the card before the transaction commits", async () => {
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+    const res = await post({ type: "payment_intent.amount_capturable_updated" });
+    expect(res.status).toBe(200);
+
+    expect(mocks.registration.createMany.mock.calls[0][0].data[0]).toMatchObject({
+      status: "CONFIRMED",
+      amountCents: 10000,
+      stripePaymentIntentId: "pi_auth",
+    });
+    expect(mocks.piCapture).toHaveBeenCalledWith(
+      "pi_auth",
+      {},
+      expect.objectContaining({ idempotencyKey: "capture-order-pi_auth" }),
+    );
+    expect(mocks.piCapture.mock.invocationCallOrder[0])
+      .toBeGreaterThan(mocks.registration.createMany.mock.invocationCallOrder[0]);
+    expect(mocks.notification.create).toHaveBeenCalled();
+    expect(mocks.piCancel).not.toHaveBeenCalled();
+    expect(mocks.refundCreate).not.toHaveBeenCalled();
+  });
+
+  it("releases the hold instead of charging when the event sold out mid-checkout", async () => {
+    soldOut();
+    mocks.piRetrieve.mockResolvedValue(authorised());
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+    const res = await post({ type: "payment_intent.amount_capturable_updated" });
+    expect(res.status).toBe(200);
+
+    expect(mocks.registration.createMany.mock.calls[0][0].data[0].status).toBe("CANCELLED");
+    expect(mocks.piCancel).toHaveBeenCalledWith("pi_auth");
+    expect(mocks.piCapture).not.toHaveBeenCalled();
+    expect(mocks.refundCreate).not.toHaveBeenCalled();
+    expect(mocks.notification.create).not.toHaveBeenCalled();
+    expect(mocks.sendNotConfirmed).toHaveBeenCalledWith(
+      "jordan@example.com",
+      expect.objectContaining({ reason: "This event is sold out.", charged: false, amountCents: 10540 }),
+    );
+  });
+
+  it("fails the delivery and announces nothing when the capture fails, so Stripe retries", async () => {
+    mocks.piCapture.mockRejectedValue(new Error("Stripe timed out"));
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+    const res = await post({ type: "payment_intent.amount_capturable_updated" });
+    expect(res.status).toBe(500);
+    expect(mocks.notification.create).not.toHaveBeenCalled();
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+    expect(mocks.piCancel).not.toHaveBeenCalled();
+  });
+
+  it("checks the authorised amount, since nothing has been received yet", async () => {
+    mocks.piRetrieve.mockResolvedValue(authorised({ amount_capturable: 999 }));
+    signedEvent(authorised({ amount_capturable: 999 }), "payment_intent.amount_capturable_updated");
+
+    await post({ type: "payment_intent.amount_capturable_updated" });
+    expect(mocks.piCapture).not.toHaveBeenCalled();
+    expect(mocks.piCancel).toHaveBeenCalledWith("pi_auth");
+    expect(mocks.sendNotConfirmed).toHaveBeenCalledWith(
+      "jordan@example.com",
+      expect.objectContaining({ charged: false }),
+    );
+  });
+
+  it("does nothing on a redelivery after the hold was already released", async () => {
+    mocks.registration.findMany.mockResolvedValue([{ status: "CANCELLED", stripeRefundId: null }]);
+    mocks.piRetrieve.mockResolvedValue(authorised({ status: "canceled", amount_capturable: 0 }));
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+    const res = await post({ type: "payment_intent.amount_capturable_updated" });
+    expect(res.status).toBe(200);
+    expect(mocks.piCancel).not.toHaveBeenCalled();
+    expect(mocks.refundCreate).not.toHaveBeenCalled();
+    expect(mocks.sendNotConfirmed).not.toHaveBeenCalled();
+    expect(mocks.registration.createMany).not.toHaveBeenCalled();
+  });
+
+  it("does not confirm again when payment_intent.succeeded follows our capture", async () => {
+    mocks.registration.findMany.mockResolvedValue([{ status: "CONFIRMED", stripeRefundId: null }]);
+    signedEvent(authorised({ status: "succeeded", amount_capturable: 0, amount_received: 10540 }));
+
+    const res = await post({ type: "payment_intent.succeeded" });
+    expect(res.status).toBe(200);
+    expect(mocks.registration.createMany).not.toHaveBeenCalled();
+    expect(mocks.piCapture).not.toHaveBeenCalled();
+    expect(mocks.refundCreate).not.toHaveBeenCalled();
+  });
+
+  it("refunds instead when the card turns out to have been captured already", async () => {
+    // A capture that went through in a transaction that then failed to commit.
+    soldOut();
+    mocks.piRetrieve.mockResolvedValue(authorised({ status: "succeeded", amount_capturable: 0, amount_received: 10540 }));
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+    await post({ type: "payment_intent.amount_capturable_updated" });
+    expect(mocks.piCancel).not.toHaveBeenCalled();
+    expect(mocks.refundCreate).toHaveBeenCalledTimes(1);
+    expect(mocks.sendNotConfirmed).toHaveBeenCalledWith(
+      "jordan@example.com",
+      expect.objectContaining({ charged: true }),
+    );
+  });
+
+  it("emails the athlete once, not on a retry that finishes an earlier claim", async () => {
+    // An earlier delivery wrote the claim; this one only finishes the release.
+    mocks.registration.findMany.mockResolvedValue([{ status: "CANCELLED", stripeRefundId: null }]);
+    mocks.piRetrieve.mockResolvedValue(authorised());
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+    await post({ type: "payment_intent.amount_capturable_updated" });
+    expect(mocks.piCancel).toHaveBeenCalledWith("pi_auth");
+    expect(mocks.sendNotConfirmed).not.toHaveBeenCalled();
+  });
+});

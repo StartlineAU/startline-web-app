@@ -121,6 +121,11 @@ export async function POST(req: NextRequest) {
       // card number / expiry / CVC, no multi-method accordion).
       // @ts-expect-error v23 types describe the newer API; the pinned version still accepts this.
       payment_method_types: ["card"],
+      // Authorise now, capture once the entries are saved (#569). The capacity
+      // check above does not hold a place, so the event can fill while the
+      // athlete is at the card form. Then the hold is released instead of the
+      // athlete being charged and refunded. lib/paid-order-confirm.ts captures.
+      capture_method: "manual",
       ...(useConnect
         ? {
             // Booking fee plus the Stripe fee estimate: Stripe debits its

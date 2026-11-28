@@ -1791,6 +1791,15 @@ function RegisterContent() {
                     setStep(1);
                   }}
                   onConfirmed={onConfirmed}
+                  onNotConfirmed={(message) => {
+                    // The hold is released and this PaymentIntent is spent.
+                    // Dropping it shows the "couldn't start" panel, whose Try
+                    // again starts a fresh checkout and re-checks capacity.
+                    setClientSecret("");
+                    setServerTotal(null);
+                    setError(message);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
                   onError={setError}
                 />
               )
