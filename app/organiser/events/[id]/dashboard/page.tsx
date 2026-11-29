@@ -156,6 +156,7 @@ function EventDashboardInner({
   const [annBody,     setAnnBody]       = useState("");
   const [posting,     setPosting]       = useState(false);
   const [postError,   setPostError]     = useState("");
+  const [postNotice,  setPostNotice]    = useState("");
 
   const [delAnn,    setDelAnn]    = useState<Announcement | null>(null);
   const [deleting,  setDeleting]  = useState(false);
@@ -238,6 +239,7 @@ function EventDashboardInner({
 
   const postAnnouncement = async () => {
     setPostError("");
+    setPostNotice("");
     if (!annTitle.trim()) { setPostError("Title is required."); return; }
     if (!stripHtml(annBody)) { setPostError("Message is required."); return; }
     setPosting(true);
@@ -247,9 +249,15 @@ function EventDashboardInner({
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({ title: annTitle, body: annBody }),
       });
-      const ann = await res.json() as Announcement & { error?: string };
+      const ann = await res.json() as Announcement & { error?: string; emailed?: number };
       if (!res.ok) { setPostError(ann.error ?? "Failed to post announcement."); return; }
-      setData(d => d ? { ...d, announcements: [ann, ...d.announcements] } : d);
+      const { emailed = 0, ...created } = ann;
+      setData(d => d ? { ...d, announcements: [created, ...d.announcements] } : d);
+      setPostNotice(
+        emailed > 0
+          ? `Posted and emailed to ${emailed} ${emailed === 1 ? "athlete" : "athletes"}.`
+          : "Posted.",
+      );
       setAnnTitle("");
       setAnnBody("");
       setPanel(null);
@@ -701,6 +709,12 @@ function EventDashboardInner({
                   )}
                 </div>
 
+                {postNotice && (
+                  <p role="status" data-testid="announcement-post-notice" className="mt-3 text-[12px] text-primary">
+                    {postNotice}
+                  </p>
+                )}
+
                 {announcements.length === 0 ? (
                   <p className="mt-4 text-[13px] text-muted-dark">
                     {finished
@@ -761,6 +775,7 @@ function EventDashboardInner({
             </div>
             <DialogDescription>
               Notify registered athletes about schedule changes, logistics, or event updates.
+              Posting also emails everyone with a confirmed entry.
             </DialogDescription>
           </DialogHeader>
           {postError && (
