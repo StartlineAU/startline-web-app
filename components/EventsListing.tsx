@@ -673,11 +673,13 @@ function EventsListingInner() {
     </div>
   );
 
+  /* No border of its own: the search and the filter row below read as one
+     toolbar, on the same 12px gutter, so their edges line up. */
   const mobileHeader = (
-    <div className="lg:hidden px-4 pt-3 pb-2 border-b border-dark-lighter flex-shrink-0">
+    <div className="lg:hidden px-3 pt-3 flex-shrink-0">
       {mobileSearch ? (
         <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 bg-dark rounded-2xl px-4 py-2.5 border border-dark-lighter focus-within:border-primary transition-colors">
+          <div className="flex items-center gap-2 bg-dark rounded-2xl px-4 h-11 border border-dark-lighter focus-within:border-primary transition-colors">
             <Search className="w-4 h-4 text-muted flex-shrink-0" />
             <EventAutocomplete
               value={whatQuery}
@@ -690,7 +692,7 @@ function EventsListingInner() {
             />
             {whatQuery && <button onClick={() => { setWhatQuery(""); setSelection(null); }} aria-label="Clear event search" className="text-muted flex-shrink-0"><X className="w-4 h-4" /></button>}
           </div>
-          <div className="flex items-center gap-2 bg-dark rounded-2xl px-4 py-2.5 border border-dark-lighter focus-within:border-primary transition-colors">
+          <div className="flex items-center gap-2 bg-dark rounded-2xl px-4 h-11 border border-dark-lighter focus-within:border-primary transition-colors">
             <MapPin className="w-4 h-4 text-muted flex-shrink-0" />
             <div className="flex-1 min-w-0">
               <EventLocationAutocomplete
@@ -850,7 +852,7 @@ function EventsListingInner() {
     /* The sort and filter controls scroll inside their own track so a long sort
        label cannot push Map/List off the right edge of a phone, which is what
        hid the toggle entirely (issue #309). Mirrors the desktop row. */
-    <div className="lg:hidden border-b border-dark-lighter bg-dark-darker px-3 py-2 flex items-center gap-2">
+    <div className="lg:hidden border-b border-dark-lighter px-3 py-2 flex items-center gap-2">
       <div className="flex flex-1 items-center gap-2 overflow-x-auto no-scrollbar min-w-0">
       <FilterTrigger label={shortSortLabel} active={sortBy !== "date"}
         isOpen={openDropdown === "sort-mobile"}
@@ -871,12 +873,9 @@ function EventsListingInner() {
           </span>
         )}
       </button>
-
-      {activeChips.length > 0 && (
-        <button onClick={clearFilters} className="flex-shrink-0 font-headline text-xs font-medium uppercase tracking-widest text-muted hover:text-light transition-colors">
-          Clear All
-        </button>
-      )}
+      {/* Clear All is not in this row. With a filter on it overflowed the
+          track and sat hidden under the Map button; it lives at the end of
+          the active chips row instead, which wraps. */}
       </div>
 
       {/* Outside the scrolling track, so it stays pinned to the right edge
@@ -992,6 +991,11 @@ function EventsListingInner() {
           {chip.label} <X className="w-3 h-3" />
         </button>
       ))}
+      {/* Phones only: the desktop filter row keeps its own Clear All. */}
+      <button onClick={clearFilters} data-testid="mobile-clear-filters"
+        className="lg:hidden px-2 py-1.5 font-headline text-[11px] font-bold uppercase tracking-widest text-muted hover:text-light transition-colors">
+        Clear all
+      </button>
     </div>
   ) : null;
 
