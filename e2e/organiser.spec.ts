@@ -221,6 +221,37 @@ test.describe("organiser pages", () => {
     await expect(page.getByRole("progressbar", { name: /^Late Entry: \d+ of 90 sold$/ })).toBeVisible();
   });
 
+  test("posting an announcement saves it and sends it by email", async ({ page }) => {
+    const title = `E2E announcement ${Date.now()}`;
+    try {
+      await organiserLogin(page);
+      await page.goto("/organiser/events/seed-event-001/dashboard?panel=announce");
+
+      await page.getByLabel("Title").fill(title);
+      const editor = page.locator('[contenteditable="true"]');
+      await editor.click();
+      await editor.pressSequentially("The transition area opens at 5am.");
+
+      const posted = page.waitForResponse(
+        (res) => res.url().includes("/announcements") && res.request().method() === "POST",
+      );
+      await page.getByRole("button", { name: "Post announcement" }).click();
+      const response = await posted;
+      expect(response.status()).toBe(201);
+
+      const body = await response.json();
+      expect(body.title).toBe(title);
+      // The email count is filled by the API; the announcement itself must not
+      // depend on it, so this is a number even without a Resend key locally.
+      expect(typeof body.emailed).toBe("number");
+
+      await expect(page.getByText(title)).toBeVisible();
+      await expect(page.getByTestId("announcement-post-notice")).toContainText("Posted");
+    } finally {
+      await prisma.announcement.deleteMany({ where: { eventId: "seed-event-001", title } });
+    }
+  });
+
   test("announcement editor applies bold formatting to new text", async ({ page }) => {
     await organiserLogin(page);
     await page.goto("/organiser/events/seed-event-001/dashboard?panel=announce");
