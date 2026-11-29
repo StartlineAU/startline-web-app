@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import TotpQrCode from "@/components/TotpQrCode";
-import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldAlert } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldAlert, Check, Copy, KeyRound, QrCode } from "lucide-react";
 import { signIn, signOut, confirmSignIn, fetchAuthSession, setUpTOTP, verifyTOTPSetup, updateMFAPreference } from "aws-amplify/auth";
 import { customerHref } from "@/lib/portal-domains";
 import { usePortalHost } from "@/lib/use-portal-host";
@@ -25,6 +25,9 @@ export default function AdminLoginPage() {
   const [mfaStep,          setMfaStep]          = useState<"none" | "setup" | "challenge">("none");
   const [totpCode,         setTotpCode]         = useState("");
   const [totpSetupUri,     setTotpSetupUri]     = useState<string | null>(null);
+  const [totpSetupSecret,  setTotpSetupSecret]  = useState<string | null>(null);
+  const [showSetupKey,     setShowSetupKey]     = useState(false);
+  const [setupKeyCopied,   setSetupKeyCopied]   = useState(false);
   // Setting up an authenticator for a signed-in admin who had none, as opposed
   // to answering Cognito's own setup challenge during sign-in.
   const [enrolling,        setEnrolling]        = useState(false);
@@ -57,6 +60,8 @@ export default function AdminLoginPage() {
       // signed-in session, rather than sending the admin away.
       const setup = await setUpTOTP();
       setTotpSetupUri(setup.getSetupUri("Startline", email).toString());
+      setTotpSetupSecret(setup.sharedSecret);
+      setShowSetupKey(false);
       setEnrolling(true);
       setMfaStep("setup");
       return;
@@ -91,6 +96,8 @@ export default function AdminLoginPage() {
           : undefined;
         const setupUri = typeof uri === "function" ? uri("Startline").toString() : null;
         setTotpSetupUri(setupUri);
+        setTotpSetupSecret(details?.sharedSecret ?? null);
+        setShowSetupKey(false);
         setMfaStep("setup"); return;
       }
       if (result.nextStep.signInStep === "CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED") {
@@ -247,9 +254,61 @@ export default function AdminLoginPage() {
           </form>
         ) : mfaStep === "setup" && totpSetupUri ? (
           <div className="space-y-5">
-            <div className="flex justify-center">
-              <TotpQrCode uri={totpSetupUri} className="w-48 h-48 rounded-lg" />
+            <div className="space-y-2">
+              <p className="text-[13px] text-muted leading-relaxed">
+                Open your authenticator app and add a new account. Scan the QR code
+                below, then enter the six-digit code it shows.
+              </p>
+              <p className="text-[13px] text-muted leading-relaxed">
+                No authenticator app yet? Install one such as Google Authenticator,
+                Microsoft Authenticator or 1Password first.
+              </p>
             </div>
+
+            {showSetupKey && totpSetupSecret ? (
+              <div className="bg-dark-light rounded-lg p-4 space-y-3">
+                <div>
+                  <p className="font-headline text-[11px] font-bold uppercase tracking-widest text-muted mb-1">
+                    Enter this key manually
+                  </p>
+                  <p className="text-[12px] text-muted leading-relaxed">
+                    Choose &ldquo;Enter a setup key&rdquo; in your authenticator app
+                    and paste this code.
+                  </p>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <code className="font-mono text-[13px] tracking-[0.2em] text-light select-all break-all">
+                    {totpSetupSecret.match(/.{1,4}/g)?.join(" ")}
+                  </code>
+                  <button type="button" aria-label="Copy setup key"
+                    onClick={() => {
+                      navigator.clipboard.writeText(totpSetupSecret).catch(() => {});
+                      setSetupKeyCopied(true);
+                      setTimeout(() => setSetupKeyCopied(false), 2000);
+                    }}
+                    className="shrink-0 text-muted hover:text-primary transition-colors p-1">
+                    {setupKeyCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="font-headline text-[10px] uppercase tracking-widest text-muted-dark">
+                  Treat this key like your password.
+                </p>
+              </div>
+            ) : (
+              <div className="flex justify-center">
+                <TotpQrCode uri={totpSetupUri} className="w-48 h-48 rounded-lg" />
+              </div>
+            )}
+
+            {totpSetupSecret && (
+              <button type="button" onClick={() => setShowSetupKey((shown) => !shown)}
+                className="mx-auto flex items-center justify-center gap-2 font-headline text-[11px] font-bold uppercase tracking-widest text-muted hover:text-primary transition-colors">
+                {showSetupKey
+                  ? <><QrCode className="w-3.5 h-3.5" /> Show QR code</>
+                  : <><KeyRound className="w-3.5 h-3.5" /> Can&rsquo;t scan? Show setup key</>}
+              </button>
+            )}
+
             <form onSubmit={handleMfaSetupConfirm} className="space-y-4">
               <div>
                 <label className="font-headline text-[11px] font-bold uppercase tracking-widest text-muted block mb-2">
