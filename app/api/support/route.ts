@@ -4,7 +4,7 @@ import prisma from "@/lib/prisma";
 import { getUserSession } from "@/lib/amplify-server";
 import { rateLimit } from "@/lib/rate-limit";
 import { assertTurnstile } from "@/lib/turnstile";
-import { changeOfMindQuote } from "@/lib/refund-policy";
+import { changeOfMindQuote, eventHasEnded } from "@/lib/refund-policy";
 import { entryPaidCents } from "@/lib/stripe-refunds";
 import { adminUrl, organiserUrl } from "@/lib/portal-domains";
 import { listAdminReviewRecipients } from "@/lib/admin-notification-recipients";
@@ -56,7 +56,7 @@ async function loadRefundableEntry(
       athleteName: true, detailsPending: true,
       amountCents: true, platformFeeCents: true, feeStructure: true, soldRefundTiers: true,
       stripePaymentIntentId: true,
-      event: { select: { refundTiers: true, status: true } },
+      event: { select: { refundTiers: true, status: true, eventDate: true, endDate: true } },
     },
   });
   if (!entry) return null;
@@ -100,6 +100,13 @@ export async function POST(request: NextRequest) {
     : null;
   if (requestType === "refund") {
     if (!entry) {
+      // A link that no longer verifies is reported as such, not as a missing sign-in.
+      if (refundToken && !linked && !session) {
+        return NextResponse.json(
+          { error: "That refund link no longer matches its entry. Sign in and choose the entry instead." },
+          { status: 401 },
+        );
+      }
       return session
         ? NextResponse.json(
             { error: "You can only request a refund for your own entry, or one you paid for." },
@@ -128,6 +135,15 @@ export async function POST(request: NextRequest) {
     if (entryPaidCents(entry) <= 0) {
       return NextResponse.json(
         { error: "This entry was free. Withdraw from it on your Activity page instead." },
+        { status: 409 },
+      );
+    }
+    // Once the event is over the organiser may already have been paid out, so
+    // a late claim is handled by Startline staff, not raised as a request the
+    // organiser decides (lib/refund-policy.ts, `eventHasEnded`).
+    if (eventHasEnded(entry.event)) {
+      return NextResponse.json(
+        { error: "This event has finished, so it can't be refunded here. If it didn't go ahead as advertised, contact Startline through the Contact page." },
         { status: 409 },
       );
     }

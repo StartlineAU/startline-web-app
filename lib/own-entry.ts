@@ -1,5 +1,3 @@
-import type { Prisma } from "@prisma/client";
-
 /**
  * Whose entry is this? On a group or team purchase the buyer holds every
  * entry under their account (`userId`), but only one of them is theirs to
@@ -16,20 +14,6 @@ export function isOwnEntry(
 ): boolean {
   if (entry.athleteUserId) return entry.athleteUserId === account.sub;
   return !entry.detailsPending && entry.athleteEmail.toLowerCase() === account.email.toLowerCase();
-}
-
-/** The same rule as `isOwnEntry`, as a Prisma filter. */
-export function ownEntryWhere(account: { sub: string; email: string }): Prisma.RegistrationWhereInput {
-  return {
-    OR: [
-      { athleteUserId: account.sub },
-      {
-        athleteUserId: null,
-        detailsPending: false,
-        athleteEmail: { equals: account.email, mode: "insensitive" },
-      },
-    ],
-  };
 }
 
 /**

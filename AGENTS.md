@@ -569,13 +569,25 @@ place it is or the buyer who paid for it can ask (`canRequestRefund` in
 `lib/own-entry.ts`); the refund goes back to the paying card either way. A
 request that names no entry is refused. One open request per entry.
 
+**No requests once the event is over.** `eventHasEnded` (`lib/refund-policy.ts`)
+uses the payout's own rule: `endDate ?? eventDate` before today's Sydney date.
+From then on the organiser may already be paid out, so `/api/support` answers
+409 and points to Contact, the form does not list the entry, and Activity hides
+its "Request a refund" link (`eventEnded` on `/api/user/registrations`). A late
+claim (an event not delivered as advertised) is handled by Startline staff. A
+cancelled event never needs a request: it refunds itself.
+
 A paid entry's confirmation email also carries a "Request a refund" link
 (`/refunds?event=…&t=…`), for an athlete entered under an address they don't
 sign in with. The token is signed like the "Add to my profile" link
 (`ENTRY_CLAIM_SECRET`, `lib/entry-claim-token.ts`) under its own purpose, so
 neither link works as the other. It counts as ownership without signing in,
 stops working once the entry's address changes, and the ticket is recorded
-against the entry's address (`lib/entry-refund-link.ts`). Without the secret
+against the entry's address (`lib/entry-refund-link.ts`). A genuine link to an
+entry that cannot be refunded (already requested or refunded, cancelled,
+finished, free) says why (`refundLinkProblem`) instead of calling the link
+expired or asking for a sign-in; the link is useless after the event, which is
+its effective expiry. Without the secret
 the email goes out with no link. `POST /api/user/registrations/[id]/refund-request`
 answers 409 for a paid entry and still cancels a free one. Issuing the money
 stays with staff on the admin registrations page.

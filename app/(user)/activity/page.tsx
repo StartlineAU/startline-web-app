@@ -554,6 +554,7 @@ function ActivityContent() {
               canAddToProfile: r.canAddToProfile === true,
               ownEntry: r.ownEntry === true,
               canRefund: r.canRefund === true,
+              eventEnded: r.eventEnded === true,
             };
             (meta[r.eventId] ??= []).push(entry);
             regIds.push(r.eventId);

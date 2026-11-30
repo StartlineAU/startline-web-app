@@ -26,6 +26,8 @@ type Entry = {
   /** The athlete whose place it is, or the buyer who paid for it. */
   canRefund: boolean;
   eventCancelled: boolean;
+  /** Past the event's last day (lib/refund-policy.ts, `eventHasEnded`). */
+  eventEnded: boolean;
   event: { title: string; eventDate: string; city: string | null; state: string | null };
 };
 
@@ -53,6 +55,9 @@ function ineligibleReason(entries: Entry[]): string | null {
   if (entries.some((e) => e.status === "REFUND_REQUESTED" || e.status === "REFUNDED")) {
     return "A refund for this event has already been requested.";
   }
+  if (entries.some((e) => e.eventEnded)) {
+    return "This event has finished, so it can't be refunded here. If it didn't go ahead as advertised, contact Startline through the Contact page.";
+  }
   if (entries.every((e) => e.paidCents === 0)) {
     return "This entry was free, so there is nothing to refund. You can withdraw it from Activity.";
   }
@@ -78,11 +83,18 @@ function optionFor(registrationId: string, athleteName: string, event: Entry["ev
   };
 }
 
+/**
+ * What the page found when it checked a refund link. "expired": the link no
+ * longer verifies, so signing in is the way forward. "final": the link is
+ * genuine but its entry cannot be refunded now, and signing in would not change that.
+ */
+export type LinkNotice = { kind: "expired" | "final"; message: string };
+
 export default function RefundForm({
   initialRegistrationId,
   initialEventId,
   linkedEntry,
-  linkExpired,
+  linkNotice,
 }: {
   /** Activity's "Request a refund" link names the entry. */
   initialRegistrationId: string | null;
@@ -93,8 +105,8 @@ export default function RefundForm({
    * athlete's own whichever account they are signed in with, or none.
    */
   linkedEntry: LinkedEntry | null;
-  /** A refund link was followed but no longer matches its entry. */
-  linkExpired: boolean;
+  /** A refund link was followed and its entry cannot be refunded through it. */
+  linkNotice: LinkNotice | null;
 }) {
   const { status, user } = useAuthContext();
   // Captured once: opening the sign-in modal strips the query string, and the
@@ -102,12 +114,13 @@ export default function RefundForm({
   const [wantedRegistrationId] = useState(initialRegistrationId);
   const [wantedEventId] = useState(initialEventId);
   const [linked] = useState(linkedEntry);
+  const [notice] = useState(linkNotice);
 
   const [entries, setEntries] = useState<Entry[] | null>(null);
+  const [accountName, setAccountName] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
   // Both null until edited, so the account's or the entry's details show by default.
   const [nameInput, setName] = useState<string | null>(null);
-  const name = nameInput ?? linked?.athleteName ?? "";
   const [emailInput, setEmail] = useState<string | null>(null);
   const email = emailInput ?? user?.email ?? linked?.athleteEmail ?? "";
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -122,8 +135,9 @@ export default function RefundForm({
     let cancelled = false;
     fetch("/api/user/registrations")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((data: { registrations: Entry[] }) => {
+      .then((data: { name?: string | null; registrations: Entry[] }) => {
         if (cancelled) return;
+        setAccountName(data.name?.trim() || null);
         setEntries(data.registrations);
       })
       .catch(() => { if (!cancelled) setLoadError(true); });
@@ -134,7 +148,7 @@ export default function RefundForm({
   // for someone else on a group purchase (the refund goes to the buyer's card).
   const refundable = useMemo(
     () => (entries ?? []).filter(
-      (r) => r.canRefund && r.status === "CONFIRMED" && r.paidCents > 0 && !r.eventCancelled,
+      (r) => r.canRefund && r.status === "CONFIRMED" && r.paidCents > 0 && !r.eventCancelled && !r.eventEnded,
     ),
     [entries],
   );
@@ -162,6 +176,9 @@ export default function RefundForm({
   const registrationId = pickedId ?? preselected;
   const picked = refundable.find((r) => r.id === registrationId) ?? null;
   const viaLink = !!linked && registrationId === linked.registrationId;
+  // The entry's own name on a link request; otherwise the account's, as the
+  // requester may be the buyer asking for someone else's place.
+  const name = nameInput ?? (viaLink && linked ? linked.athleteName : accountName ?? linked?.athleteName) ?? "";
 
   const wantedNotice = useMemo(() => {
     if (!entries || preselected) return null;
@@ -171,9 +188,25 @@ export default function RefundForm({
     return forWanted.length ? ineligibleReason(forWanted) : null;
   }, [entries, preselected, wantedRegistrationId, wantedEventId]);
 
-  const expiredNotice = linkExpired
-    ? "That refund link no longer matches its entry, usually because the entry's details changed."
-    : null;
+  const linkMessage = notice?.message ?? null;
+
+  // A genuine link to an entry that cannot be refunded: say why, and do not
+  // send the athlete to sign in for an answer that will not change.
+  if (status === "unauthenticated" && notice?.kind === "final") {
+    return (
+      <div className="rounded-xl border border-dark-lighter bg-dark p-6">
+        <Ticket className="w-6 h-6 text-muted" />
+        <h2 className="font-headline text-[20px] font-black uppercase tracking-wide text-light mt-3">Nothing to request</h2>
+        <p data-testid="refund-link-notice" className="text-[14px] text-muted mt-2 leading-relaxed">{notice.message}</p>
+        <Link
+          href="/contact"
+          className="mt-4 inline-flex items-center gap-2 font-headline text-[11px] font-bold uppercase tracking-widest text-primary hover:text-light transition-colors"
+        >
+          Contact Startline <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+    );
+  }
 
   // A refund link is enough on its own: the athlete may have no account at all.
   if (status === "unauthenticated" && !linked) {
@@ -181,7 +214,7 @@ export default function RefundForm({
       <div className="rounded-xl border border-dark-lighter bg-dark p-6">
         <h2 className="font-headline text-[20px] font-black uppercase tracking-wide text-light">Sign in to continue</h2>
         <p className="text-[14px] text-muted mt-2 leading-relaxed">
-          {expiredNotice ? `${expiredNotice} ` : ""}Sign in with the account you entered with and choose the event from your entries.
+          {linkMessage ? `${linkMessage} ` : ""}Sign in with the account you entered with and choose the event from your entries.
         </p>
         <Link
           href="/refunds?signin=true"
@@ -225,7 +258,7 @@ export default function RefundForm({
         <Ticket className="w-6 h-6 text-muted" />
         <h2 className="font-headline text-[20px] font-black uppercase tracking-wide text-light mt-3">No paid entries to refund</h2>
         <p className="text-[14px] text-muted mt-2 leading-relaxed">
-          {wantedNotice ?? "Refunds are for paid entries to events that are still going ahead. Free entries can be withdrawn from Activity."}
+          {wantedNotice ?? linkMessage ?? "Refunds are for paid entries to events that are still going ahead. Free entries can be withdrawn from Activity."}
         </p>
         <Link
           href="/activity"
@@ -287,8 +320,8 @@ export default function RefundForm({
           options={options}
           invalid={!!error && !registrationId}
         />
-        {(wantedNotice ?? expiredNotice) && (
-          <p className="text-[12.5px] text-muted-dark">{wantedNotice ?? expiredNotice}</p>
+        {(wantedNotice ?? linkMessage) && (
+          <p className="text-[12.5px] text-muted-dark">{wantedNotice ?? linkMessage}</p>
         )}
         {picked && (
           <p data-testid="refund-quote" className="text-[12.5px] text-muted-light">
