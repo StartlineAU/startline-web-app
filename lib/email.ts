@@ -9,6 +9,7 @@ import { ReviewReportedEmail } from "@/emails/review-reported";
 import { TeamDetailsNeededEmail } from "@/emails/team-details-needed";
 import { FollowedOrganiserEventEmail } from "@/emails/followed-organiser-event";
 import { EventChangedEmail } from "@/emails/event-changed";
+import { EventAnnouncementEmail } from "@/emails/event-announcement";
 import { RemovedFromEventEmail } from "@/emails/removed-from-event";
 import { EventEditPendingReviewEmail } from "@/emails/event-edit-pending-review";
 import { EventEditDecisionEmail } from "@/emails/event-edit-decision";
@@ -469,6 +470,45 @@ export async function sendEventChangedEmails(items: { to: string; data: EventCha
     items.map(async ({ to, data }) => ({ to, email: await buildEventChangedEmail(data) })),
   );
   return sendEmailBatch(messages, "event changed emails");
+}
+
+// ── Event announcement (athletes) ─────────────────────────────────────────────
+// The organiser posted an announcement for an event this athlete has entered.
+// It is also on their ticket in Activity, so the email links there.
+export interface EventAnnouncementEmailData {
+  athleteName?: string | null;
+  eventTitle: string;
+  organiserName: string;
+  announcementTitle: string;
+  /** Plain text, one line per paragraph or list item. */
+  body: string;
+}
+
+export async function buildEventAnnouncementEmail(
+  data: EventAnnouncementEmailData,
+  { siteUrl = SITE }: { siteUrl?: string } = {},
+): Promise<BuiltEmail> {
+  const rendered = await renderEmail(
+    EventAnnouncementEmail({
+      greeting: firstNameGreeting(data.athleteName),
+      eventTitle: data.eventTitle,
+      organiserName: data.organiserName,
+      announcementTitle: data.announcementTitle,
+      body: data.body,
+      activityUrl: `${siteUrl}/activity`,
+    }),
+  );
+  return { subject: `${data.eventTitle}: ${data.announcementTitle}`, ...rendered };
+}
+
+export async function sendEventAnnouncementEmails(
+  items: { to: string; data: EventAnnouncementEmailData }[],
+): Promise<number> {
+  if (items.length === 0 || !getResend()) return 0;
+  const messages = await Promise.all(
+    items.map(async ({ to, data }) => ({ to, email: await buildEventAnnouncementEmail(data) })),
+  );
+  return sendEmailBatch(messages, "event announcement");
 }
 
 // ── Organiser removed an athlete's entry (#571) ───────────────────────────────
