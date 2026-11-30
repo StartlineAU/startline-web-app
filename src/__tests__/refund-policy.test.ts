@@ -5,6 +5,7 @@ import {
   REFUND_PRESETS,
   daysUntil,
   describeTiers,
+  eventHasEnded,
   matchRefundPreset,
   parseLegacyPolicy,
   parseTiers,
@@ -280,5 +281,23 @@ describe("describeTiersWithDates", () => {
       "30+ days before: full refund.",
       "Under 30 days before: no refund.",
     ]);
+  });
+});
+
+describe("eventHasEnded", () => {
+  it("is false on the day itself and true from the next day", () => {
+    expect(eventHasEnded({ eventDate: "2026-06-01" }, "2026-05-31")).toBe(false);
+    expect(eventHasEnded({ eventDate: "2026-06-01" }, "2026-06-01")).toBe(false);
+    expect(eventHasEnded({ eventDate: "2026-06-01" }, "2026-06-02")).toBe(true);
+  });
+
+  it("counts a multi-day event from its last day", () => {
+    const event = { eventDate: "2026-06-01", endDate: "2026-06-03" };
+    expect(eventHasEnded(event, "2026-06-03")).toBe(false);
+    expect(eventHasEnded(event, "2026-06-04")).toBe(true);
+  });
+
+  it("ignores a time on a stored date", () => {
+    expect(eventHasEnded({ eventDate: "2026-06-01T00:00:00.000Z", endDate: null }, "2026-06-01")).toBe(false);
   });
 });

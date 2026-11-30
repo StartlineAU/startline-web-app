@@ -4,7 +4,7 @@ import prisma from "@/lib/prisma";
 import { getUserSession } from "@/lib/amplify-server";
 import { rateLimit } from "@/lib/rate-limit";
 import { assertTurnstile } from "@/lib/turnstile";
-import { changeOfMindQuote } from "@/lib/refund-policy";
+import { changeOfMindQuote, eventHasEnded } from "@/lib/refund-policy";
 import { entryPaidCents } from "@/lib/stripe-refunds";
 import { adminUrl, organiserUrl } from "@/lib/portal-domains";
 import { listAdminReviewRecipients } from "@/lib/admin-notification-recipients";
@@ -56,7 +56,7 @@ async function loadRefundableEntry(
       athleteName: true, detailsPending: true,
       amountCents: true, platformFeeCents: true, feeStructure: true, soldRefundTiers: true,
       stripePaymentIntentId: true,
-      event: { select: { refundTiers: true } },
+      event: { select: { refundTiers: true, status: true, eventDate: true, endDate: true } },
     },
   });
   if (!entry) return null;
@@ -100,12 +100,28 @@ export async function POST(request: NextRequest) {
     : null;
   if (requestType === "refund") {
     if (!entry) {
+      // A link that no longer verifies is reported as such, not as a missing sign-in.
+      if (refundToken && !linked && !session) {
+        return NextResponse.json(
+          { error: "That refund link no longer matches its entry. Sign in and choose the entry instead." },
+          { status: 401 },
+        );
+      }
       return session
         ? NextResponse.json(
             { error: "You can only request a refund for your own entry, or one you paid for." },
             { status: 403 },
           )
         : NextResponse.json({ error: "Sign in to request a refund." }, { status: 401 });
+    }
+    // Nothing to decide: a cancelled event refunds everyone in full on its own.
+    // Checked before the entry's status, which the cancellation has already
+    // moved to REFUNDED when its refund went through.
+    if (entry.event.status === "CANCELLED") {
+      return NextResponse.json(
+        { error: "This event was cancelled. Everything you paid, booking fee included, is being refunded to your original payment method automatically." },
+        { status: 409 },
+      );
     }
     if (entry.status === "REFUND_REQUESTED") {
       return NextResponse.json(
@@ -119,6 +135,15 @@ export async function POST(request: NextRequest) {
     if (entryPaidCents(entry) <= 0) {
       return NextResponse.json(
         { error: "This entry was free. Withdraw from it on your Activity page instead." },
+        { status: 409 },
+      );
+    }
+    // Once the event is over the organiser may already have been paid out, so
+    // a late claim is handled by Startline staff, not raised as a request the
+    // organiser decides (lib/refund-policy.ts, `eventHasEnded`).
+    if (eventHasEnded(entry.event)) {
+      return NextResponse.json(
+        { error: "This event has finished, so it can't be refunded here. If it didn't go ahead as advertised, contact Startline through the Contact page." },
         { status: 409 },
       );
     }
@@ -138,7 +163,7 @@ export async function POST(request: NextRequest) {
     ? await prisma.event.findUnique({
         where: { id: eventId },
         select: {
-          id: true, title: true, eventDate: true, startsAtUtc: true, organiserId: true, status: true,
+          id: true, title: true, eventDate: true, startsAtUtc: true, organiserId: true,
           organiser: {
             select: {
               email: true, contactEmail: true, notifyManagers: true, pendingClaim: true, orgName: true,
@@ -148,14 +173,6 @@ export async function POST(request: NextRequest) {
         },
       })
     : null;
-
-  if (requestType === "refund" && event?.status === "CANCELLED") {
-    // Nothing to decide: a cancelled event refunds everyone in full on its own.
-    return NextResponse.json(
-      { error: "This event was cancelled. Everything you paid, booking fee included, is being refunded to your original payment method automatically." },
-      { status: 409 },
-    );
-  }
 
   // No 24-hour block here. Inside the cutoff the change-of-mind quote is zero
   // (changeOfMindQuote), but the athlete can still ask: a changed or undelivered

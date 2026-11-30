@@ -312,6 +312,20 @@ export function policyToday(now: Date = new Date()): string {
 }
 
 /**
+ * The event's last day is behind us, by the same Sydney date the payout uses
+ * (`lib/payout.ts` pays an event out once `endDate ?? eventDate` is before
+ * today). A refund is no longer asked for on the Refunds page from then on:
+ * the organiser may already have been paid, so a late claim (an event that
+ * did not go ahead as advertised) goes to Startline through Contact instead.
+ */
+export function eventHasEnded(
+  event: { eventDate: string; endDate?: string | null },
+  today: string = policyToday(),
+): boolean {
+  return (event.endDate ?? event.eventDate).slice(0, 10) < today;
+}
+
+/**
  * The change-of-mind refund owed on one entry when the athlete asks (#492).
  *
  * The policy is the one the entry was sold under when it has been frozen

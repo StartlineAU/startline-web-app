@@ -7,6 +7,7 @@ import {
   changeOfMindQuote,
   daysUntil,
   describeTiers,
+  eventHasEnded,
   parseTiers,
   policyToday,
 } from "@/lib/refund-policy";
@@ -85,6 +86,8 @@ export async function GET() {
   const today = policyToday(now);
 
   return NextResponse.json({
+    // The refund form fills in the requester's name from this.
+    name: session.name ?? null,
     registrations: registrations.map((r) => {
       // What this entry's payer handed over; the fee only when they paid it.
       const paidCents = entryPaidCents(r);
@@ -148,6 +151,8 @@ export async function GET() {
           // Change of mind returns a share of the ticket price, never the booking fee.
           : r.refundAmountCents ?? quote.cents,
         eventCancelled: r.event.status === "CANCELLED",
+        // Past its last day: refunds go through Contact, not the Refunds page.
+        eventEnded: eventHasEnded(r.event, today),
         refundPercent: r.refundPercent ?? quote.percent,
         outsidePolicy: r.refundOutsidePolicy,
         ticketCents: r.amountCents,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import RefundForm from "@/components/refunds/RefundForm";
-import { refundLinkEntry } from "@/lib/entry-refund-link";
+import { REFUND_LINK_PROBLEM_MESSAGE, refundLinkEntry, refundLinkProblem } from "@/lib/entry-refund-link";
 
 // A confirmation email's refund link carries a bearer token for one entry:
 // keep it out of search results and out of the Referer sent to anything the
@@ -23,7 +23,11 @@ export default async function RefundsPage({
   const event = typeof params.event === "string" ? params.event : null;
   const registration = typeof params.registration === "string" ? params.registration : null;
   const token = typeof params.t === "string" ? params.t : null;
-  const linked = token ? await refundLinkEntry(token) : null;
+  const found = token ? await refundLinkEntry(token) : null;
+  // A genuine link to an entry that cannot be refunded any more says why,
+  // rather than calling the link expired or asking for a sign-in.
+  const problem = found ? refundLinkProblem(found) : null;
+  const linked = found && !problem ? found : null;
 
   return (
     <main className="min-h-screen bg-dark-darker pt-24 pb-16">
@@ -35,15 +39,27 @@ export default async function RefundsPage({
         </p>
         <RefundForm
           initialRegistrationId={registration}
-          initialEventId={linked?.event.id ?? event}
+          initialEventId={found?.event.id ?? event}
           linkedEntry={linked && token ? {
             token,
             registrationId: linked.registrationId,
             athleteName: linked.athleteName,
             athleteEmail: linked.athleteEmail,
-            event: linked.event,
+            event: {
+              id: linked.event.id,
+              title: linked.event.title,
+              eventDate: linked.event.eventDate,
+              city: linked.event.city,
+              state: linked.event.state,
+            },
           } : null}
-          linkExpired={!!token && !linked}
+          linkNotice={
+            problem
+              ? { kind: "final", message: REFUND_LINK_PROBLEM_MESSAGE[problem] }
+              : token && !found
+                ? { kind: "expired", message: "That refund link no longer matches its entry, usually because the entry's details changed." }
+                : null
+          }
         />
       </div>
     </main>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireOrganiser } from "@/lib/organiser-api-auth";
 import prisma from "@/lib/prisma";
 import { sanitizeHtml } from "@/lib/sanitize-html";
+import { notifyEventAnnouncement } from "@/lib/notify-event-announcement";
 import { stripHtml } from "@/lib/utils";
 import { idParams } from "@/lib/schemas";
 import { z } from "zod";
@@ -60,7 +61,12 @@ export async function POST(
   try {
     const event = await prisma.event.findUnique({
       where:  { id },
-      select: { organiserId: true, status: true },
+      select: {
+        organiserId: true,
+        status: true,
+        title: true,
+        organiser: { select: { orgName: true, contactName: true, email: true } },
+      },
     });
     if (!event)                            return NextResponse.json({ error: "Not found." },  { status: 404 });
     if (event.organiserId !== session.sub) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
@@ -89,7 +95,20 @@ export async function POST(
       select: { id: true, title: true, body: true, createdAt: true },
     });
 
-    return NextResponse.json(announcement, { status: 201 });
+    // Everyone with a confirmed entry is emailed the announcement as well. A
+    // mail failure is logged inside the helper: the announcement is already
+    // saved and must still appear on every ticket.
+    const organiserName =
+      event.organiser.orgName || event.organiser.contactName || event.organiser.email;
+    const emailed = await notifyEventAnnouncement({
+      eventId:           id,
+      eventTitle:        event.title,
+      organiserName,
+      announcementTitle: announcement.title,
+      announcementBody:  announcement.body,
+    });
+
+    return NextResponse.json({ ...announcement, emailed }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
   }

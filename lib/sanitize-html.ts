@@ -31,3 +31,48 @@ export function stripHtml(html: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+/**
+ * Decode the entities sanitize-html escapes on the way out. The input has
+ * already been through the allow-list, so only these can appear.
+ */
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, entity: string) => {
+    if (entity[0] === "#") {
+      const code = entity[1]?.toLowerCase() === "x"
+        ? parseInt(entity.slice(2), 16)
+        : parseInt(entity.slice(1), 10);
+      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : match;
+    }
+    return ENTITIES[entity.toLowerCase()] ?? match;
+  });
+}
+
+/**
+ * Rich text as plain text, keeping one line per paragraph, heading and list
+ * item. Email bodies are plain text: templates escape what they are given, so
+ * the organiser's markup can never become live HTML in a message.
+ */
+export function richTextToPlainText(html: string): string {
+  const withBreaks = sanitizeHtml(html)
+    .replace(/<\/(?:p|h3|h4|li)>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n");
+  const text = sanitize(withBreaks, {
+    allowedTags: [],
+    allowedAttributes: {},
+    disallowedTagsMode: "discard",
+  });
+  return decodeEntities(text)
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

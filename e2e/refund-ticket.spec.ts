@@ -27,16 +27,19 @@ const EVENT_ID = "seed-event-017";
 // Harper's own paid place, and one Harper bought for a teammate.
 const OWN_ENTRY = "e2e-refund-own";
 const TEAMMATE_ENTRY = "e2e-refund-teammate";
+// A seeded event about a year in the past (seedDate keeps it there).
+const PAST_EVENT_ID = "seed-event-040";
+const PAST_ENTRY = "e2e-refund-past";
 // A paid entry for Harper with a frozen policy, made by this spec.
 const PAYMENT_INTENT = "pi_e2e_refund_queue";
 
 async function cleanUp() {
-  await prisma.supportTicket.deleteMany({ where: { eventId: EVENT_ID } });
+  await prisma.supportTicket.deleteMany({ where: { eventId: { in: [EVENT_ID, PAST_EVENT_ID] } } });
   await prisma.userNotification.deleteMany({
     where: { eventId: EVENT_ID, type: { in: ["REFUND_DECLINED", "REFUND_APPROVED", "REFUND_PROCESSED"] } },
   });
   await prisma.registration.deleteMany({
-    where: { OR: [{ stripePaymentIntentId: PAYMENT_INTENT }, { id: { in: [OWN_ENTRY, TEAMMATE_ENTRY] } }] },
+    where: { OR: [{ stripePaymentIntentId: PAYMENT_INTENT }, { id: { in: [OWN_ENTRY, TEAMMATE_ENTRY, PAST_ENTRY] } }] },
   });
   // /api/support allows 3 requests a minute per caller; several tests here post.
   await prisma.rateLimit.deleteMany({ where: { key: { startsWith: "support:" } } });
@@ -65,17 +68,21 @@ async function harperUserId() {
 }
 
 /** A place Harper paid for, for Harper or for someone else. */
-async function seedEntry(id: string, athlete: { name: string; email: string }) {
-  const event = await prisma.event.findUniqueOrThrow({ where: { id: EVENT_ID }, select: { organiserId: true } });
+async function seedEntry(
+  id: string,
+  athlete: { name: string; email: string },
+  { eventId = EVENT_ID, status = "CONFIRMED" as const }: { eventId?: string; status?: "CONFIRMED" | "REFUND_REQUESTED" } = {},
+) {
+  const event = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { organiserId: true } });
   await prisma.registration.create({
     data: {
       id,
-      eventId: EVENT_ID,
+      eventId,
       organiserId: event.organiserId,
       userId: await harperUserId(),
       athleteName: athlete.name,
       athleteEmail: athlete.email,
-      status: "CONFIRMED",
+      status,
       amountCents: 4500,
       platformFeeCents: 323,
       feeStructure: "athlete",
@@ -349,11 +356,15 @@ test("goodwill refunds the whole ticket price and keeps the booking fee", async 
 
   // The fake payment intent cannot be refunded in Stripe, so the approval
   // stands with the error for Startline to retry, unless Stripe is mocked out.
-  await expect.poll(async () => (await prisma.supportTicket.findUnique({ where: { id: ticket.id } }))?.status)
-    .toMatch(/APPROVED|REFUNDED/);
+  // The route writes APPROVED before it calls Stripe and records the error
+  // after, so wait for the outcome rather than the first status change.
+  await expect.poll(async () => {
+    const t = await prisma.supportTicket.findUnique({ where: { id: ticket.id } });
+    if (t?.status === "REFUNDED") return "settled";
+    return t?.status === "APPROVED" && t.refundError ? "settled" : t?.status;
+  }).toBe("settled");
   const decided = await prisma.supportTicket.findUnique({ where: { id: ticket.id } });
   expect(decided).toMatchObject({ organiserReason: "GOODWILL", refundType: "TICKET" });
-  if (decided?.status === "APPROVED") expect(decided.refundError).toBeTruthy();
 });
 
 test("a buyer can request a refund for a place they paid for on a group ticket", async ({ page }) => {
@@ -487,4 +498,56 @@ test("a refund request without a link needs a signed-in athlete", async ({ page 
     },
   });
   expect(res.status()).toBe(401);
+});
+
+test("a finished event is refused, signed in or through a link, and Activity's link sends nobody there", async ({ page }) => {
+  const harper = { name: "Harper Jones", email: "harper.jones@startline.test" };
+  await seedEntry(PAST_ENTRY, harper, { eventId: PAST_EVENT_ID });
+
+  // Through the confirmation email's link: told why, with no sign-in asked for.
+  const token = signEntryRefund({ registrationId: PAST_ENTRY, athleteEmail: harper.email })!;
+  await page.goto(`/refunds?t=${encodeURIComponent(token)}`);
+  await expect(page.getByTestId("refund-link-notice")).toContainText("This event has finished");
+  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Entry" })).toHaveCount(0);
+
+  // Signed in, the server refuses it whatever the form shows.
+  await asAthlete(page);
+  const res = await page.request.post("/api/support", {
+    data: { ...harper, requestType: "refund", registrationId: PAST_ENTRY, reason: "x" },
+  });
+  expect(res.status()).toBe(409);
+  expect((await res.json()).error).toMatch(/finished/);
+  expect(await prisma.supportTicket.count({ where: { eventId: PAST_EVENT_ID } })).toBe(0);
+
+  // The form does not offer it, and says why when Activity's link named it.
+  await page.goto(`/refunds?registration=${PAST_ENTRY}`);
+  await expect(page.getByText("This event has finished", { exact: false })).toBeVisible({ timeout: 15000 });
+  const entries = await page.request.get("/api/user/registrations");
+  const listed = (await entries.json()).registrations.find((r: { id: string }) => r.id === PAST_ENTRY);
+  expect(listed).toMatchObject({ eventEnded: true });
+});
+
+test("a refund link for a request already in says so, rather than calling the link expired", async ({ page }) => {
+  const lachlan = { name: "Lachlan Teammate", email: "lachlan.teammate@startline.test" };
+  await seedEntry(TEAMMATE_ENTRY, lachlan, { status: "REFUND_REQUESTED" });
+  const token = signEntryRefund({ registrationId: TEAMMATE_ENTRY, athleteEmail: lachlan.email })!;
+
+  await page.goto(`/refunds?t=${encodeURIComponent(token)}`);
+  await expect(page.getByTestId("refund-link-notice")).toContainText("already asked for a refund");
+  await expect(page.getByText("no longer matches", { exact: false })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toHaveCount(0);
+
+  const res = await page.request.post("/api/support", {
+    data: { ...lachlan, requestType: "refund", reason: "x", refundToken: token },
+  });
+  expect(res.status()).toBe(409);
+  expect((await res.json()).error).toMatch(/already asked/);
+});
+
+test("the refund form fills in the signed-in account's name", async ({ page }) => {
+  await seedPaidEntry();
+  await asAthlete(page);
+  await page.goto("/refunds");
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Harper Jones", { timeout: 15000 });
 });
