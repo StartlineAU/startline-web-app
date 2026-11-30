@@ -7,12 +7,14 @@ import {
   changeOfMindQuote,
   daysUntil,
   describeTiers,
+  eventHasEnded,
   parseTiers,
   policyToday,
 } from "@/lib/refund-policy";
 import { checkInWindow } from "@/lib/check-in-window";
 import { entryPaidCents } from "@/lib/stripe-refunds";
 import { isSuggestedByEmail } from "@/lib/profile-history";
+import { canRequestRefund, isOwnEntry } from "@/lib/own-entry";
 
 /** GET — confirmed registrations for the signed-in athlete (wave + bib for Activity). */
 export async function GET() {
@@ -84,6 +86,8 @@ export async function GET() {
   const today = policyToday(now);
 
   return NextResponse.json({
+    // The refund form fills in the requester's name from this.
+    name: session.name ?? null,
     registrations: registrations.map((r) => {
       // What this entry's payer handed over; the fee only when they paid it.
       const paidCents = entryPaidCents(r);
@@ -129,6 +133,10 @@ export async function GET() {
         // this address is offered, never added for them.
         onProfile: r.status === "CONFIRMED" && r.athleteUserId === session.sub,
         canAddToProfile: isSuggestedByEmail(r, { id: session.sub, email: session.email }),
+        // A group purchase lists every place the buyer paid for. The athlete
+        // and the buyer can each ask for a place's refund.
+        ownEntry: isOwnEntry(r, session),
+        canRefund: canRequestRefund(r, session),
         checkedInAt: r.checkedInAt?.toISOString() ?? null,
         checkInState: window.state,
         checkInOpensAt: window.opensAt?.toISOString() ?? null,
@@ -143,6 +151,8 @@ export async function GET() {
           // Change of mind returns a share of the ticket price, never the booking fee.
           : r.refundAmountCents ?? quote.cents,
         eventCancelled: r.event.status === "CANCELLED",
+        // Past its last day: refunds go through Contact, not the Refunds page.
+        eventEnded: eventHasEnded(r.event, today),
         refundPercent: r.refundPercent ?? quote.percent,
         outsidePolicy: r.refundOutsidePolicy,
         ticketCents: r.amountCents,

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 // #492: a refund asked from the athlete's own entry is linked to it, takes the
@@ -41,6 +41,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { POST } from "@/app/api/support/route";
+import { signEntryRefund } from "@/lib/entry-claim-token";
 
 const REG = "0b5b8f4e-3a3c-4c55-9d2a-3f6f2b0d1a11";
 // Far enough out that the 24-hour cutoff never applies.
@@ -75,7 +76,11 @@ const ownEntry = (over: Record<string, unknown> = {}) => ({
   // Sold under: half back two weeks out.
   soldRefundTiers: [{ daysBefore: 14, percent: 50 }],
   stripePaymentIntentId: "pi_1",
-  event: { refundTiers: [{ daysBefore: 30, percent: 100 }] },
+  // Every field both loaders read: the route's own and the refund link's.
+  event: {
+    id: "evt-1", title: "Harbour 10K", city: "Sydney", state: "NSW",
+    refundTiers: [{ daysBefore: 30, percent: 100 }], status: "APPROVED", eventDate: EVENT_DATE, endDate: null,
+  },
   ...over,
 });
 
@@ -155,9 +160,18 @@ describe("POST /api/support with an entry", () => {
     expect(mocks.$transaction).not.toHaveBeenCalled();
   });
 
-  it("hides someone else's entry", async () => {
+  it("refuses an entry the caller neither raced nor paid for", async () => {
     mocks.registration.findUnique.mockResolvedValue(ownEntry({ userId: "user-2", athleteEmail: "sam@startline.test" }));
-    expect((await post(body())).status).toBe(404);
+    expect((await post(body())).status).toBe(403);
+    expect(mocks.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("lets the buyer ask for a place they paid for on a group ticket", async () => {
+    mocks.registration.findUnique.mockResolvedValue(
+      ownEntry({ userId: "user-1", athleteUserId: null, athleteEmail: "sam@startline.test" }),
+    );
+    expect((await post(body())).status).toBe(200);
+    expect(mocks.$transaction).toHaveBeenCalled();
   });
 
   it("refuses a second request on the same entry", async () => {
@@ -178,10 +192,82 @@ describe("POST /api/support with an entry", () => {
     expect(mocks.tx.supportTicket.create).not.toHaveBeenCalled();
   });
 
-  it("still takes a refund request described by hand, unlinked", async () => {
+  it("refuses a refund request that names no entry", async () => {
     const res = await post(body({ registrationId: undefined, eventName: "Harbour 10K" }));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
+    expect(mocks.supportTicket.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses an entry whose event has finished, before any ticket", async () => {
+    mocks.registration.findUnique.mockResolvedValue(
+      ownEntry({ event: { ...ownEntry().event, eventDate: "2000-01-01", endDate: null } }),
+    );
+    const res = await post(body());
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/finished/);
     expect(mocks.$transaction).not.toHaveBeenCalled();
-    expect(mocks.supportTicket.create.mock.calls[0][0].data).not.toHaveProperty("registrationId");
+  });
+
+  it("counts a multi-day event as finished only after its last day", async () => {
+    mocks.registration.findUnique.mockResolvedValue(
+      ownEntry({ event: { ...ownEntry().event, eventDate: "2000-01-01", endDate: EVENT_DATE } }),
+    );
+    expect((await post(body())).status).toBe(200);
+  });
+});
+
+describe("POST /api/support with a confirmation email's refund link", () => {
+  const ALT = "harper.alt@startline.test";
+  // Entered under an address the athlete does not sign in with.
+  const linkedEntry = (over: Record<string, unknown> = {}) =>
+    ownEntry({ userId: "buyer-1", athleteUserId: null, athleteEmail: ALT, ...over });
+
+  beforeEach(() => {
+    vi.stubEnv("ENTRY_CLAIM_SECRET", "test-secret");
+    mocks.getUserSession.mockResolvedValue(null);
+    mocks.registration.findUnique.mockResolvedValue(linkedEntry());
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  const token = () => signEntryRefund({ registrationId: REG, athleteEmail: ALT })!;
+
+  it("proves the entry without a sign-in, and records the entry's own address", async () => {
+    const res = await post(body({ refundToken: token(), email: "someone@else.test" }));
+    expect(res.status).toBe(200);
+    expect(mocks.tx.supportTicket.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ registrationId: REG, email: ALT }),
+      select: { id: true, createdAt: true },
+    });
+    expect(mocks.sendRefundDecisionEmail).toHaveBeenCalledWith(ALT, expect.anything());
+  });
+
+  it("says the request is already in, not that a sign-in is needed", async () => {
+    mocks.registration.findUnique.mockResolvedValue(linkedEntry({ status: "REFUND_REQUESTED" }));
+    const res = await post(body({ refundToken: token() }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/already asked/);
+  });
+
+  it("refuses a finished event through the link too", async () => {
+    mocks.registration.findUnique.mockResolvedValue(
+      linkedEntry({ event: { ...ownEntry().event, eventDate: "2000-01-01" } }),
+    );
+    const res = await post(body({ refundToken: token() }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/finished/);
+  });
+
+  it("reports a link that no longer matches its entry", async () => {
+    mocks.registration.findUnique.mockResolvedValue(linkedEntry({ athleteEmail: "new.member@startline.test" }));
+    const res = await post(body({ refundToken: token() }));
+    expect(res.status).toBe(401);
+    expect((await res.json()).error).toMatch(/no longer matches/);
+    expect(mocks.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("never stretches one entry's link to another entry", async () => {
+    const res = await post(body({ refundToken: token(), registrationId: "another-entry" }));
+    expect(res.status).toBe(401);
+    expect(mocks.$transaction).not.toHaveBeenCalled();
   });
 });

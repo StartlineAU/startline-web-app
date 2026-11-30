@@ -30,6 +30,15 @@ export type RegMeta = {
   /** This entry is on the athlete's public race history. */
   onProfile?: boolean;
   /**
+   * This place is the athlete's own, not one they bought for someone else on
+   * a group or team purchase. Only their own entry can be refunded.
+   */
+  ownEntry?: boolean;
+  /** The athlete or the buyer of this place, so they can ask for its refund. */
+  canRefund?: boolean;
+  /** The event's last day has passed: a refund is no longer asked for on the Refunds page. */
+  eventEnded?: boolean;
+  /**
    * Someone else entered the athlete under their email. Race history is
    * opt-in (#598), so Activity offers it rather than adding it for them.
    */
