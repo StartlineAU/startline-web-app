@@ -817,7 +817,8 @@ describe("authorise, then capture (#569)", () => {
     expect(mocks.piCapture).toHaveBeenCalledWith(
       "pi_auth",
       {},
-      expect.objectContaining({ idempotencyKey: "capture-order-pi_auth" }),
+      // No client-side retries: three timeouts in a row would outlast the transaction.
+      expect.objectContaining({ idempotencyKey: "capture-order-pi_auth", maxNetworkRetries: 0 }),
     );
     expect(mocks.piCapture.mock.invocationCallOrder[0])
       .toBeGreaterThan(mocks.registration.createMany.mock.invocationCallOrder[0]);

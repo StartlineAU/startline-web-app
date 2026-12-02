@@ -241,18 +241,29 @@ export async function confirmPaidOrder(paymentIntent: Stripe.PaymentIntent): Pro
 }
 
 /**
- * Shorter than the transaction's own timeout in registration-confirm, so a
- * slow Stripe gives up first and the entries roll back cleanly.
+ * Half the transaction's own timeout in registration-confirm, so a slow Stripe
+ * normally gives up first and the entries roll back cleanly.
  */
 const CAPTURE_TIMEOUT_MS = 10_000;
 
 async function capturePayment(paymentIntentId: string): Promise<void> {
   // The key makes a retried capture after a commit failure return the first
   // capture rather than erroring, so the retry can commit the entries.
+  //
+  // No client-side retries: stripe-node retries network errors twice by
+  // default, which would let one capture run three timeouts long and outlast
+  // the transaction. The webhook's own retry is the retry. If the transaction
+  // still times out first (a long wait for the event lock), a capture that
+  // went through is replayed by the idempotency key on that retry, or refunded
+  // if the place has gone meanwhile.
   await getStripe().paymentIntents.capture(
     paymentIntentId,
     {},
-    { idempotencyKey: `capture-order-${paymentIntentId}`, timeout: CAPTURE_TIMEOUT_MS },
+    {
+      idempotencyKey: `capture-order-${paymentIntentId}`,
+      timeout: CAPTURE_TIMEOUT_MS,
+      maxNetworkRetries: 0,
+    },
   );
 }
 

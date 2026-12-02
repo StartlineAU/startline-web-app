@@ -165,9 +165,14 @@ event can fill while the athlete is at the card form.
   captured is refunded instead (`undoRefusedPayment`).
 - It runs on `payment_intent.amount_capturable_updated`, and on
   `payment_intent.succeeded` for intents captured another way. The pay step and
-  the 3-D Secure return page poll `/api/checkout/status`, which runs the same
-  confirm itself if the webhook has not, so a late delivery does not strand
-  the athlete.
+  the 3-D Secure return page poll `/api/checkout/status`. That route runs the
+  same confirm itself if the webhook has not, but only once the authorisation
+  is 10 s old, so a late delivery does not strand the athlete. Confirming on the
+  first poll would race every webhook, creating guest accounts twice and
+  doubling contention for the event lock.
+- The capture is sent with `maxNetworkRetries: 0`. stripe-node retries twice
+  by default, which would let a slow capture outlast the 20 s transaction. The
+  webhook retry plus the capture's idempotency key do the retrying.
 - An uncaptured authorisation lapses after about 7 days. Nothing should ever
   leave one waiting that long; if one does, the athlete was never charged.
 

@@ -6,13 +6,17 @@ import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   retrieve: vi.fn(),
+  chargeRetrieve: vi.fn(),
   count: vi.fn(),
   findMany: vi.fn(),
   confirmPaidOrder: vi.fn(),
 }));
 
 vi.mock("@/lib/stripe", () => ({
-  getStripe: () => ({ paymentIntents: { retrieve: mocks.retrieve } }),
+  getStripe: () => ({
+    paymentIntents: { retrieve: mocks.retrieve },
+    charges: { retrieve: mocks.chargeRetrieve },
+  }),
 }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: async () => null }));
 vi.mock("@/lib/prisma", () => ({
@@ -29,9 +33,14 @@ const intent = (overrides: Record<string, unknown> = {}) => ({
   client_secret: SECRET,
   status: "requires_capture",
   amount_received: 0,
+  latest_charge: "ch_abc",
   metadata: { eventId: "evt-1" },
   ...overrides,
 });
+
+/** The authorisation's charge, created this many seconds ago. */
+const authorisedSecondsAgo = (seconds: number) =>
+  mocks.chargeRetrieve.mockResolvedValue({ id: "ch_abc", created: Math.floor(Date.now() / 1000) - seconds });
 
 async function status(body: unknown = { clientSecret: SECRET }) {
   const res = await POST(new NextRequest("http://localhost/api/checkout/status", {
@@ -48,6 +57,8 @@ beforeEach(() => {
   mocks.count.mockResolvedValue(0);
   mocks.findMany.mockResolvedValue([]);
   mocks.confirmPaidOrder.mockResolvedValue(null);
+  // Past the webhook's head start unless a test says otherwise.
+  authorisedSecondsAgo(30);
 });
 
 describe("POST /api/checkout/status", () => {
@@ -115,6 +126,51 @@ describe("POST /api/checkout/status", () => {
   it("is still pending while the athlete has not finished paying", async () => {
     mocks.retrieve.mockResolvedValue(intent({ status: "requires_action" }));
     const { json } = await status();
+    expect(mocks.confirmPaidOrder).not.toHaveBeenCalled();
+    expect(json).toEqual({ state: "pending" });
+  });
+
+  it("leaves a fresh authorisation to the webhook instead of confirming alongside it", async () => {
+    authorisedSecondsAgo(2);
+    const { json } = await status();
+    expect(mocks.confirmPaidOrder).not.toHaveBeenCalled();
+    expect(json).toEqual({ state: "pending" });
+  });
+
+  it("reports a failed 3-D Secure as not charged, without promising an email", async () => {
+    mocks.retrieve.mockResolvedValue(intent({ status: "requires_payment_method", latest_charge: null }));
+    const { json } = await status();
+    expect(mocks.confirmPaidOrder).not.toHaveBeenCalled();
+    expect(json).toMatchObject({ state: "not_confirmed", charged: false });
+    expect(json.message).toMatch(/didn't go through/i);
+    expect(json.message).not.toMatch(/emailed/i);
+  });
+
+  it("does not promise an email for a cancelled intent that has no refusal on record", async () => {
+    mocks.retrieve.mockResolvedValue(intent({ status: "canceled" }));
+    const { json } = await status();
+    expect(json).toMatchObject({ state: "not_confirmed", charged: false });
+    expect(json.message).not.toMatch(/emailed/i);
+  });
+
+  it("reports a refusal made without a claim straight away, not as pending", async () => {
+    // An order for an unknown event is released without writing any rows.
+    mocks.confirmPaidOrder.mockImplementation(async () => {
+      mocks.retrieve.mockResolvedValue(intent({ status: "canceled" }));
+      return "Something went wrong with your order. Please try again.";
+    });
+    const { json } = await status();
+    expect(json).toEqual({
+      state: "not_confirmed",
+      charged: false,
+      message: "Something went wrong with your order. Please try again.",
+    });
+  });
+
+  it("stays pending when it cannot date the authorisation", async () => {
+    mocks.chargeRetrieve.mockRejectedValue(new Error("Stripe unavailable"));
+    const { res, json } = await status();
+    expect(res.status).toBe(200);
     expect(mocks.confirmPaidOrder).not.toHaveBeenCalled();
     expect(json).toEqual({ state: "pending" });
   });
