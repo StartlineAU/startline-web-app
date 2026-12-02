@@ -918,4 +918,48 @@ describe("authorise, then capture (#569)", () => {
     expect(mocks.piCancel).toHaveBeenCalledWith("pi_auth");
     expect(mocks.sendNotConfirmed).not.toHaveBeenCalled();
   });
+
+  it("with one place left, confirms one of two checkouts and releases the other uncharged", async () => {
+    // Two athletes reach the card form while one place is left. The per-event
+    // lock runs their confirms one after the other, so the mock database keeps
+    // what the first one wrote and the second sees the event full.
+    mocks.event.findUnique.mockResolvedValue({
+      ...approvedEvent,
+      cap: 1,
+      waves: [{ label: "General", price: "100.00", qty: 1 }],
+    });
+    let confirmed = 0;
+    mocks.registration.count.mockImplementation(async (args: { where: Record<string, unknown> }) =>
+      "stripePaymentIntentId" in args.where ? 0 : confirmed,
+    );
+    mocks.registration.groupBy.mockImplementation(async () =>
+      confirmed > 0 ? [{ waveLabel: "General", teamId: null, _count: { _all: confirmed } }] : [],
+    );
+    mocks.registration.createMany.mockImplementation(async (args: { data: { status: string }[] }) => {
+      confirmed += args.data.filter((row) => row.status === "CONFIRMED").length;
+      return { count: args.data.length };
+    });
+    mocks.piRetrieve.mockImplementation(async (id: string) => authorised({ id }));
+
+    signedEvent(authorised({ id: "pi_a" }), "payment_intent.amount_capturable_updated");
+    expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(200);
+
+    signedEvent(
+      authorised({ id: "pi_b", metadata: metadata({ ...ONE_PARTICIPANT, userEmail: "sam@example.com" }) }),
+      "payment_intent.amount_capturable_updated",
+    );
+    expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(200);
+
+    expect(confirmed).toBe(1);
+    expect(mocks.piCapture).toHaveBeenCalledTimes(1);
+    expect(mocks.piCapture).toHaveBeenCalledWith("pi_a", {}, expect.anything());
+    expect(mocks.piCancel).toHaveBeenCalledTimes(1);
+    expect(mocks.piCancel).toHaveBeenCalledWith("pi_b");
+    expect(mocks.refundCreate).not.toHaveBeenCalled();
+    expect(mocks.sendNotConfirmed).toHaveBeenCalledTimes(1);
+    expect(mocks.sendNotConfirmed).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ reason: "This event is sold out.", charged: false }),
+    );
+  });
 });
