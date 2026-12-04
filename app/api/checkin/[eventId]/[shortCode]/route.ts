@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { entryBib } from "@/lib/team-entries";
 import prisma from "@/lib/prisma";
 import { getUserSession } from "@/lib/amplify-server";
 import { checkinParams } from "@/lib/schemas";
 import { checkInWindow } from "@/lib/check-in-window";
-import { athleteSeesBibs } from "@/lib/race-features";
+import { pickSelfCheckInEntry } from "@/lib/check-in-entries";
+import { loadSelfCheckInEntries, presentSelfCheckInEntry } from "@/lib/self-check-in";
 
 export async function GET(
   _req: Request,
@@ -36,31 +36,11 @@ export async function GET(
   const session = await getUserSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
 
-  const registrationSelect = {
-    id: true, athleteName: true, waveLabel: true, bibNumber: true,
-    checkedInAt: true, team: { select: { name: true, bibNumber: true } },
-  } as const;
-
-  // Match the signed-in athlete to their registration by verified email first
-  // (precise — covers group bookings where a buyer registered others), then by
-  // userId for guests whose email differs. Doing it in one OR query let the
-  // database return any of the buyer's group entries.
-  let registration = await prisma.registration.findFirst({
-    where: {
-      eventId,
-      status: "CONFIRMED",
-      // A team place waiting for its member's details carries the buyer's email.
-      detailsPending: false,
-      athleteEmail: { equals: session.email, mode: "insensitive" },
-    },
-    select: registrationSelect,
-  });
-  if (!registration) {
-    registration = await prisma.registration.findFirst({
-      where: { eventId, status: "CONFIRMED", userId: session.sub, detailsPending: false },
-      select: registrationSelect,
-    });
-  }
+  // Every entry the athlete may check themselves in for. One is shown
+  // straight away; several are listed so they choose which race they are
+  // checking in for (#624), rather than the database picking one.
+  const entries = await loadSelfCheckInEntries(eventId, session);
+  const pick = pickSelfCheckInEntry(entries);
 
   const window = checkInWindow({
     eventDate: event.eventDate,
@@ -77,14 +57,8 @@ export async function GET(
 
   return NextResponse.json({
     event,
-    // The team's bib for a team entry, hidden until the organiser shares bibs (#566).
-    registration: registration
-      ? (({ team, ...rest }) => ({
-          ...rest,
-          bibNumber: athleteSeesBibs({ bibMode }) ? entryBib(registration) : null,
-          teamName: team?.name ?? null,
-        }))(registration)
-      : null,
+    registration: "entry" in pick ? presentSelfCheckInEntry(pick.entry, { bibMode }) : null,
+    entries: entries.map((entry) => presentSelfCheckInEntry(entry, { bibMode })),
     checkIn: {
       state: window.state,
       opensAt: window.opensAt?.toISOString() ?? null,

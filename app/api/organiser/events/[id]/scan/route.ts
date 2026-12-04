@@ -7,6 +7,7 @@ import { idParams } from "@/lib/schemas";
 import { checkInWindow, checkInWindowJson } from "@/lib/check-in-window";
 import { entryBib } from "@/lib/team-entries";
 import { parseTicketQrPayload } from "@/lib/ticket-qr";
+import { entryCheckInLabel, entryCheckInRefusal } from "@/lib/check-in-entries";
 
 const scanSchema = z.object({
   qr: z.string().min(1).max(200),
@@ -31,7 +32,9 @@ const EVENT_SELECT = {
 const REGISTRATION_SELECT = {
   id: true,
   athleteName: true,
+  // The event option bought (ticket tier). The start wave is startWaveLabel.
   waveLabel: true,
+  startWaveLabel: true,
   bibNumber: true,
   checkedInAt: true,
   status: true,
@@ -70,17 +73,23 @@ function presentRegistration(row: {
   id: string;
   athleteName: string;
   waveLabel: string | null;
+  startWaveLabel?: string | null;
   bibNumber: string | null;
   checkedInAt: Date | null;
   status: string;
   detailsPending: boolean;
   team: { name: string; bibNumber: string | null } | null;
 }) {
-  const { team, detailsPending, ...rest } = row;
+  const { team, detailsPending, startWaveLabel, ...rest } = row;
   return {
     ...rest,
     bibNumber: entryBib(row),
     teamName: team?.name ?? null,
+    ticketLabel: row.waveLabel,
+    startWaveLabel: startWaveLabel ?? null,
+    // Which entry this is, so a person holding two (solo and team, say) is
+    // checked in for the one whose ticket was scanned (#624).
+    entryLabel: entryCheckInLabel({ ticketLabel: row.waveLabel, teamName: team?.name }),
     detailsPending,
   };
 }
@@ -166,7 +175,11 @@ export async function POST(
     );
   }
 
-  if (registration.status !== "CONFIRMED") {
+  // Per entry (#624): only this ticket's own state counts. The athlete's other
+  // entries, under the same email or not, are separate races.
+  const refusal = entryCheckInRefusal(registration);
+
+  if (refusal === "NOT_ACTIVE") {
     return NextResponse.json(
       {
         error: "This entry is no longer active.",
@@ -177,7 +190,7 @@ export async function POST(
     );
   }
 
-  if (registration.detailsPending) {
+  if (refusal === "DETAILS_PENDING") {
     return NextResponse.json(
       {
         error: "This team place still needs the athlete's details.",
@@ -186,6 +199,15 @@ export async function POST(
       },
       { status: 409 },
     );
+  }
+
+  // The same entry twice is refused without moving the first timestamp.
+  if (refusal === "ALREADY_CHECKED_IN") {
+    return NextResponse.json({
+      result: "already_checked_in",
+      checkedInAt: registration.checkedInAt,
+      registration: presentRegistration(registration),
+    });
   }
 
   const window = eventCheckIn(event);

@@ -34,6 +34,8 @@ interface CheckinRegistration {
   checkedInAt: string | null;
   /** Set for a team entry; each member still checks in separately. */
   teamName?: string | null;
+  /** Which race this entry is: "10K · Team Harbour Hounds". */
+  entryLabel?: string | null;
 }
 
 interface CheckInInfo {
@@ -44,11 +46,14 @@ interface CheckInInfo {
 
 interface CheckinData {
   event: CheckinEvent;
+  /** Null when the athlete holds several entries and has not chosen one. */
   registration: CheckinRegistration | null;
+  /** Every entry the athlete can check themselves in for at this event. */
+  entries?: CheckinRegistration[];
   checkIn: CheckInInfo;
 }
 
-type LoadState = "loading" | "unauth" | "notfound" | "unregistered" | "ready";
+type LoadState = "loading" | "unauth" | "notfound" | "unregistered" | "choose" | "ready";
 
 function formatDate(dateStr: string, timeStr?: string) {
   try {
@@ -100,7 +105,9 @@ export default function CheckInScreen({
     if (response.status === 401) return { state: "unauth" as const, data: null };
     const data = await response.json() as CheckinData;
     return {
-      state: data.registration ? "ready" as const : "unregistered" as const,
+      state: data.registration
+        ? "ready" as const
+        : (data.entries?.length ?? 0) > 1 ? "choose" as const : "unregistered" as const,
       data,
     };
   }, [eventId, shortCode, registrationId]);
@@ -140,6 +147,17 @@ export default function CheckInScreen({
         body: registrationId ? JSON.stringify({ registrationId }) : undefined,
       });
       const d = await res.json().catch(() => ({}));
+      // A second check-in on the same entry is refused; show the first one.
+      if (d.code === "ALREADY_CHECKED_IN" && d.checkedInAt) {
+        setData((prev) => prev && prev.registration
+          ? { ...prev, registration: { ...prev.registration, checkedInAt: d.checkedInAt } }
+          : prev);
+        return;
+      }
+      if (d.code === "CHOOSE_ENTRY") {
+        void reload();
+        return;
+      }
       if (!res.ok) {
         setError(d.error ?? "Something went wrong.");
         if (d.checkIn) {
@@ -196,6 +214,10 @@ export default function CheckInScreen({
           />
         )}
 
+        {loadState === "choose" && data && (
+          <EntryChooser eventId={eventId} data={data} />
+        )}
+
         {loadState === "ready" && data && (
           <div className="space-y-5">
             <div className="flex flex-col items-center text-center mb-2">
@@ -210,9 +232,12 @@ export default function CheckInScreen({
 
             <div className="bg-dark rounded-xl border border-dark-lighter p-5">
               <div className="font-headline text-[14px] font-bold text-white">{data.registration!.athleteName}</div>
-              {data.registration!.teamName && (
-                <div className="font-headline text-[11px] font-bold uppercase tracking-widest text-primary mt-1">
-                  Team {data.registration!.teamName} · each member checks in separately
+              {data.registration!.entryLabel && (
+                <div
+                  data-testid="checkin-entry-label"
+                  className="font-headline text-[11px] font-bold uppercase tracking-widest text-primary mt-1"
+                >
+                  {data.registration!.entryLabel}
                 </div>
               )}
               <div className="flex flex-col gap-1 mt-3 text-[13px] text-muted">
@@ -261,7 +286,8 @@ export default function CheckInScreen({
                   )}
                 </Button>
                 <p className="text-center text-[11px] text-muted-dark">
-                  Tap once to confirm you&apos;re here. The organiser can also check you in by scanning your ticket.
+                  Tap once to confirm you&apos;re here for this entry. The organiser can also check
+                  you in by scanning its ticket QR.
                 </p>
               </>
             ) : (
@@ -291,6 +317,8 @@ export default function CheckInScreen({
               </div>
             )}
 
+            <OtherEntries eventId={eventId} data={data} />
+
             <div className="text-center">
               <Link href="/activity" className="text-[13px] text-primary hover:underline">Back to your activity</Link>
             </div>
@@ -304,6 +332,80 @@ export default function CheckInScreen({
         onSuccess={() => setIsSignInOpen(false)}
       />
     </main>
+  );
+}
+
+function entryHref(eventId: string, id: string) {
+  return `/checkin/${eventId}?registration=${encodeURIComponent(id)}`;
+}
+
+function EntryLink({ eventId, entry }: { eventId: string; entry: CheckinRegistration }) {
+  return (
+    <Link
+      href={entryHref(eventId, entry.id)}
+      data-testid="checkin-entry-option"
+      className="flex items-center justify-between gap-3 rounded-xl border border-dark-lighter bg-dark px-4 py-3 hover:border-primary/40 transition-colors"
+    >
+      <span className="min-w-0">
+        <span className="block truncate font-headline text-[13px] font-bold text-white">{entry.athleteName}</span>
+        <span className="block truncate font-headline text-[10px] font-bold uppercase tracking-widest text-primary mt-0.5">
+          {entry.entryLabel ?? "Entry"}
+        </span>
+      </span>
+      <span className="shrink-0 font-headline text-[10px] font-bold uppercase tracking-widest text-muted">
+        {entry.checkedInAt ? "Checked in" : "Check in"}
+      </span>
+    </Link>
+  );
+}
+
+/**
+ * Someone holding two entries (a solo place and a team place, say) is racing
+ * twice, and each entry checks in on its own (#624). Nothing is picked for
+ * them: they choose which race they are here for.
+ */
+function EntryChooser({ eventId, data }: { eventId: string; data: CheckinData }) {
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col items-center text-center mb-2">
+        <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mb-3">
+          <QrCode className="w-6 h-6 text-primary" />
+        </div>
+        <h1 className="font-headline text-2xl font-black italic tracking-tighter text-white mb-1">
+          Choose an entry
+        </h1>
+        <p className="text-[13px] text-muted">{data.event.title}</p>
+        <p className="mt-2 max-w-[340px] text-[12px] leading-relaxed text-muted">
+          You have more than one entry in this event. Each entry checks in on its own, so pick
+          the one you&apos;re here for now.
+        </p>
+      </div>
+      <div className="space-y-2">
+        {(data.entries ?? []).map((entry) => (
+          <EntryLink key={entry.id} eventId={eventId} entry={entry} />
+        ))}
+      </div>
+      <div className="text-center">
+        <Link href="/activity" className="text-[13px] text-primary hover:underline">Back to your activity</Link>
+      </div>
+    </div>
+  );
+}
+
+/** The athlete's other entries here, each still its own check-in. */
+function OtherEntries({ eventId, data }: { eventId: string; data: CheckinData }) {
+  const others = (data.entries ?? []).filter((entry) => entry.id !== data.registration?.id);
+  if (others.length === 0) return null;
+  return (
+    <div className="space-y-2" data-testid="checkin-other-entries">
+      <p className="font-headline text-[10px] font-bold uppercase tracking-widest text-muted-dark">
+        Your other {others.length === 1 ? "entry" : "entries"} in this event
+      </p>
+      {others.map((entry) => (
+        <EntryLink key={entry.id} eventId={eventId} entry={entry} />
+      ))}
+      <p className="text-[11px] text-muted-dark">Each entry checks in separately.</p>
+    </div>
   );
 }
 

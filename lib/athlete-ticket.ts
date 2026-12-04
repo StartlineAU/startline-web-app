@@ -30,6 +30,8 @@ export type TicketEntry = {
   /** The entry's bib, or its team's. Null unless bibs are shared. */
   bibNumber: string | null;
   checkedInAt: Date | null;
+  /** The team this place is in, so two entries in one event read apart (#624). */
+  teamName: string | null;
   /** A team place bought before the athlete's details were supplied. */
   detailsPending: boolean;
   /** The QR the organiser scans at the gate. Null once the entry is withdrawn. */
@@ -114,6 +116,7 @@ export function toTicketEntry(row: EntryRow, eventStartTime: string, features: R
     waveStartTime: waveLabel ? row.startWave?.startTime ?? eventStartTime : null,
     bibNumber: athleteSeesBibs(features) ? entryBib(row) : null,
     checkedInAt: row.checkedInAt,
+    teamName: row.team?.name ?? null,
     detailsPending: row.detailsPending,
     qrPayload:
       row.status === "CONFIRMED" && !row.detailsPending

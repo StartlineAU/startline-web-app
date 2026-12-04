@@ -273,12 +273,18 @@ function EntryRow({
         )}
       </p>
 
+      {entry.teamName && (
+        <p data-testid="ticket-team" className="mt-1 font-headline text-[10px] font-bold uppercase tracking-widest text-primary">
+          Team {entry.teamName}
+        </p>
+      )}
+
       {entry.qrPayload && (
         <div className="mt-4 flex items-start gap-4">
           <TicketQr payload={entry.qrPayload} name={entry.athleteName} />
           <p className="pt-1 text-[12px] leading-relaxed text-muted">
-            Show this QR at the gate. Each athlete has their own ticket, so team
-            members check in separately.
+            Show this QR at the gate. It checks in this entry only: every entry,
+            and every member of a team, has its own ticket.
           </p>
         </div>
       )}

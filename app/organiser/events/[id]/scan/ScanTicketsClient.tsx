@@ -29,9 +29,13 @@ interface ScanEventData {
 interface ScanRegistration {
   id: string;
   athleteName: string;
+  /** The event option bought (ticket tier), not the start wave. */
   waveLabel: string | null;
+  startWaveLabel?: string | null;
   bibNumber: string | null;
   teamName: string | null;
+  /** Which entry this ticket is: "10K · Team Harbour Hounds". */
+  entryLabel?: string | null;
   checkedInAt: string | null;
   status: string;
 }
@@ -60,25 +64,31 @@ function formatTime(iso: string | null) {
   return new Date(iso).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" });
 }
 
-function outcomeFromResponse(payload: ScanResponse, ok: boolean): ScanOutcome {
-  const name = payload.registration?.athleteName ?? "This entry";
+/** "Sam Lee · 10K · Team Harbour Hounds": the person and which of their entries. */
+function entryLine(registration: ScanRegistration | null | undefined): string {
+  const name = registration?.athleteName ?? "This entry";
+  const entry = registration?.entryLabel
+    ?? (registration?.teamName ? `Team ${registration.teamName}` : null);
+  return [name, entry].filter(Boolean).join(" · ");
+}
 
+function outcomeFromResponse(payload: ScanResponse, ok: boolean): ScanOutcome {
   if (ok && payload.result === "checked_in") {
     return {
       tone: "success",
       title: "Checked in",
-      detail: [name, payload.registration?.teamName ? `Team ${payload.registration.teamName}` : null]
-        .filter(Boolean)
-        .join(" · "),
+      detail: entryLine(payload.registration),
       registration: payload.registration,
     };
   }
 
+  // Check-in is per entry (#624): this exact ticket was used before. Another
+  // entry under the same person is a separate race and scans on its own.
   if (ok && payload.result === "already_checked_in") {
     return {
       tone: "already",
       title: "Already checked in",
-      detail: `${name} was checked in${payload.checkedInAt ? ` at ${formatTime(payload.checkedInAt)}` : " earlier"}.`,
+      detail: `${entryLine(payload.registration)} was checked in${payload.checkedInAt ? ` at ${formatTime(payload.checkedInAt)}` : " earlier"}. This ticket can't be used twice.`,
       registration: payload.registration,
     };
   }
@@ -372,7 +382,7 @@ export default function ScanTicketsClient({ eventId }: { eventId: string }) {
                       {outcome.registration ? (
                         <p className="mt-2 font-headline text-[10px] font-bold uppercase tracking-widest text-primary">
                           {[
-                            outcome.registration.waveLabel ? `Wave ${outcome.registration.waveLabel}` : null,
+                            outcome.registration.startWaveLabel ? `Wave ${outcome.registration.startWaveLabel}` : null,
                             outcome.registration.bibNumber ? `Bib ${outcome.registration.bibNumber}` : null,
                           ]
                             .filter(Boolean)
@@ -387,7 +397,8 @@ export default function ScanTicketsClient({ eventId }: { eventId: string }) {
                   <ScanLine className="h-5 w-5 text-primary" />
                   <p className="mt-3 font-headline text-[13px] font-bold text-light">Ready to scan</p>
                   <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                    Each athlete has their own QR. Team members check in separately.
+                    Every entry has its own QR and checks in once. Someone with two entries,
+                    such as a solo and a team place, has two tickets.
                   </p>
                 </div>
               )}

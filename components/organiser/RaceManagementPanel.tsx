@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/skeleton";
 import { nextAvailableBib } from "@/lib/bib-assignment";
 import { holdsTeamPlace } from "@/lib/team-tickets";
+import { entriesPerAthlete } from "@/lib/check-in-entries";
 import { assignAthletesToWaves, unassignedReason, type WaveDef } from "@/lib/wave-assignment";
 import { parseFinishToMinutes, formatFinishMinutes, calcAgeFromIsoDate } from "@/lib/registration-form";
 import {
@@ -564,6 +565,10 @@ export default function RaceManagementPanel({
       wave: wavesOn ? r.wave : null,
       bibNumber: bibsOn ? r.bibNumber : null,
     }));
+  // One person can hold two entries (a solo and a team place): two races,
+  // two check-ins (#624). A place still waiting for its member's details
+  // carries the buyer's email, so it is not counted against them.
+  const entryCounts = entriesPerAthlete(confirmed.filter((r) => !r.detailsPending));
   const confirmedCount = confirmed.length;
   const wavesConfigured = startWaves.length > 0;
   const withWave = confirmed.filter((r) => r.wave).length;
@@ -723,6 +728,7 @@ export default function RaceManagementPanel({
                   medicalNotes: r.medicalNotes,
                   checkedInAt: r.checkedInAt,
                   teamName: teamLabel(r),
+                  entryCount: r.detailsPending ? undefined : entryCounts.get(r.email.trim().toLowerCase()),
                 }))}
                 showBibs={bibsOn}
                 onEdit={(aid) => { const reg = registrations.find((r) => r.id === aid); if (reg) openEdit(reg); }}
@@ -774,6 +780,8 @@ export default function RaceManagementPanel({
                       ? null
                       : unassignedReason(candidate, startWaves),
                     teamName: teamLabel(r),
+                    tier: r.tier,
+                    entryCount: r.detailsPending ? undefined : entryCounts.get(r.email.trim().toLowerCase()),
                   };
                 })}
                 onEdit={(aid) => { const reg = registrations.find((r) => r.id === aid); if (reg) openEdit(reg); }}

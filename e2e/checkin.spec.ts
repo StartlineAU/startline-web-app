@@ -395,6 +395,11 @@ test("Activity opens the athlete's registration-specific check-in page", async (
     .click();
   const checkIn = page.getByTestId("ticket-dialog").getByTestId("activity-check-in");
   await expect(checkIn).toBeVisible();
+
+  // The ticket says what self check-in is, so it doesn't read as an accident (#624).
+  await expect(page.getByTestId("ticket-dialog").getByTestId("activity-check-in-help")).toContainText(
+    "Self check-in is open",
+  );
   await checkIn.click();
 
   await expect(page).toHaveURL(new RegExp(`/checkin/${EVENT_ID}\\?registration=${REG_ID}`));

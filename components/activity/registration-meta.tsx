@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { CheckCheck, Clock, UserCheck } from "lucide-react";
 import { formatInEventTimeZone } from "@/lib/event-time";
 import type { CheckInState } from "@/lib/check-in-window";
@@ -108,12 +109,32 @@ export function withdrawnCopy(meta: RegMeta): { heading: string; detail: string 
   };
 }
 
+/** One line under the check-in state saying what self check-in is. */
+function CheckInHelp({ children }: { children: ReactNode }) {
+  return (
+    <p data-testid="activity-check-in-help" className="mt-1.5 max-w-[340px] text-[11.5px] leading-relaxed text-muted">
+      {children}
+    </p>
+  );
+}
+
+/**
+ * Self check-in for one entry (#624). It is deliberate, not a leftover: the
+ * athlete taps it when they arrive to tell the organiser they are here, from
+ * the time check-in opens until the event ends. It is per entry, so someone
+ * holding a solo place and a team place checks each one in, and it is only
+ * offered on the athlete's own place: a place bought for someone else is
+ * theirs to check in, or the organiser scans its ticket QR.
+ */
 export function CheckInAction({ meta, now }: { meta: RegMeta; now: Date }) {
   if (meta.status !== "CONFIRMED") return null;
 
   if (meta.checkedInAt) {
     return (
-      <span className="inline-flex items-center gap-1.5 font-headline text-[10px] font-bold uppercase tracking-widest text-primary">
+      <span
+        data-testid="activity-checked-in"
+        className="inline-flex items-center gap-1.5 font-headline text-[10px] font-bold uppercase tracking-widest text-primary"
+      >
         <CheckCheck className="w-3.5 h-3.5" />
         Checked in {formatCheckInTime(meta.checkedInAt, meta.timeZone)}
       </span>
@@ -121,23 +142,48 @@ export function CheckInAction({ meta, now }: { meta: RegMeta; now: Date }) {
   }
 
   const state = currentCheckInState(meta, now);
+  if (state === "unavailable") return null;
+
+  // A place on a group or team purchase that belongs to someone else.
+  if (meta.ownEntry === false) {
+    if (state === "closed") return null;
+    return (
+      <p data-testid="activity-check-in-other" className="max-w-[340px] text-[11.5px] leading-relaxed text-muted">
+        {meta.athleteName} checks in on their own Startline account, or at the gate with this
+        entry&apos;s ticket QR.
+      </p>
+    );
+  }
+
   if (state === "open") {
     return (
-      <Link
-        href={`/checkin/${meta.eventId}?registration=${encodeURIComponent(meta.id)}`}
-        data-testid="activity-check-in"
-        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 font-headline text-[10px] font-black uppercase tracking-widest text-dark hover:bg-primary-light transition-colors"
-      >
-        <UserCheck className="w-3.5 h-3.5" /> Check in
-      </Link>
+      <div>
+        <Link
+          href={`/checkin/${meta.eventId}?registration=${encodeURIComponent(meta.id)}`}
+          data-testid="activity-check-in"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 font-headline text-[10px] font-black uppercase tracking-widest text-dark hover:bg-primary-light transition-colors"
+        >
+          <UserCheck className="w-3.5 h-3.5" /> Check in
+        </Link>
+        <CheckInHelp>
+          Self check-in is open. Tap it when you arrive to tell the organiser you&apos;re here
+          for this entry, or show its ticket QR at the gate.
+        </CheckInHelp>
+      </div>
     );
   }
   if (state === "before" && meta.checkInOpensAt) {
     return (
-      <span className="inline-flex items-center gap-1.5 font-headline text-[10px] font-bold uppercase tracking-widest text-muted">
-        <Clock className="w-3.5 h-3.5" />
-        Check-in opens {formatCheckInTime(meta.checkInOpensAt, meta.timeZone)}
-      </span>
+      <div>
+        <span className="inline-flex items-center gap-1.5 font-headline text-[10px] font-bold uppercase tracking-widest text-muted">
+          <Clock className="w-3.5 h-3.5" />
+          Check-in opens {formatCheckInTime(meta.checkInOpensAt, meta.timeZone)}
+        </span>
+        <CheckInHelp>
+          From then until the event ends you can check yourself in here when you arrive, or
+          show this entry&apos;s ticket QR at the gate.
+        </CheckInHelp>
+      </div>
     );
   }
   if (state === "closed") {

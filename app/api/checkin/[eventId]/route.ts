@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { entryBib, type TeamLink } from "@/lib/team-entries";
 import prisma from "@/lib/prisma";
 import { getUserSession } from "@/lib/amplify-server";
 import { z } from "zod";
 import { checkInWindow, type CheckInState } from "@/lib/check-in-window";
-import { athleteSeesBibs } from "@/lib/race-features";
+import { entryCheckInRefusal, pickSelfCheckInEntry } from "@/lib/check-in-entries";
+import { loadSelfCheckInEntries, presentSelfCheckInEntry } from "@/lib/self-check-in";
 
 const eventIdParams = z.object({ eventId: z.string().min(1).max(255) });
 const checkInBody = z.object({
@@ -26,23 +26,6 @@ const EVENT_SELECT = {
   city: true,
   status: true,
 } as const;
-
-const REGISTRATION_SELECT = {
-  id: true,
-  athleteName: true,
-  waveLabel: true,
-  bibNumber: true,
-  checkedInAt: true,
-  teamId: true,
-  team: { select: { name: true, bibNumber: true } },
-} as const;
-
-/** A team member shows the team's bib and name. */
-function present<T extends TeamLink & { teamId: string | null }>(row: T | null) {
-  if (!row) return null;
-  const { team, teamId: _teamId, ...rest } = row;
-  return { ...rest, bibNumber: entryBib(row), teamName: team?.name ?? null };
-}
 
 type CheckInEvent = {
   title: string;
@@ -81,47 +64,18 @@ function checkInPayload(event: CheckInEvent) {
   };
 }
 
-/** The athlete's own registration for this event, optionally by id. */
-async function findRegistration(
+/**
+ * The athlete's own entries here, and which one this request is about.
+ * Check-in is per entry (#624): someone holding a solo place and a team place
+ * is racing twice and checks in twice, so nothing is chosen for them.
+ */
+async function resolveEntry(
   eventId: string,
   session: { sub: string; email: string },
   registrationId?: string,
 ) {
-  if (registrationId) {
-    return prisma.registration.findFirst({
-      where: {
-        id: registrationId,
-        eventId,
-        status: "CONFIRMED",
-        OR: [
-          { athleteEmail: { equals: session.email, mode: "insensitive" } },
-          { userId: session.sub },
-        ],
-      },
-      select: REGISTRATION_SELECT,
-    });
-  }
-
-  // Prefer the verified email: a buyer can own several entries in the same
-  // event, and matching by userId first could check in a different athlete.
-  const byEmail = await prisma.registration.findFirst({
-    where: {
-      eventId,
-      status: "CONFIRMED",
-      // A team place still waiting for its member's details carries the
-      // buyer's email; it is not the buyer's own entry.
-      detailsPending: false,
-      athleteEmail: { equals: session.email, mode: "insensitive" },
-    },
-    select: REGISTRATION_SELECT,
-  });
-  if (byEmail) return byEmail;
-
-  // Guests whose account email differs from the one they registered with.
-  return prisma.registration.findFirst({
-    where: { eventId, status: "CONFIRMED", userId: session.sub, detailsPending: false },
-    select: REGISTRATION_SELECT,
-  });
+  const entries = await loadSelfCheckInEntries(eventId, session);
+  return { entries, pick: pickSelfCheckInEntry(entries, registrationId) };
 }
 
 export async function GET(
@@ -145,18 +99,16 @@ export async function GET(
   const session = await getUserSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
 
-  const registration = await findRegistration(eventId, session, registrationId);
-  if (registrationId && !registration) {
+  const { entries, pick } = await resolveEntry(eventId, session, registrationId);
+  if (registrationId && "error" in pick) {
     return NextResponse.json({ error: "Registration not found." }, { status: 404 });
   }
 
   return NextResponse.json({
     event,
-    // A bib stays private until the organiser shares bibs (#566).
-    registration: (() => {
-      const shown = present(registration);
-      return shown && !athleteSeesBibs({ bibMode }) ? { ...shown, bibNumber: null } : shown;
-    })(),
+    // Null when the athlete holds several entries and has not said which.
+    registration: "entry" in pick ? presentSelfCheckInEntry(pick.entry, { bibMode }) : null,
+    entries: entries.map((entry) => presentSelfCheckInEntry(entry, { bibMode })),
     checkIn: checkInPayload(event),
   });
 }
@@ -182,14 +134,35 @@ export async function POST(
   });
   if (!event) return NextResponse.json({ error: "Event not found." }, { status: 404 });
 
-  const registration = await findRegistration(eventId, session, registrationId);
-  if (!registration) {
+  const { pick } = await resolveEntry(eventId, session, registrationId);
+  if ("error" in pick) {
+    if (pick.error === "CHOOSE_ENTRY") {
+      return NextResponse.json(
+        {
+          error: "You have more than one entry in this event. Choose which one to check in.",
+          code: "CHOOSE_ENTRY",
+        },
+        { status: 409 },
+      );
+    }
     return NextResponse.json({ error: "You are not registered for this event." }, { status: 404 });
   }
+  const registration = pick.entry;
 
-  // Already checked in stays idempotent, even if the window has since closed.
-  if (registration.checkedInAt) {
-    return NextResponse.json({ checkedInAt: registration.checkedInAt });
+  // The same entry twice is the one duplicate refused. The first timestamp stays.
+  const refusal = entryCheckInRefusal(registration);
+  if (refusal === "ALREADY_CHECKED_IN") {
+    return NextResponse.json(
+      {
+        error: "This entry is already checked in.",
+        code: refusal,
+        checkedInAt: registration.checkedInAt,
+      },
+      { status: 409 },
+    );
+  }
+  if (refusal) {
+    return NextResponse.json({ error: "This entry can't be checked in.", code: refusal }, { status: 409 });
   }
 
   const checkIn = checkInPayload(event);
@@ -205,12 +178,26 @@ export async function POST(
     );
   }
 
-  // Each athlete checks in separately, even when they share a team ticket.
+  // Only this entry, and only if nothing checked it in meanwhile (a double tap,
+  // or the organiser scanning its ticket at the same moment). Other entries
+  // under the same email are separate races and are left alone.
   const checkedInAt = new Date();
-  await prisma.registration.update({
-    where: { id: registration.id },
+  const claimed = await prisma.registration.updateMany({
+    where: { id: registration.id, eventId, status: "CONFIRMED", checkedInAt: null },
     data: { checkedInAt },
   });
+  if (claimed.count === 0) {
+    const current = await prisma.registration.findUnique({
+      where: { id: registration.id },
+      select: { checkedInAt: true },
+    });
+    return NextResponse.json(
+      current?.checkedInAt
+        ? { error: "This entry is already checked in.", code: "ALREADY_CHECKED_IN", checkedInAt: current.checkedInAt }
+        : { error: "This entry is no longer active.", code: "NOT_ACTIVE" },
+      { status: 409 },
+    );
+  }
 
-  return NextResponse.json({ checkedInAt });
+  return NextResponse.json({ checkedInAt, registrationId: registration.id });
 }

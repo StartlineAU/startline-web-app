@@ -142,4 +142,37 @@ describe("POST /api/organiser/events/[id]/scan", () => {
     expect(res.status).toBe(409);
     expect(mocks.registrationUpdateMany).not.toHaveBeenCalled();
   });
+
+  it("refuses a ticket that was already used without moving its time (#624)", async () => {
+    const first = new Date(Date.now() - 15 * 60_000);
+    mocks.registrationFindFirst.mockResolvedValue({ ...registration, checkedInAt: first });
+
+    const res = await request({ qr: QR });
+    const body = await res.json();
+
+    expect(body.result).toBe("already_checked_in");
+    expect(body.checkedInAt).toBe(first.toISOString());
+    expect(mocks.registrationUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("says which entry it checked in, for someone holding a solo and a team place (#624)", async () => {
+    mocks.registrationFindFirst.mockResolvedValue({
+      ...registration,
+      waveLabel: "Team of 2",
+      team: { name: "Harbour Hounds", bibNumber: null },
+    });
+
+    const body = await (await request({ qr: QR })).json();
+
+    expect(body.result).toBe("checked_in");
+    expect(body.registration).toMatchObject({
+      ticketLabel: "Team of 2",
+      teamName: "Harbour Hounds",
+      entryLabel: "Team of 2 · Team Harbour Hounds",
+    });
+    // Only the scanned ticket's row is written: nothing keyed by email or person.
+    expect(mocks.registrationUpdateMany.mock.calls[0][0].where).toEqual(
+      expect.objectContaining({ id: "reg-1", checkedInAt: null }),
+    );
+  });
 });
