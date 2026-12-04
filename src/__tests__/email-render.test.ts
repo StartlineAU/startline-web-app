@@ -20,6 +20,7 @@ import {
   buildRemovedFromEventEmail,
   buildRefundOverrideEmail,
   buildEventCancelledEmail,
+  buildEventCancelledByStartlineEmail,
   buildEventFinishedEmail,
 } from "@/lib/email";
 import { formatEmailDate, formatEmailTime, googleCalendarUrl } from "@/lib/email-format";
@@ -327,5 +328,61 @@ describe("event finished email (#561)", () => {
     );
     expect(text).not.toContain("Enter results");
     expect(text).not.toContain("Checked in");
+  });
+});
+
+describe("event cancelled by Startline, to the organisation (#636)", () => {
+  const cancelled = {
+    eventId: "evt-1",
+    eventTitle: "Harbour 10K",
+    eventDate: "2027-03-21",
+    reason: "The venue lost its permit.",
+    effect: "Every athlete who paid is refunded everything they paid, booking fee included.",
+    paidEntries: 2,
+    refundCents: 21080,
+    releasedEntries: 1,
+  };
+
+  it("gives the reason, the refund effect and the totals", async () => {
+    const email = await buildEventCancelledByStartlineEmail(cancelled);
+    expect(email.subject).toBe('Startline cancelled your event "Harbour 10K"');
+    expect(email.text).toContain("The venue lost its permit.");
+    expect(email.text).toContain("booking fee included");
+    expect(email.text).toContain("2 paid entries, $210.80 in all");
+    expect(email.html).toContain("/organiser/events/evt-1");
+  });
+
+  it("says where to ask when no reason was recorded", async () => {
+    const email = await buildEventCancelledByStartlineEmail({ ...cancelled, reason: null });
+    expect(email.text).toMatch(/No reason was recorded\. Contact .+@.+ to ask\./);
+  });
+
+  it("attributes the athletes' reason to Startline", async () => {
+    const email = await buildEventCancelledEmail({
+      eventId: "evt-1", eventTitle: "Harbour 10K", eventDate: null, refundCents: 5495, reason: "Weather.", cancelledBy: "admin",
+    });
+    expect(email.text).toMatch(/from startline/i);
+    expect(email.text).not.toMatch(/from the organiser/i);
+  });
+});
+
+describe("receipt itemises the refund (#492)", () => {
+  it("shows the ticket, booking fee and total with what comes back of each", async () => {
+    const text = await render(
+      RegistrationConfirmationEmail({
+        ...data,
+        refundNotes: {
+          ticket: "If you cancel: a share back under the refund policy below. If the event is cancelled: all of it.",
+          fee: "Not refunded if you cancel. If the event is cancelled: all of it.",
+          total: "All $99.75 comes back if the event is cancelled.",
+        },
+      }),
+      { plainText: true },
+    );
+    expect(text).toMatch(/ticket/i);
+    expect(text).toMatch(/booking fee/i);
+    expect(text).toContain("a share back under the refund policy below");
+    expect(text).toContain("Not refunded if you cancel");
+    expect(text).toContain("All $99.75 comes back if the event is cancelled.");
   });
 });

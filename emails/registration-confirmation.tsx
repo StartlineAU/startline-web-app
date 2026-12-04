@@ -40,6 +40,8 @@ export interface RegistrationConfirmationEmailProps {
   refundUrl?: string | null
   /** The change-of-mind refund policy as sold, as dated lines. */
   refundPolicyLines?: string[]
+  /** What part of each line comes back (lib/refund-itemisation.ts, #492). */
+  refundNotes?: { ticket: string | null; fee: string | null; total: string | null }
 }
 
 export function RegistrationConfirmationEmail({
@@ -60,6 +62,7 @@ export function RegistrationConfirmationEmail({
   claimUrl,
   refundUrl,
   refundPolicyLines,
+  refundNotes,
 }: RegistrationConfirmationEmailProps) {
   const details: DetailItem[] = [
     { label: 'Date', value: eventDate },
@@ -88,10 +91,10 @@ export function RegistrationConfirmationEmail({
       <SummaryTable
         title="Payment summary"
         rows={[
-          { label: team ? 'Your entry' : 'Registration', value: registrationFee },
-          { label: 'Service fee', value: serviceFee },
+          { label: team ? 'Your entry' : 'Ticket', value: registrationFee, note: refundNotes?.ticket },
+          { label: 'Booking fee', value: serviceFee, note: refundNotes?.fee },
         ]}
-        total={{ label: 'Total paid', value: total }}
+        total={{ label: 'Total paid', value: total, note: refundNotes?.total }}
       />
 
       <CtaButton
@@ -118,7 +121,7 @@ export function RegistrationConfirmationEmail({
 
       {refundPolicyLines && refundPolicyLines.length > 0 && (
         <Prose spaced muted>
-          {`Refund policy: ${refundPolicyLines.join(' ')} The booking fee is not refunded unless the event is cancelled.`}
+          {`Refund policy, on the ticket price only: ${refundPolicyLines.join(' ')} The booking fee is not refunded unless the event is cancelled.`}
         </Prose>
       )}
 

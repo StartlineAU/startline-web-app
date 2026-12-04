@@ -146,8 +146,9 @@ both kinds under one secret, so local dev does not need it.
 A refund issued from the Stripe dashboard, or a card dispute, reaches the
 database through `/api/stripe/webhook` (#550), handled in
 `lib/payment-adjustments.ts`. The webhook endpoint must be subscribed to
-`charge.refunded`, `charge.dispute.created` and `charge.dispute.closed` as well
-as `payment_intent.succeeded` and `account.updated`, in **both** Stripe modes.
+`charge.refunded`, `charge.refund.updated`, `charge.dispute.created` and
+`charge.dispute.closed` as well as `payment_intent.succeeded` and
+`account.updated`, in **both** Stripe modes.
 The endpoint is configured by hand in the Dashboard, so adding an event type
 here means adding it there too.
 
@@ -163,6 +164,14 @@ here means adding it there too.
   lifts.
 - Anything that lands after the payout is flagged `afterPayout` and emailed to
   admins: the money has to be recovered from the organiser by hand (terms 5.6).
+  `/admin/payouts` lists what each event still owes (`lib/organiser-recovery.ts`)
+  until an admin marks each amount recovered (`PaymentAdjustment.recoveredAt`).
+  Refunds Startline issues itself reverse the transfer, so they are not counted.
+- A refund can fail after Stripe accepted it (a closed card).
+  `charge.refund.updated` with `failed` sets `Registration.refundFailedAt` on the
+  entries carrying that refund id and emails admins (`lib/refund-failures.ts`).
+  The entry stays `REFUNDED`, is not retried automatically, and is listed under
+  Failed refunds on `/admin/payouts` until an admin resolves it with a note.
 
 ## Uploads
 

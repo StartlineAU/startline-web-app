@@ -17,6 +17,7 @@ import { RefundRequestEmail } from "@/emails/refund-request";
 import { RefundOverrideEmail } from "@/emails/refund-override";
 import { RefundDecisionEmail, type RefundDecisionOutcome } from "@/emails/refund-decision";
 import { EventCancelledEmail } from "@/emails/event-cancelled";
+import { EventCancelledByStartlineEmail } from "@/emails/event-cancelled-by-startline";
 import { AccountSecurityNoticeEmail } from "@/emails/account-security-notice";
 import { OrganiserInviteEmail } from "@/emails/organiser-invite";
 import { OrganiserClaimEmail } from "@/emails/organiser-claim";
@@ -134,6 +135,8 @@ export interface RegistrationEmailData {
   refundUrl?: string | null;
   /** The change-of-mind policy the entry was sold under, as dated lines. */
   refundPolicyLines?: string[];
+  /** What part of the ticket, fee and total comes back (#492). */
+  refundNotes?: { ticket: string | null; fee: string | null; total: string | null };
 }
 
 export async function buildRegistrationConfirmationEmail(data: RegistrationEmailData): Promise<BuiltEmail> {
@@ -742,6 +745,8 @@ export interface EventCancelledEmailData {
   /** Cents being returned to this athlete. 0 for a free entry. */
   refundCents: number;
   reason: string | null;
+  /** Who called it off, so the reason is attributed to them. Default organiser. */
+  cancelledBy?: "organiser" | "admin";
 }
 
 export async function buildEventCancelledEmail(data: EventCancelledEmailData): Promise<BuiltEmail> {
@@ -751,6 +756,7 @@ export async function buildEventCancelledEmail(data: EventCancelledEmailData): P
       eventDate: formatEmailDate(data.eventDate),
       refundAmount: data.refundCents > 0 ? `$${(data.refundCents / 100).toFixed(2)}` : null,
       reason: data.reason,
+      reasonFrom: data.cancelledBy === "admin" ? "Startline" : "the organiser",
       // The event page, not Activity: it says the event is cancelled and that
       // everyone is refunded in full, and it reads the same signed out (#596).
       eventUrl: `${SITE}/events/${encodeURIComponent(data.eventId)}`,
@@ -766,6 +772,52 @@ export async function sendEventCancelledEmails(
     items.map(async ({ to, data }) => ({ to, email: await buildEventCancelledEmail(data) })),
   );
   return sendEmailBatch(messages, "event cancelled");
+}
+
+// ── Event cancelled by Startline (organisation, #636) ───────────────────────
+// A required notice: an admin called the organiser's event off, and the
+// organiser has to hear it from more than the in-app feed. Never gated by the
+// organisation's notification preferences. One message to every recipient:
+// they all belong to the same organisation.
+export interface EventCancelledByStartlineEmailData {
+  eventId: string;
+  eventTitle: string;
+  eventDate: string | null;
+  reason: string | null;
+  /** From organiserCancellationEffect in lib/event-cancellation.ts. */
+  effect: string;
+  paidEntries: number;
+  refundCents: number;
+  releasedEntries: number;
+}
+
+export async function buildEventCancelledByStartlineEmail(
+  data: EventCancelledByStartlineEmailData,
+  { siteUrl = SITE } = {},
+): Promise<BuiltEmail> {
+  const rendered = await renderEmail(
+    EventCancelledByStartlineEmail({
+      eventTitle: data.eventTitle,
+      eventDate: formatEmailDate(data.eventDate),
+      reason: data.reason,
+      effect: data.effect,
+      refunds: data.paidEntries > 0
+        ? `${data.paidEntries} paid ${data.paidEntries === 1 ? "entry" : "entries"}, $${(data.refundCents / 100).toFixed(2)} in all`
+        : null,
+      released: data.releasedEntries,
+      eventUrl: organiserUrl(`/organiser/events/${encodeURIComponent(data.eventId)}`, siteUrl),
+      supportEmail: SUPPORT_EMAIL,
+    }),
+  );
+  return { subject: `Startline cancelled your event "${data.eventTitle}"`, ...rendered };
+}
+
+export async function sendEventCancelledByStartlineEmail(
+  to: string[],
+  data: EventCancelledByStartlineEmailData,
+): Promise<void> {
+  if (to.length === 0 || !getResend()) return;
+  await sendOne(to, await buildEventCancelledByStartlineEmail(data));
 }
 
 // ── Account security notice ──────────────────────────────────────────────────

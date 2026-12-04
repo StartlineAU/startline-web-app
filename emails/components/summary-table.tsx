@@ -2,8 +2,17 @@ import { colors, fonts, labelStyle, size, tableReset } from './tokens'
 
 interface SummaryTableProps {
   title: string
-  rows: { label: string; value: string }[]
-  total: { label: string; value: string }
+  /** `note` is a muted line under the label, e.g. what part of it is refundable. */
+  rows: { label: string; value: string; note?: string | null }[]
+  total: { label: string; value: string; note?: string | null }
+}
+
+const noteStyle: React.CSSProperties = {
+  display: 'block',
+  marginTop: '4px',
+  fontSize: '12px',
+  lineHeight: '1.4',
+  color: colors.muted,
 }
 
 /** Hairline-ruled line items, then the total as the big italic number. */
@@ -22,7 +31,10 @@ export function SummaryTable({ title, rows, total }: SummaryTableProps) {
         <tbody>
           {rows.map((row) => (
             <tr key={row.label}>
-              <td style={{ ...cell, color: colors.soft }}>{row.label}</td>
+              <td style={{ ...cell, color: colors.soft }}>
+                {row.label}
+                {row.note && <span style={noteStyle}>{row.note}</span>}
+              </td>
               <td style={{ ...cell, color: colors.text, textAlign: 'right' }}>{row.value}</td>
             </tr>
           ))}
@@ -39,6 +51,7 @@ export function SummaryTable({ title, rows, total }: SummaryTableProps) {
               }}
             >
               {total.label}
+              {total.note && <span style={{ ...noteStyle, fontWeight: 400 }}>{total.note}</span>}
             </td>
             <td
               style={{

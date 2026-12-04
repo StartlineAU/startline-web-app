@@ -9,6 +9,8 @@ export interface EventCancelledEmailProps {
   /** Formatted dollars, e.g. "$54.95". Null for a free entry. */
   refundAmount: string | null
   reason: string | null
+  /** Who gave the reason: "the organiser", or "Startline" when an admin cancelled. */
+  reasonFrom?: string
   /** The cancelled event's own page, which carries the cancellation notice. */
   eventUrl: string
 }
@@ -19,12 +21,13 @@ export function EventCancelledEmail({
   eventDate,
   refundAmount,
   reason,
+  reasonFrom = 'the organiser',
   eventUrl,
 }: EventCancelledEmailProps) {
   const items: DetailItem[] = []
   if (eventDate) items.push({ label: 'Event date', value: eventDate })
   if (refundAmount) items.push({ label: 'Refund', value: `${refundAmount}, in full` })
-  if (reason) items.push({ label: 'From the organiser', value: reason, wide: true })
+  if (reason) items.push({ label: `From ${reasonFrom}`, value: reason, wide: true })
 
   const sub = refundAmount
     ? `This event will not go ahead. You are being refunded everything you paid, ${refundAmount} including the booking fee, to your original payment method. Allow 5 to 10 business days for it to appear.`

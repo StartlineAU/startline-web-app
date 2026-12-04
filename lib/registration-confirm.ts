@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { describeTiersWithDates, parseTiers } from "@/lib/refund-policy";
+import { receiptRefundNotes } from "@/lib/refund-itemisation";
 import type { Prisma, RegistrationStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { entryClaimUrl, entryRefundUrl, sendRegistrationConfirmationEmail, sendTeamDetailsNeededEmail } from "@/lib/email";
@@ -691,6 +692,7 @@ export async function sendEntryConfirmation(
     const athletePaysFee = event.feeStructure === "athlete";
     const feeCents = athletePaysFee ? entry.platformFeeCents : 0;
     const location = formatEventPlace(event);
+    const soldTiers = event.refundTiers !== undefined ? parseTiers(event.refundTiers) : [];
     const calendarUrl = googleCalendarUrl({
       title: event.title,
       startsAtUtc: event.startsAtUtc,
@@ -709,7 +711,16 @@ export async function sendEntryConfirmation(
       refundUrl,
       // The policy as dates, so the athlete has it in writing as sold.
       refundPolicyLines: refundUrl && event.refundTiers !== undefined
-        ? describeTiersWithDates(parseTiers(event.refundTiers), event.eventDate)
+        ? describeTiersWithDates(soldTiers, event.eventDate)
+        : undefined,
+      // The receipt says, line by line, which parts come back (#492).
+      // Only when the policy is known, so the ticket line never guesses.
+      refundNotes: event.refundTiers !== undefined
+        ? receiptRefundNotes({
+            ticketCents: entry.priceCents,
+            feeCents,
+            policyRefunds: soldTiers.some((t) => t.percent > 0),
+          })
         : undefined,
       ...(entry.team ? { team: `${entry.team.name} (team of ${entry.team.size})` } : {}),
       registrationFee:  formatCents(entry.priceCents),

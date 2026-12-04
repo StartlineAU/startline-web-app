@@ -89,6 +89,93 @@ export function refundAmountCents(
 }
 
 /**
+ * The tier an entry cancelled `daysUntilEvent` out falls under, and that tier's
+ * window in words ("14 to 29 days before the event"), so a quote can say why it
+ * is the amount it is (#621). Null when no tier covers the date: past the last
+ * window, or a policy with no change-of-mind refunds.
+ */
+export function refundTierFor(
+  tiers: RefundTier[],
+  daysUntilEvent: number,
+): { tier: RefundTier; window: string } | null {
+  const sorted = normaliseTiers(tiers);
+  const index = sorted.findIndex((t) => daysUntilEvent >= t.daysBefore);
+  if (index === -1) return null;
+  const tier = sorted[index];
+  const prev = sorted[index - 1];
+  const dayWord = (n: number) => (n === 1 ? "day" : "days");
+  let window: string;
+  if (!prev) {
+    window =
+      tier.daysBefore === 0
+        ? "any time up to 24 hours before the start"
+        : `${tier.daysBefore} or more ${dayWord(tier.daysBefore)} before the event`;
+  } else if (tier.daysBefore === 0) {
+    window = `less than ${prev.daysBefore} ${dayWord(prev.daysBefore)} before the event`;
+  } else if (tier.daysBefore === prev.daysBefore - 1) {
+    window = `${tier.daysBefore} ${dayWord(tier.daysBefore)} before the event`;
+  } else {
+    window = `${tier.daysBefore} to ${prev.daysBefore - 1} days before the event`;
+  }
+  return { tier, window };
+}
+
+const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+/**
+ * Why a change-of-mind refund today is what it is (#621): the percentage, the
+ * policy tier it comes from, the dollar amount, and whether the booking fee
+ * comes back. "You get $25.00 of the $50.00 ticket" on its own read as an
+ * arbitrary number.
+ *
+ * `feeCents` is the booking fee this athlete paid, 0 when the organiser
+ * absorbed it (then there is nothing to say about it).
+ */
+export function changeOfMindExplanation(input: {
+  tiers: RefundTier[];
+  daysUntilEvent: number;
+  ticketCents: number;
+  feeCents: number;
+  /** Inside REFUND_CUTOFF_HOURS of the start, the policy owes nothing. */
+  withinCutoff?: boolean;
+}): string {
+  const { tiers, daysUntilEvent, ticketCents, feeCents } = input;
+  const sorted = normaliseTiers(tiers);
+  const feeNote =
+    feeCents > 0
+      ? ` The ${dollars(feeCents)} booking fee is not refunded unless the event is cancelled.`
+      : "";
+
+  if (sorted.length === 0) {
+    return `This event has no change-of-mind refunds, so you get nothing back if you cancel.${feeNote}`;
+  }
+  if (input.withinCutoff) {
+    return `No refund when you cancel within ${REFUND_CUTOFF_HOURS} hours of the start.${feeNote}`;
+  }
+
+  const match = refundTierFor(sorted, daysUntilEvent);
+  if (!match || match.tier.percent === 0) {
+    const last = sorted[sorted.length - 1];
+    const window = match
+      ? match.window
+      : `less than ${last.daysBefore} ${last.daysBefore === 1 ? "day" : "days"} before the event`;
+    return `No refund when you cancel ${window}.${feeNote}`;
+  }
+
+  const { tier, window } = match;
+  const cents = Math.round((ticketCents * tier.percent) / 100);
+  // Later windows pay less (or nothing), so the athlete knows not to wait.
+  const dropsLater =
+    sorted.some((t) => t.daysBefore < tier.daysBefore && t.percent < tier.percent) ||
+    sorted[sorted.length - 1].daysBefore > 0;
+  return (
+    `${tier.percent}% back when you cancel ${window}: ${dollars(cents)} of the ${dollars(ticketCents)} ticket price.` +
+    feeNote +
+    (dropsLater ? " The refund drops as the event gets closer." : "")
+  );
+}
+
+/**
  * Whole days between today and the event. Both are plain ISO dates (yyyy-mm-dd),
  * compared in UTC so a late-evening request does not read as a day earlier.
  * Negative once the event has passed.

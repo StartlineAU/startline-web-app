@@ -23,6 +23,8 @@ type Entry = {
   ticketCents: number;
   /** What the change-of-mind policy returns today (lib/refund-policy.ts). */
   refundAmountCents: number;
+  /** That amount in words: percentage, policy tier, booking fee (#621). */
+  refundExplanation?: string;
   /** The athlete whose place it is, or the buyer who paid for it. */
   canRefund: boolean;
   eventCancelled: boolean;
@@ -325,8 +327,13 @@ export default function RefundForm({
         )}
         {picked && (
           <p data-testid="refund-quote" className="text-[12.5px] text-muted-light">
-            Under the refund policy today you would get {money(picked.refundAmountCents)} of the{" "}
-            {money(picked.ticketCents)} ticket price. You paid {money(picked.paidCents)} in all.
+            {picked.refundExplanation ?? (
+              <>
+                Under the refund policy today you would get {money(picked.refundAmountCents)} of the{" "}
+                {money(picked.ticketCents)} ticket price.
+              </>
+            )}{" "}
+            You paid {money(picked.paidCents)} in all.
           </p>
         )}
       </div>

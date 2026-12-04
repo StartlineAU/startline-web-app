@@ -4,7 +4,11 @@ import { lockEventEntries } from "@/lib/event-entry-lock";
 import { cancelEventSchedules } from "@/lib/event-scheduler";
 import { refundEntryCharge } from "@/lib/issue-entry-refund";
 import { entryCancellationOwedCents, entryPaidCents } from "@/lib/stripe-refunds";
-import { sendEventCancelledEmails } from "@/lib/email";
+import { sendEventCancelledByStartlineEmail, sendEventCancelledEmails } from "@/lib/email";
+import {
+  ORGANISER_RECIPIENTS_SELECT,
+  organiserNotificationRecipients,
+} from "@/lib/organiser-notification-recipients";
 
 /**
  * Cancelling an event (the replacement for deleting one that has entries).
@@ -346,6 +350,58 @@ export async function eventsOwingCancellationRefunds(limit = 5, now: Date = new 
   return rows.map((r) => r.eventId);
 }
 
+/**
+ * What an admin's cancellation means for the organiser's entries and money,
+ * for the email that tells them (#636). A cancellation refunds every athlete
+ * everything they paid: the organiser's share comes back off their Stripe
+ * balance, Startline returns its booking fee, and nothing is paid out.
+ */
+export function organiserCancellationEffect(owed: { cents: number }[]): string {
+  const paid = owed.filter((o) => o.cents > 0).length;
+  const free = owed.length - paid;
+  if (paid === 0) {
+    return free > 0
+      ? "Every entry is released. They were free, so there is nothing to refund."
+      : "It had no entries, so nothing is refunded.";
+  }
+  return (
+    "Every athlete who paid is refunded everything they paid, booking fee included. " +
+    "Their ticket money comes back out of your Stripe balance and Startline returns its booking fee, " +
+    "so you are not charged a fee on these sales. Nothing from this event will be paid out." +
+    (free > 0 ? " Free entries are released." : "")
+  );
+}
+
+/**
+ * Email the organisation that Startline cancelled its event. A required
+ * notice: wantsNotification does not apply, unlike the optional ones.
+ */
+async function emailOrganiserOfAdminCancel(input: {
+  eventId: string;
+  eventTitle: string;
+  eventDate: string | null;
+  organiserId: string;
+  reason: string | null;
+  owed: { cents: number }[];
+}): Promise<void> {
+  const organiser = await prisma.organiser.findUnique({
+    where: { id: input.organiserId },
+    select: ORGANISER_RECIPIENTS_SELECT,
+  });
+  if (!organiser) return;
+  const paid = input.owed.filter((o) => o.cents > 0);
+  await sendEventCancelledByStartlineEmail(organiserNotificationRecipients(organiser), {
+    eventId: input.eventId,
+    eventTitle: input.eventTitle,
+    eventDate: input.eventDate,
+    reason: input.reason,
+    effect: organiserCancellationEffect(input.owed),
+    paidEntries: paid.length,
+    refundCents: paid.reduce((sum, o) => sum + o.cents, 0),
+    releasedEntries: input.owed.length - paid.length,
+  });
+}
+
 async function notifyCancellation(input: {
   eventId: string;
   eventTitle: string;
@@ -405,6 +461,13 @@ async function notifyCancellation(input: {
     },
   });
 
+  if (input.cancelledBy === "admin") {
+    // Caught on its own: a failure here must not stop the athletes' emails.
+    await emailOrganiserOfAdminCancel(input).catch((err) =>
+      console.error("Admin cancellation email to the organiser failed:", err),
+    );
+  }
+
   await sendEventCancelledEmails(
     [...byEmail.values()].map(({ to, cents }) => ({
       to,
@@ -414,6 +477,7 @@ async function notifyCancellation(input: {
         eventDate: input.eventDate,
         refundCents: cents,
         reason: input.reason,
+        cancelledBy: input.cancelledBy,
       },
     })),
   );

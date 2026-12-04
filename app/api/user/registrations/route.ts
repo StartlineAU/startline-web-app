@@ -4,12 +4,14 @@ import { entryBib } from "@/lib/team-entries";
 import prisma from "@/lib/prisma";
 import { getUserSession } from "@/lib/amplify-server";
 import {
+  changeOfMindExplanation,
   changeOfMindQuote,
   daysUntil,
   describeTiers,
   eventHasEnded,
   parseTiers,
   policyToday,
+  refundWithinCutoff,
 } from "@/lib/refund-policy";
 import { checkInWindow } from "@/lib/check-in-window";
 import { entryPaidCents } from "@/lib/stripe-refunds";
@@ -158,6 +160,14 @@ export async function GET() {
         ticketCents: r.amountCents,
         feeCents: paidCents - r.amountCents,
         policyLines: describeTiers(tiers),
+        // The quote in words: percentage, policy tier, amount, booking fee (#621).
+        refundExplanation: changeOfMindExplanation({
+          tiers,
+          daysUntilEvent: days,
+          ticketCents: r.amountCents,
+          feeCents: paidCents - r.amountCents,
+          withinCutoff: refundWithinCutoff(r.event.startsAtUtc, now),
+        }),
         daysUntilEvent: days,
         event: r.event,
       };

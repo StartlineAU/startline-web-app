@@ -16,6 +16,7 @@ import { athleteNameFromParticipant, type CompactParticipant } from "@/lib/regis
 import { refundRefusedPayment } from "@/lib/refund-refused-payment";
 import { lockEventEntries } from "@/lib/event-entry-lock";
 import { syncChargeRefunds, syncDispute } from "@/lib/payment-adjustments";
+import { handleRefundUpdated } from "@/lib/refund-failures";
 import { isBlockedByOrganiser } from "@/lib/organiser-blocks";
 import { reportCaught } from "@/lib/error-reporting";
 import { deletePendingOrder, orderMetadata } from "@/lib/pending-order";
@@ -91,6 +92,9 @@ export async function POST(req: NextRequest) {
       // Refunds and disputes made in Stripe rather than through Startline (#550).
       case "charge.refunded":
         await syncChargeRefunds(event.data.object as Stripe.Charge);
+        break;
+      case "charge.refund.updated": // A refund that failed after creation (#636).
+        await handleRefundUpdated(event.data.object as Stripe.Refund);
         break;
       case "charge.dispute.created":
       case "charge.dispute.closed":

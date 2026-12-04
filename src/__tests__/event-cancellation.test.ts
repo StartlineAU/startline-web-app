@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   supportTicket: { updateMany: vi.fn() },
   userNotification: { createMany: vi.fn() },
   notification: { create: vi.fn() },
+  organiser: { findUnique: vi.fn() },
+  sendEventCancelledByStartlineEmail: vi.fn(),
   retrievePaymentIntent: vi.fn(),
   createRefund: vi.fn(),
   listRefunds: vi.fn(),
@@ -24,6 +26,7 @@ vi.mock("@/lib/prisma", () => {
     supportTicket: mocks.supportTicket,
     userNotification: mocks.userNotification,
     notification: mocks.notification,
+    organiser: mocks.organiser,
     $transaction: (fn: (tx: unknown) => unknown) => fn(client),
   };
   return { default: client };
@@ -36,14 +39,31 @@ vi.mock("@/lib/stripe", () => ({
 }));
 vi.mock("@/lib/event-scheduler", () => ({ cancelEventSchedules: mocks.cancelEventSchedules }));
 vi.mock("@/lib/event-entry-lock", () => ({ lockEventEntries: mocks.lockEventEntries }));
-vi.mock("@/lib/email", () => ({ sendEventCancelledEmails: mocks.sendEventCancelledEmails }));
+vi.mock("@/lib/email", () => ({
+  sendEventCancelledEmails: mocks.sendEventCancelledEmails,
+  sendEventCancelledByStartlineEmail: mocks.sendEventCancelledByStartlineEmail,
+}));
 
 import {
   CancelError,
   cancelEvent,
   cancellationPreview,
+  organiserCancellationEffect,
   processCancellationRefunds,
 } from "@/lib/event-cancellation";
+
+// Who an organisation's notices go to (lib/organiser-notification-recipients.ts).
+const ORGANISATION = {
+  email: "owner@apex.test",
+  contactEmail: "events@apex.test",
+  // Off, which would silence an optional notice. This one is required.
+  notifyManagers: false,
+  pendingClaim: false,
+  members: [
+    { role: "OWNER", user: { email: "owner@apex.test" } },
+    { role: "MANAGER", user: { email: "manager@apex.test" } },
+  ],
+};
 
 const EVENT = { id: "evt-1", status: "APPROVED", title: "Harbour 10K", eventDate: "2027-03-21", organiserId: "org-1" };
 
@@ -89,6 +109,8 @@ beforeEach(() => {
   mocks.notification.create.mockResolvedValue({});
   mocks.cancelEventSchedules.mockResolvedValue(undefined);
   mocks.sendEventCancelledEmails.mockResolvedValue(0);
+  mocks.sendEventCancelledByStartlineEmail.mockResolvedValue(undefined);
+  mocks.organiser.findUnique.mockResolvedValue(ORGANISATION);
   mocks.lockEventEntries.mockResolvedValue(undefined);
   mocks.listRefunds.mockResolvedValue({ data: [] });
   mocks.retrievePaymentIntent.mockResolvedValue({
@@ -357,5 +379,67 @@ describe("cancellationPreview", () => {
       { ...paid("free"), stripePaymentIntentId: null, amountCents: 0, platformFeeCents: 0 },
     ]);
     expect(await cancellationPreview("evt-1")).toEqual({ entries: 2, paidEntries: 2, refundCents: 15810 });
+  });
+});
+
+describe("admin cancellation notice to the organisation (#636)", () => {
+  it("emails the organisation's recipients the reason and the refund effect", async () => {
+    registrations({
+      paid: [paid("a", { cancelRefundStatus: null }), paid("b", { cancelRefundStatus: null })],
+      free: [{ id: "f1", athleteEmail: "f1@x.test", userId: null }],
+      worklist: [],
+    });
+
+    await cancelEvent({ eventId: "evt-1", actor: { role: "admin", id: "admin-1" }, reason: "Venue lost its permit." });
+
+    expect(mocks.organiser.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "org-1" } }));
+    expect(mocks.sendEventCancelledByStartlineEmail).toHaveBeenCalledTimes(1);
+    const [to, data] = mocks.sendEventCancelledByStartlineEmail.mock.calls[0];
+    // Owner and contact address; the manager stays out while notifyManagers is off.
+    expect(to).toEqual(["owner@apex.test", "events@apex.test"]);
+    expect(data).toMatchObject({
+      eventId: "evt-1",
+      eventTitle: "Harbour 10K",
+      reason: "Venue lost its permit.",
+      paidEntries: 2,
+      refundCents: 2 * 10540,
+      releasedEntries: 1,
+    });
+    expect(data.effect).toContain("booking fee included");
+    expect(data.effect).toContain("Nothing from this event will be paid out");
+    expect(data.effect).toContain("Free entries are released");
+  });
+
+  it("tells the athletes the reason came from Startline", async () => {
+    registrations({ paid: [paid("a", { cancelRefundStatus: null })], worklist: [] });
+
+    await cancelEvent({ eventId: "evt-1", actor: { role: "admin", id: "admin-1" }, reason: "Weather." });
+
+    expect(mocks.sendEventCancelledEmails.mock.calls[0][0][0].data).toMatchObject({ cancelledBy: "admin" });
+  });
+
+  it("does not email the organisation when it cancelled the event itself", async () => {
+    registrations({ paid: [paid("a", { cancelRefundStatus: null })], worklist: [] });
+
+    await cancelEvent({ eventId: "evt-1", actor: { role: "organiser", id: "org-1" }, reason: null });
+
+    expect(mocks.sendEventCancelledByStartlineEmail).not.toHaveBeenCalled();
+  });
+
+  it("still emails the athletes when the organisation's email fails", async () => {
+    registrations({ paid: [paid("a", { cancelRefundStatus: null })], worklist: [] });
+    mocks.sendEventCancelledByStartlineEmail.mockRejectedValue(new Error("Resend down"));
+
+    await cancelEvent({ eventId: "evt-1", actor: { role: "admin", id: "admin-1" }, reason: null });
+
+    expect(mocks.sendEventCancelledEmails).toHaveBeenCalledTimes(1);
+  });
+
+  it("describes a free event's cancellation as released, not refunded", () => {
+    expect(organiserCancellationEffect([{ cents: 0 }, { cents: 0 }])).toBe(
+      "Every entry is released. They were free, so there is nothing to refund.",
+    );
+    expect(organiserCancellationEffect([])).toMatch(/no entries/);
+    expect(organiserCancellationEffect([{ cents: 5000 }])).not.toContain("Free entries");
   });
 });
