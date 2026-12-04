@@ -630,6 +630,7 @@ async function askBuyerForTeamDetails(
   try {
     await sendTeamDetailsNeededEmail(buyerEmail, {
       buyerName: buyer ? athleteNameFromParticipant(buyer.participant) : null,
+      eventId: event.id,
       eventTitle: event.title,
       eventDate: event.eventDate,
       teams: summary,

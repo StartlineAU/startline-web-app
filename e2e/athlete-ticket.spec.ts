@@ -18,10 +18,12 @@ const EVENT_ID = "seed-event-017";
 const HARPER = "harper.jones@startline.test";
 const BIB = "E2E-552";
 const ANNOUNCEMENT_TITLE = "E2E 552 transition area opens at 5am";
+const NOTICE_TITLE = "E2E 625 new announcement";
 
 async function cleanUp() {
   await prisma.registration.deleteMany({ where: { eventId: EVENT_ID, bibNumber: BIB } });
   await prisma.announcement.deleteMany({ where: { eventId: EVENT_ID, title: ANNOUNCEMENT_TITLE } });
+  await prisma.userNotification.deleteMany({ where: { eventId: EVENT_ID, title: NOTICE_TITLE } });
 }
 
 async function signInAs(page: Page, identity: "athlete" | "user") {
@@ -109,6 +111,47 @@ test("the confirmation email's link asks a signed-out visitor to sign in, then o
   await expect(dialog).toBeVisible({ timeout: 15000 });
   await expect(dialog).toContainText("Noosa Triathlon");
   await expect(dialog.getByTestId("ticket-entry")).toHaveCount(1);
+});
+
+// #625: posting an announcement leaves an unread update on the athlete's
+// account. Activity flags that event's card until the ticket is opened.
+test("a card flags an unread announcement until its ticket is opened", async ({ page }) => {
+  await setModes("SHARED", "SHARED");
+  await seedEntry();
+  const harper = await prisma.user.findUniqueOrThrow({ where: { email: HARPER }, select: { id: true } });
+  const notice = await prisma.userNotification.create({
+    data: {
+      userId: harper.id,
+      type: "EVENT_ANNOUNCEMENT",
+      eventId: EVENT_ID,
+      title: NOTICE_TITLE,
+      body: "Coastal Fitness Collective posted an announcement.",
+    },
+    select: { id: true },
+  });
+
+  await signInAs(page, "athlete");
+  await page.goto("/activity");
+  const card = page.locator(`[data-testid="registration-entry"][data-event-id="${EVENT_ID}"]`);
+  const flag = card.getByTestId("announcement-new");
+  await expect(flag).toBeVisible({ timeout: 15000 });
+  await expect(flag).toContainText(/new announcement/i);
+
+  await flag.click();
+  const dialog = page.getByTestId("ticket-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId("ticket-announcement")).toContainText(ANNOUNCEMENT_TITLE);
+  await expect(flag).toHaveCount(0);
+
+  await expect
+    .poll(async () => (await prisma.userNotification.findUniqueOrThrow({ where: { id: notice.id } })).read)
+    .toBe(true);
+
+  // Read stays read across a reload.
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(card).toBeVisible({ timeout: 15000 });
+  await expect(card.getByTestId("announcement-new")).toHaveCount(0);
 });
 
 test("a registered card in Activity opens the athlete's ticket over the page", async ({ page }) => {

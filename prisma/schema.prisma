@@ -926,6 +926,10 @@ enum UserNotificationType {
   REFUND_REQUESTED
   REFUND_APPROVED
   REFUND_DECLINED
+  // The organiser posted an announcement on an event the athlete is entered
+  // in (#625). Unread, it flags that event's card in Activity until the
+  // ticket is opened.
+  EVENT_ANNOUNCEMENT
 }
 
 // ─── Event change log ─────────────────────────────────────────────────────────

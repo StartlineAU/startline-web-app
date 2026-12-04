@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildEventAnnouncementEmail } from "@/lib/email";
-import { announcementRecipients } from "@/lib/notify-event-announcement";
+import { announcementNotificationUserIds, announcementRecipients } from "@/lib/notify-event-announcement";
 import { richTextToPlainText } from "@/lib/sanitize-html";
 
 describe("event announcement email", () => {
@@ -51,6 +51,35 @@ describe("announcementRecipients", () => {
     ]);
 
     expect(recipients).toEqual([{ email: "real@example.com", name: "Real Email" }]);
+  });
+});
+
+describe("announcementNotificationUserIds (#625)", () => {
+  it("flags the announcement once per account that sees the entry in Activity", () => {
+    const ids = announcementNotificationUserIds(
+      [
+        // Bought by a parent for a child with their own linked account.
+        { userId: "parent", athleteUserId: "child", athleteEmail: "child@example.com" },
+        // A second entry on the parent's account.
+        { userId: "parent", athleteUserId: null, athleteEmail: "parent@example.com" },
+        // Bought by a guest; the athlete has an account under that email.
+        { userId: null, athleteUserId: null, athleteEmail: " Harper@Example.com " },
+        // A guest with no account anywhere.
+        { userId: null, athleteUserId: null, athleteEmail: "guest@example.com" },
+      ],
+      [
+        { id: "harper", email: "harper@example.com" },
+        { id: "child", email: "child@example.com" },
+      ],
+    );
+
+    expect(ids.sort()).toEqual(["child", "harper", "parent"]);
+  });
+
+  it("is empty when no entrant has an account", () => {
+    expect(
+      announcementNotificationUserIds([{ userId: null, athleteUserId: null, athleteEmail: null }], []),
+    ).toEqual([]);
   });
 });
 
