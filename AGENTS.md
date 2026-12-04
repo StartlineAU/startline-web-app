@@ -173,8 +173,15 @@ event can fill while the athlete is at the card form.
 - The capture is sent with `maxNetworkRetries: 0`. stripe-node retries twice
   by default, which would let a slow capture outlast the 20 s transaction. The
   webhook retry plus the capture's idempotency key do the retrying.
-- An uncaptured authorisation lapses after about 7 days. Nothing should ever
-  leave one waiting that long; if one does, the athlete was never charged.
+- An uncaptured authorisation lapses after about 7 days. The lifecycle worker's
+  sweep (`lib/authorisation-sweep.ts`, #638) backs up the webhook: it searches
+  Stripe for checkout intents still `requires_capture` more than an hour after
+  they were created and runs `confirmPaidOrder` on each, at most 10 per run. It
+  runs before the pending-order purge, which would delete the details it needs.
+- A capture that Stripe refuses because the intent is already `canceled` (the
+  hold lapsed or was released in the Dashboard) is a refusal, not an error: the
+  claim is written and the athlete gets the "not charged" email. Throwing there
+  would leave Stripe retrying a capture that can never succeed for 3 days.
 
 ### Refunds and disputes made in Stripe
 

@@ -12,6 +12,7 @@ import {
   processCancellationRefunds,
 } from "@/lib/event-cancellation";
 import { purgeExpiredPendingOrders } from "@/lib/pending-order";
+import { sweepUncapturedAuthorisations } from "@/lib/authorisation-sweep";
 import { reportCaught } from "@/lib/error-reporting";
 import { notifyEventFinished, notifyFinishedEvents } from "@/lib/notify-event-finished";
 
@@ -103,6 +104,26 @@ async function run(req: NextRequest) {
     reportCaught(err, "lifecycle:finished-notices");
   }
 
+  // Paid checkouts still authorised but never confirmed, because the webhook
+  // kept failing and the athlete left the page (#638). Runs before the pending
+  // order purge below, which would otherwise delete the details it needs.
+  let authorisations: Record<string, number> | null = null;
+  if (sweep) {
+    try {
+      const swept = await sweepUncapturedAuthorisations(now);
+      authorisations = {
+        found: swept.found,
+        confirmed: swept.confirmed.length,
+        released: swept.released.length,
+        failed: swept.failed.length,
+        deferred: swept.deferred,
+      };
+    } catch (err) {
+      console.error("Authorisation sweep failed:", err);
+      reportCaught(err, "lifecycle:authorisation-sweep");
+    }
+  }
+
   // Housekeeping that rides on the sweep. Best-effort: a failure here must not
   // hide the lifecycle result, so it is reported and the sweep carries on.
   let purgedOrders = 0;
@@ -134,6 +155,7 @@ async function run(req: NextRequest) {
     scheduleFailures: failures.length,
     cancellationRefunds,
     finishedNotices,
+    authorisations,
     purgedOrders,
     purgedRateLimits,
   }, { status: failures.length === 0 ? 200 : 500 });

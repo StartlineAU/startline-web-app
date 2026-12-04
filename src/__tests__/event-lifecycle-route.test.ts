@@ -13,6 +13,11 @@ const mocks = vi.hoisted(() => ({
   rateLimitDeleteMany: vi.fn(),
   notifyFinishedEvents: vi.fn(),
   notifyEventFinished: vi.fn(),
+  sweepUncapturedAuthorisations: vi.fn(),
+}));
+
+vi.mock("@/lib/authorisation-sweep", () => ({
+  sweepUncapturedAuthorisations: mocks.sweepUncapturedAuthorisations,
 }));
 
 vi.mock("@/lib/notify-event-finished", () => ({
@@ -72,6 +77,9 @@ beforeEach(() => {
   mocks.rateLimitDeleteMany.mockResolvedValue({ count: 0 });
   mocks.notifyFinishedEvents.mockResolvedValue(0);
   mocks.notifyEventFinished.mockResolvedValue(false);
+  mocks.sweepUncapturedAuthorisations.mockResolvedValue({
+    found: 0, confirmed: [], released: [], failed: [], deferred: 0,
+  });
 });
 
 afterEach(() => {
@@ -180,5 +188,39 @@ describe("POST /api/internal/events/lifecycle", () => {
     const res = await request();
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ purgedOrders: 3, purgedRateLimits: 7 });
+  });
+
+  describe("uncaptured authorisations (#638)", () => {
+    it("confirms or releases them on a sweep and reports the counts", async () => {
+      mocks.sweepUncapturedAuthorisations.mockResolvedValue({
+        found: 3, confirmed: ["pi_a"], released: ["pi_b"], failed: ["pi_c"], deferred: 0,
+      });
+      const res = await request();
+      expect(res.status).toBe(200);
+      expect((await res.json()).authorisations).toEqual({
+        found: 3, confirmed: 1, released: 1, failed: 1, deferred: 0,
+      });
+    });
+
+    it("runs before the pending orders it needs are purged", async () => {
+      await request();
+      expect(mocks.sweepUncapturedAuthorisations.mock.invocationCallOrder[0])
+        .toBeLessThan(mocks.pendingOrderDeleteMany.mock.invocationCallOrder[0]);
+    });
+
+    it("does not run on a targeted call", async () => {
+      mocks.findUnique.mockResolvedValue(null);
+      await request("eventId=evt-1");
+      expect(mocks.sweepUncapturedAuthorisations).not.toHaveBeenCalled();
+    });
+
+    it("keeps the sweep's answer when Stripe search fails", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      mocks.sweepUncapturedAuthorisations.mockRejectedValue(new Error("Stripe down"));
+      const res = await request();
+      expect(res.status).toBe(200);
+      expect((await res.json()).authorisations).toBeNull();
+      error.mockRestore();
+    });
   });
 });
