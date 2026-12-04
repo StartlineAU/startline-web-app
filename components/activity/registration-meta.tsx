@@ -43,6 +43,11 @@ export type RegMeta = {
    * opt-in (#598), so Activity offers it rather than adding it for them.
    */
   canAddToProfile?: boolean;
+  /**
+   * The review form for this race, when the athlete can still review its
+   * organiser (#637). Null once reviewed, or when the race was not theirs.
+   */
+  reviewHref?: string | null;
 };
 
 export function currentCheckInState(meta: RegMeta, now: Date): CheckInState {

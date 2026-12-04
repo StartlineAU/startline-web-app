@@ -117,3 +117,16 @@ export function formatReviewReportReason(reason: ReviewReportReason, details?: s
   const extra = details?.trim();
   return extra ? `${reason}: ${extra}` : reason;
 }
+
+/** Query parameter that opens the review form for an event on an organiser's page. */
+export const REVIEW_EVENT_PARAM = "review";
+
+/**
+ * The organiser page with the review form open for this event (#637). The
+ * page opens the form from the query once the visitor is signed in, and asks a
+ * signed-out visitor to sign in first, so the reminder email, the feed notice
+ * and the race summary all land on the form.
+ */
+export function reviewFormPath(organiserId: string, eventId: string): string {
+  return `/organisers/${encodeURIComponent(organiserId)}?${REVIEW_EVENT_PARAM}=${encodeURIComponent(eventId)}#reviews`;
+}

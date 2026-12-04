@@ -297,6 +297,10 @@ model Event {
   // When the organisation was told the event had finished (#561). Set by the
   // lifecycle worker as it claims the event, so the notice goes out once.
   finishedNotifiedAt DateTime?
+  // When every athlete owed a review reminder for this event had been handled
+  // (#637), so later sweeps stop looking at it. Not the claim itself: each
+  // athlete is claimed on their entry (Registration.reviewReminderSentAt).
+  reviewRemindersSentAt DateTime?
 
   isPinned      Boolean        @default(false)
   reviews       Review[]
@@ -687,6 +691,12 @@ model Registration {
   // Set when the athlete confirms attendance via the check-in QR.
   checkedInAt DateTime?
 
+  // When this entry's athlete was asked to review the organiser (#637). Set
+  // conditionally by the lifecycle worker as it claims the athlete, so two
+  // overlapping sweeps send one reminder. Every entry the athlete holds in the
+  // event is stamped together; the reminder is per athlete, not per place.
+  reviewReminderSentAt DateTime?
+
   // Race results — organiser-entered (race management) + legacy profile fields
   resultDistance  String?
   resultTime      String?
@@ -855,6 +865,10 @@ model User {
   // Whether to hear when an organiser they follow publishes an event. Off
   // means no feed entry and no email (lib/notify-organiser-followers.ts).
   notifyFollowedOrganiserEvents Boolean @default(true)
+  // Whether to be asked to review the organiser the morning after an event
+  // they raced (#637). Off means no feed entry and no email
+  // (lib/review-reminders.ts).
+  notifyReviewReminders Boolean @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -926,6 +940,9 @@ enum UserNotificationType {
   REFUND_REQUESTED
   REFUND_APPROVED
   REFUND_DECLINED
+  // The morning after an event the athlete raced: how was it, review the
+  // organiser (#637). Switchable in Settings -> Alerts.
+  REVIEW_REMINDER
 }
 
 // ─── Event change log ─────────────────────────────────────────────────────────

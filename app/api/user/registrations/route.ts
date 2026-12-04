@@ -15,6 +15,8 @@ import { checkInWindow } from "@/lib/check-in-window";
 import { entryPaidCents } from "@/lib/stripe-refunds";
 import { isSuggestedByEmail } from "@/lib/profile-history";
 import { canRequestRefund, isOwnEntry } from "@/lib/own-entry";
+import { reviewableEventIds } from "@/lib/review-eligibility";
+import { reviewFormPath } from "@/lib/review-helpers";
 
 /** GET — confirmed registrations for the signed-in athlete (wave + bib for Activity). */
 export async function GET() {
@@ -56,6 +58,7 @@ export async function GET() {
       event: {
         select: {
           id: true,
+          organiserId: true,
           title: true,
           discipline: true,
           eventDate: true,
@@ -84,6 +87,10 @@ export async function GET() {
   // different number from the one the request records.
   const now = new Date();
   const today = policyToday(now);
+
+  // Finished races the athlete can still review (#637), from their own entries.
+  const ownConfirmed = registrations.filter((r) => r.status === "CONFIRMED" && isOwnEntry(r, session));
+  const reviewable = await reviewableEventIds(session, ownConfirmed.map((r) => r.eventId), now);
 
   return NextResponse.json({
     // The refund form fills in the requester's name from this.
@@ -137,6 +144,10 @@ export async function GET() {
         // and the buyer can each ask for a place's refund.
         ownEntry: isOwnEntry(r, session),
         canRefund: canRequestRefund(r, session),
+        reviewHref:
+          reviewable.has(r.eventId) && r.status === "CONFIRMED" && isOwnEntry(r, session)
+            ? reviewFormPath(r.event.organiserId, r.eventId)
+            : null,
         checkedInAt: r.checkedInAt?.toISOString() ?? null,
         checkInState: window.state,
         checkInOpensAt: window.opensAt?.toISOString() ?? null,

@@ -526,7 +526,20 @@ One menu for the whole account, `components/settings/SettingsModal.tsx`, mounted
   organisation; they transfer ownership or delete it. An organisation can only
   be deleted while it has never taken an entry (`lib/account-deletion.ts`).
 - Athletes can turn off "new event from an organiser you follow"
-  (`User.notifyFollowedOrganiserEvents`). Entry emails are always sent.
+  (`User.notifyFollowedOrganiserEvents`) and review reminders
+  (`User.notifyReviewReminders`). Entry emails are always sent.
+
+### Review reminders
+
+The morning after an event finishes (09:00 in the event's timezone), the
+lifecycle sweep asks each athlete who raced it to review the organiser, once,
+by email and feed notice (`lib/review-reminders.ts`). "Who raced it" is the
+own-entry rule from `lib/own-entry.ts`, the same one the review route checks
+(`lib/review-eligibility.ts`): a teammate entered by email is asked and can
+review, the buyer of their place is not. Each athlete is claimed by stamping
+`Registration.reviewReminderSentAt` conditionally; `Event.reviewRemindersSentAt`
+only marks the event as done. Links go to `/organisers/<id>?review=<eventId>`
+(`reviewFormPath`), which opens the form, or sign-in first.
 - Section fetches must ignore a reply that arrives after cleanup: in development the effect runs twice, and the late reply overwrites what was typed or toggled.
 
 ## Editing events

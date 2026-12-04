@@ -8,6 +8,7 @@ import { EventSubmittedForReviewEmail } from "@/emails/event-submitted-for-revie
 import { ReviewReportedEmail } from "@/emails/review-reported";
 import { TeamDetailsNeededEmail } from "@/emails/team-details-needed";
 import { FollowedOrganiserEventEmail } from "@/emails/followed-organiser-event";
+import { ReviewReminderEmail } from "@/emails/review-reminder";
 import { EventChangedEmail } from "@/emails/event-changed";
 import { EventAnnouncementEmail } from "@/emails/event-announcement";
 import { RemovedFromEventEmail } from "@/emails/removed-from-event";
@@ -26,6 +27,7 @@ import { formatEmailDate, formatEmailTime } from "@/lib/email-format";
 import { formatEventPlace } from "@/lib/event-place";
 import { adminUrl, organiserUrl } from "@/lib/portal-domains";
 import { reportCaught } from "@/lib/error-reporting";
+import { reviewFormPath } from "@/lib/review-helpers";
 
 // Every email is a React Email template under emails/, rendered to HTML plus
 // a plain-text part. Templates escape whatever they are given, so nothing here
@@ -429,6 +431,45 @@ export async function sendFollowedOrganiserEventEmails(
     items.map(async ({ to, data }) => ({ to, email: await buildFollowedOrganiserEventEmail(to, data) })),
   );
   return sendEmailBatch(messages, "followed organiser event emails");
+}
+
+// ── Review reminder (athlete) ─────────────────────────────────────────────────
+// The morning after a race: review the organiser (#637). Links straight to the
+// review form for that event; a signed-out athlete signs in on the way.
+export interface ReviewReminderEmailData {
+  athleteName?: string | null;
+  eventId: string;
+  eventTitle: string;
+  organiserId: string;
+  organiserName: string;
+}
+
+export async function buildReviewReminderEmail(
+  to: string,
+  data: ReviewReminderEmailData,
+  { siteUrl = SITE } = {},
+): Promise<BuiltEmail> {
+  const rendered = await renderEmail(
+    ReviewReminderEmail({
+      greeting: firstNameGreeting(data.athleteName),
+      eventTitle: data.eventTitle,
+      organiserName: data.organiserName,
+      reviewUrl: `${siteUrl}${reviewFormPath(data.organiserId, data.eventId)}`,
+      alertsUrl: `${siteUrl}/?settings=alerts`,
+      sentTo: to,
+    }),
+  );
+  return { subject: `How was ${data.eventTitle}? Review ${data.organiserName}`, ...rendered };
+}
+
+export async function sendReviewReminderEmails(
+  items: { to: string; data: ReviewReminderEmailData }[],
+) {
+  if (items.length === 0 || !getResend()) return 0;
+  const messages = await Promise.all(
+    items.map(async ({ to, data }) => ({ to, email: await buildReviewReminderEmail(to, data) })),
+  );
+  return sendEmailBatch(messages, "review reminder emails");
 }
 
 // ── Event changed (athlete) ───────────────────────────────────────────────────

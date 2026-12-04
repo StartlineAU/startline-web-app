@@ -78,7 +78,22 @@ describe("POST /api/public/reviews/[organiserId]", () => {
     mocks.eventFindFirst.mockResolvedValue({ id: "evt-1", title: "Harbour 10K" });
     await post({ ...BODY, eventId: "evt-1" });
     expect(mocks.registrationFindFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ organiserId: "org-1", userId: "user-1", status: "CONFIRMED", eventId: "evt-1" }),
+      where: expect.objectContaining({ organiserId: "org-1", status: "CONFIRMED", eventId: "evt-1" }),
     }));
+  });
+
+  // #637: the entry must be the reviewer's own, by the refund rule.
+  it("counts an entry linked to the account, or carrying its email, and never the buyer's account", async () => {
+    await post();
+    const where = mocks.registrationFindFirst.mock.calls[0][0].where;
+    expect(where).not.toHaveProperty("userId");
+    expect(where.OR).toEqual([
+      { athleteUserId: "user-1" },
+      {
+        athleteUserId: null,
+        detailsPending: false,
+        athleteEmail: { equals: "jordan.clarke@example.com", mode: "insensitive" },
+      },
+    ]);
   });
 });

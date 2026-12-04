@@ -4,7 +4,7 @@ import { Suspense, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { Bell, UserCheck, Flag, Megaphone, Undo2, Banknote, Users, UserPlus, UserX, Ban, Medal } from "lucide-react";
+import { Bell, UserCheck, Flag, Megaphone, Undo2, Banknote, Users, UserPlus, UserX, Ban, Medal, Star } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { UserEvent } from "@/types";
 import type { PublicEvent } from "@/lib/event-types";
@@ -56,7 +56,17 @@ const USER_NOTIF_STYLE: Record<string, { Icon: LucideIcon; tone: string }> = {
   TEAM_DETAILS_NEEDED:      { Icon: Users,     tone: "bg-amber-400/10 text-amber-300" },
   REMOVED_FROM_EVENT:       { Icon: UserX,     tone: "bg-red-400/10 text-red-300"     },
   EVENT_CANCELLED:          { Icon: Ban,       tone: "bg-red-400/10 text-red-300"     },
+  REVIEW_REMINDER:          { Icon: Star,      tone: "bg-primary/10 text-primary"   },
 };
+
+/** Where a notice goes when tapped, and what its call to action says. */
+function notifLink(n: UserNotif): { href: string; label: string } | null {
+  if (!n.eventId) return null;
+  if (n.type === "ORGANISER_EVENT_LIVE") return { href: `/events/${n.eventId}`, label: "View event" };
+  // The notice only knows the event; /review finds its organiser (#637).
+  if (n.type === "REVIEW_REMINDER") return { href: `/review/${encodeURIComponent(n.eventId)}`, label: "Leave a review" };
+  return null;
+}
 
 const FALLBACK_NOTIF_STYLE = { Icon: Bell, tone: "bg-white/[0.06] text-muted" };
 
@@ -92,10 +102,8 @@ function NotificationsPanel({
       </div>
       <div className="scroll-slim space-y-2 max-h-[22rem] overflow-y-auto overscroll-contain pr-1">
         {notifs.map((n) => {
-          const href =
-            n.type === "ORGANISER_EVENT_LIVE" && n.eventId
-              ? `/events/${n.eventId}`
-              : null;
+          const link = notifLink(n);
+          const href = link?.href ?? null;
           const className = `flex items-start gap-3 rounded-xl border px-4 py-3 ${
             n.read ? "bg-dark border-dark-lighter" : "bg-primary/[0.07] border-primary/25"
           }${href ? " hover:border-primary/40 transition-colors" : ""}`;
@@ -108,9 +116,9 @@ function NotificationsPanel({
               <div className="min-w-0 flex-1">
                 <p className="font-headline text-[13px] font-bold text-light">{n.title}</p>
                 <p className="text-[12.5px] text-muted leading-relaxed mt-0.5">{n.body}</p>
-                {n.type === "ORGANISER_EVENT_LIVE" && n.eventId && (
+                {link && (
                   <p className="font-headline text-[11px] font-bold uppercase tracking-widest text-primary mt-1.5">
-                    View event
+                    {link.label}
                   </p>
                 )}
               </div>
@@ -214,6 +222,39 @@ function RegisteredCard({
       {onAddedToProfile && offered.map((meta) => (
         <ProfileOffer key={meta.id} meta={meta} onAdded={() => onAddedToProfile(meta)} />
       ))}
+      <ReviewPrompt metas={metas} />
+    </div>
+  );
+}
+
+/* The race is over and the athlete has not reviewed its organiser yet (#637).
+   The server decides (lib/review-eligibility.ts), so the button only shows
+   where the review would be accepted. */
+function ReviewPrompt({ metas }: { metas: RegMeta[] }) {
+  const meta = metas.find((m) => m.reviewHref);
+  if (!meta?.reviewHref) return null;
+  return (
+    <div
+      className="mt-2 rounded-xl border border-dark-lighter bg-dark-light px-3 py-2.5"
+      data-testid="review-prompt"
+      data-event-id={meta.eventId}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-headline text-[11px] font-bold uppercase tracking-widest text-light">
+            How was it?
+          </p>
+          <p className="text-[12px] text-muted leading-relaxed mt-0.5 truncate">
+            Your review helps other athletes choose.
+          </p>
+        </div>
+        <Link
+          href={meta.reviewHref}
+          className="inline-flex shrink-0 items-center gap-1.5 h-8 px-3 rounded-lg border border-primary/40 text-primary font-headline text-[10px] font-bold uppercase tracking-widest hover:bg-primary/10 transition-colors"
+        >
+          <Star className="w-3.5 h-3.5" /> Leave a review
+        </Link>
+      </div>
     </div>
   );
 }
@@ -555,6 +596,7 @@ function ActivityContent() {
               ownEntry: r.ownEntry === true,
               canRefund: r.canRefund === true,
               eventEnded: r.eventEnded === true,
+              reviewHref: typeof r.reviewHref === "string" ? r.reviewHref : null,
             };
             (meta[r.eventId] ??= []).push(entry);
             regIds.push(r.eventId);

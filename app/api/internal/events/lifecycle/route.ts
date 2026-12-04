@@ -14,6 +14,7 @@ import {
 import { purgeExpiredPendingOrders } from "@/lib/pending-order";
 import { reportCaught } from "@/lib/error-reporting";
 import { notifyEventFinished, notifyFinishedEvents } from "@/lib/notify-event-finished";
+import { sendDueReviewReminders } from "@/lib/review-reminders";
 
 export const dynamic = "force-dynamic";
 
@@ -102,6 +103,8 @@ async function run(req: NextRequest) {
     console.error("Event finished notices failed:", err);
     reportCaught(err, "lifecycle:finished-notices");
   }
+
+  if (sweep) await sendDueReviewReminders(now);
 
   // Housekeeping that rides on the sweep. Best-effort: a failure here must not
   // hide the lifecycle result, so it is reported and the sweep carries on.
