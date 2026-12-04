@@ -1,12 +1,14 @@
 import { randomUUID } from "crypto";
+import { describeTiersWithDates, parseTiers } from "@/lib/refund-policy";
 import type { Prisma, RegistrationStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
-import { entryClaimUrl, sendRegistrationConfirmationEmail, sendTeamDetailsNeededEmail } from "@/lib/email";
-import { signEntryClaim } from "@/lib/entry-claim-token";
+import { entryClaimUrl, entryRefundUrl, sendRegistrationConfirmationEmail, sendTeamDetailsNeededEmail } from "@/lib/email";
+import { signEntryClaim, signEntryRefund } from "@/lib/entry-claim-token";
 import { googleCalendarUrl } from "@/lib/email-format";
 import { formatEventPlace } from "@/lib/event-place";
 import { getCapacityError, hasCappedWave } from "@/lib/registration-capacity";
 import { lockEventEntries } from "@/lib/event-entry-lock";
+import { HOLDS_PLACE_WHERE } from "@/lib/registration-status";
 import {
   createEmptyParticipant,
   expandCompactParticipant,
@@ -25,6 +27,7 @@ import {
 } from "@/lib/team-tickets";
 import { findTakenTeamNames } from "@/lib/team-entries";
 import { BLOCKED_ENTRY_MESSAGE, findOrganiserBlock } from "@/lib/organiser-blocks";
+import { reportCaught } from "@/lib/error-reporting";
 
 /** One ticket, priced from the database rather than from the client. */
 export interface PricedEntry {
@@ -55,6 +58,8 @@ export interface ConfirmEvent {
   state: string;
   /** For the "Add to calendar" link; the email leaves it out when absent. */
   startsAtUtc?: Date | string | null;
+  /** The refund policy the entry is sold under, shown in the email when selected. */
+  refundTiers?: unknown;
   endsAtUtc?: Date | string | null;
 }
 
@@ -187,6 +192,7 @@ export async function ensureParticipantUsers(
       userIdByEmail[email] = user.id;
     } catch (err) {
       console.error("Guest account creation failed:", err);
+      reportCaught(err, "registration:guest-account");
     }
   }
   return userIdByEmail;
@@ -354,12 +360,12 @@ export async function insertConfirmedRegistrations(opts: {
     const needsCapCheck = event.cap != null;
     const needsWaveCheck = hasCappedWave(waves, usedLabels);
     const confirmedTotal = needsCapCheck
-      ? await tx.registration.count({ where: { eventId: event.id, status: "CONFIRMED" } })
+      ? await tx.registration.count({ where: { eventId: event.id, ...HOLDS_PLACE_WHERE } })
       : 0;
     const confirmedRows = needsWaveCheck
       ? await tx.registration.groupBy({
           by: ["waveLabel", "teamId"],
-          where: { eventId: event.id, status: "CONFIRMED" },
+          where: { eventId: event.id, ...HOLDS_PLACE_WHERE },
           _count: { _all: true },
         })
       : [];
@@ -455,6 +461,13 @@ export async function insertConfirmedRegistrations(opts: {
     });
 
     return { ok: true as const, registrationIds };
+  }, {
+    // Confirms for one event queue on the advisory lock. Prisma's defaults
+    // (2 s to start, 5 s to finish) failed free confirmations when a popular
+    // event opened and a queue formed. The work under the lock is a handful
+    // of reads and one insert, so the limits only need to cover the wait.
+    maxWait: 10_000,
+    timeout: 15_000,
   });
 }
 
@@ -569,12 +582,15 @@ export async function announceRegistrations(
     }).catch((err: unknown) => console.error("Failed to create notification:", err));
   }
 
-  entries.forEach(({ participant, waveLabel, priceCents, platformFeeCents, team }, index) => {
+  // Awaited, not fire-and-forget: on Lambda the container can freeze as soon
+  // as the response is sent, and an unawaited send may never go out. They run
+  // in parallel, and sendEntryConfirmation never throws.
+  await Promise.all(entries.map(({ participant, waveLabel, priceCents, platformFeeCents, team }, index) => {
     const entryTeam = team != null ? teamByIndex.get(team) : undefined;
     // A place left for later has nobody to confirm to yet: its member gets
     // this email when their details are added.
-    if (!participant.em || participant.pnd) return;
-    void sendEntryConfirmation(event, {
+    if (!participant.em || participant.pnd) return Promise.resolve();
+    return sendEntryConfirmation(event, {
       registrationId: registrationIds[index],
       email: participant.em,
       waveLabel,
@@ -582,7 +598,7 @@ export async function announceRegistrations(
       platformFeeCents,
       team: entryTeam ? { name: entryTeam.name, size: entryTeam.size } : null,
     });
-  });
+  }));
 
   if (pendingCount > 0) await askBuyerForTeamDetails(event, entries, teams, registrationIds);
 }
@@ -620,6 +636,7 @@ async function askBuyerForTeamDetails(
     });
   } catch (err) {
     console.error("Failed to send team details email:", err);
+    reportCaught(err, "email:team-details-needed");
   }
 
   try {
@@ -663,18 +680,23 @@ export async function sendEntryConfirmation(
     team?: { name: string; size: number } | null;
   },
 ): Promise<void> {
-  const token = signEntryClaim({ registrationId: entry.registrationId, athleteEmail: entry.email });
-  const claimUrl = token ? entryClaimUrl(token) : null;
-  const athletePaysFee = event.feeStructure === "athlete";
-  const feeCents = athletePaysFee ? entry.platformFeeCents : 0;
-  const location = formatEventPlace(event);
-  const calendarUrl = googleCalendarUrl({
-    title: event.title,
-    startsAtUtc: event.startsAtUtc,
-    endsAtUtc: event.endsAtUtc,
-    location,
-  });
   try {
+    const token = signEntryClaim({ registrationId: entry.registrationId, athleteEmail: entry.email });
+    const claimUrl = token ? entryClaimUrl(token) : null;
+    // A free entry withdraws from Activity; only a paid one has a refund to ask for.
+    const refundToken = entry.priceCents > 0
+      ? signEntryRefund({ registrationId: entry.registrationId, athleteEmail: entry.email })
+      : null;
+    const refundUrl = refundToken ? entryRefundUrl(refundToken, event.id) : null;
+    const athletePaysFee = event.feeStructure === "athlete";
+    const feeCents = athletePaysFee ? entry.platformFeeCents : 0;
+    const location = formatEventPlace(event);
+    const calendarUrl = googleCalendarUrl({
+      title: event.title,
+      startsAtUtc: event.startsAtUtc,
+      endsAtUtc: event.endsAtUtc,
+      location,
+    });
     await sendRegistrationConfirmationEmail(entry.email, {
       eventId:          event.id,
       eventName:        event.title,
@@ -684,6 +706,11 @@ export async function sendEntryConfirmation(
       location,
       calendarUrl,
       claimUrl,
+      refundUrl,
+      // The policy as dates, so the athlete has it in writing as sold.
+      refundPolicyLines: refundUrl && event.refundTiers !== undefined
+        ? describeTiersWithDates(parseTiers(event.refundTiers), event.eventDate)
+        : undefined,
       ...(entry.team ? { team: `${entry.team.name} (team of ${entry.team.size})` } : {}),
       registrationFee:  formatCents(entry.priceCents),
       serviceFee:       formatCents(feeCents),
@@ -692,5 +719,6 @@ export async function sendEntryConfirmation(
     });
   } catch (err) {
     console.error("Failed to send registration confirmation email:", err);
+    reportCaught(err, "email:registration-confirmation");
   }
 }

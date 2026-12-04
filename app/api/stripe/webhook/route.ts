@@ -17,11 +17,34 @@ import { refundRefusedPayment } from "@/lib/refund-refused-payment";
 import { lockEventEntries } from "@/lib/event-entry-lock";
 import { syncChargeRefunds, syncDispute } from "@/lib/payment-adjustments";
 import { isBlockedByOrganiser } from "@/lib/organiser-blocks";
+import { reportCaught } from "@/lib/error-reporting";
+import { deletePendingOrder, orderMetadata } from "@/lib/pending-order";
 
 function getWebhookSecret(): string {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!secret) throw new Error("STRIPE_WEBHOOK_SECRET is not configured.");
   return secret;
+}
+
+/**
+ * Verifies a delivery from either of the two endpoints that share this URL.
+ *
+ * Stripe sends a connected account's events (a v1 organiser's account.updated)
+ * only to a Connect-scope endpoint, never to the platform's own endpoint, and
+ * each endpoint signs with its own secret. STRIPE_CONNECT_WEBHOOK_SECRET is
+ * that second endpoint's secret (#607). Without it only platform events verify.
+ */
+function constructWebhookEvent(stripe: Stripe, body: string, signature: string): Stripe.Event {
+  try {
+    return stripe.webhooks.constructEvent(body, signature, getWebhookSecret());
+  } catch (err) {
+    const connectSecret = process.env.STRIPE_CONNECT_WEBHOOK_SECRET;
+    if (!connectSecret) throw err;
+    const event = stripe.webhooks.constructEvent(body, signature, connectSecret);
+    // A Connect endpoint only ever delivers connected accounts' events.
+    if (!event.account) throw new Error("Connect endpoint delivered a platform event.");
+    return event;
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -33,22 +56,38 @@ export async function POST(req: NextRequest) {
     let event: Stripe.Event;
 
     try {
-      event = stripe.webhooks.constructEvent(body, signature, getWebhookSecret());
+      event = constructWebhookEvent(stripe, body, signature);
     } catch {
       return NextResponse.json({ error: "Invalid signature." }, { status: 400 });
     }
 
-    // Events from a connected account describe that account's own payments,
-    // not a checkout on the platform. This endpoint only handles the platform's.
+    // A v1 organiser's account.updated is a Connect event, so Stripe always
+    // sets event.account on it. It has to run before the guard below, or a
+    // v1 organiser who closes the tab mid-onboarding is never marked ready
+    // (#607). Only trust it for the account that sent it.
+    if (event.type === "account.updated") {
+      const account = event.data.object as Stripe.Account;
+      if (!event.account || account.id === event.account) {
+        await handleAccountUpdated(account);
+      }
+      return NextResponse.json({ received: true });
+    }
+
+    // Any other event from a connected account describes that account's own
+    // payments, not a checkout on the platform. This endpoint only handles the
+    // platform's.
     if (event.account) return NextResponse.json({ received: true });
 
     switch (event.type) {
-      case "payment_intent.succeeded":
-        await handlePaymentIntentSucceeded(event.data.object as Stripe.PaymentIntent);
+      case "payment_intent.succeeded": {
+        const paymentIntent = event.data.object as Stripe.PaymentIntent;
+        await handlePaymentIntentSucceeded(paymentIntent);
+        // Every return from the handler is a final outcome: entries written,
+        // payment refused and refunded, or not ours. A throw leaves the order
+        // for Stripe's retry.
+        await deletePendingOrder(paymentIntent.metadata?.orderId);
         break;
-      case "account.updated":
-        await handleAccountUpdated(event.data.object as Stripe.Account);
-        break;
+      }
       // Refunds and disputes made in Stripe rather than through Startline (#550).
       case "charge.refunded":
         await syncChargeRefunds(event.data.object as Stripe.Charge);
@@ -64,15 +103,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ received: true });
   } catch (err) {
     console.error("Stripe webhook error:", err);
+    reportCaught(err, "stripe:webhook");
     return NextResponse.json({ error: "Webhook handler failed." }, { status: 500 });
   }
 }
 
 
 async function handlePaymentIntentSucceeded(paymentIntent: Stripe.PaymentIntent) {
-  const meta = paymentIntent.metadata;
-  const eventId = meta.eventId;
-  const organiserId = meta.organiserId;
+  const eventId = paymentIntent.metadata.eventId;
+  const organiserId = paymentIntent.metadata.organiserId;
 
   // Every checkout PaymentIntent carries both. One without them was not made by
   // checkout, so it is not ours to confirm or to refund.
@@ -92,6 +131,13 @@ async function handlePaymentIntentSucceeded(paymentIntent: Stripe.PaymentIntent)
     return;
   }
 
+  // Participant details are held in pending_orders, not on Stripe. An order
+  // that is gone (swept after expiry) leaves no participants, so the payment
+  // is refused and refunded below.
+  const { meta, missing } = await orderMetadata(paymentIntent.metadata);
+  if (missing) {
+    reportCaught(new Error(`Pending order ${paymentIntent.metadata.orderId} not found for ${paymentIntent.id}`), "stripe:webhook-order-missing");
+  }
   const participants = parseParticipantsFromMetadata(meta);
 
   // Re-derive everything from the DB. Pricing and identity never come from
@@ -101,7 +147,7 @@ async function handlePaymentIntentSucceeded(paymentIntent: Stripe.PaymentIntent)
     select: {
       id: true, title: true, status: true, feeStructure: true, registrationType: true,
       waves: true, cap: true, eventDate: true, startTime: true,
-      startsAtUtc: true, endsAtUtc: true,
+      startsAtUtc: true, endsAtUtc: true, refundTiers: true,
       venue: true, city: true, state: true,
       organiserId: true,
       organiser: { select: { status: true } },

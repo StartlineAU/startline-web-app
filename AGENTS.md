@@ -48,8 +48,8 @@ the route handlers. `STRIPE_SECRET_KEY` sat on the staging branch, listed in
 the console, and was still undefined at runtime (#363).
 
 So anything the server reads at runtime (`STRIPE_SECRET_KEY`,
-`STRIPE_WEBHOOK_SECRET`, `STRIPE_ACCOUNT_EVENTS_SECRET`, `RESEND_API_KEY`, `RESEND_FROM`,
-`TURNSTILE_SECRET_KEY`, `ABR_GUID`, `ENTRY_CLAIM_SECRET`,
+`STRIPE_WEBHOOK_SECRET`, `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_ACCOUNT_EVENTS_SECRET`, `RESEND_API_KEY`, `RESEND_FROM`,
+`TURNSTILE_SECRET_KEY`, `ABR_GUID`, `ENTRY_CLAIM_SECRET`, `EDGE_SHARED_SECRET`,
 `DATABASE_URL`) has to be in the app secret. Terraform puts the runtime
 secrets in both places from one list, `runtime_secrets` in
 `startline-infra/startline-web-app/modules/environment/main.tf`; add a new one there.
@@ -68,7 +68,7 @@ a missing key.
 **Rotating a runtime credential:** set it on the app secret that owns it —
 `startline/prod/app` or `startline/staging/app` — and rebuild that branch. No
 Terraform change and no apply needed. The keys an environment owns are
-`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_ACCOUNT_EVENTS_SECRET`,
+`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_ACCOUNT_EVENTS_SECRET`,
 `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `RESEND_API_KEY`, `RESEND_FROM` and
 `ABR_GUID`. Anything the app needs that Terraform generates still goes through
 `startline-infra/startline-web-app/modules/environment/main.tf`.
@@ -79,6 +79,20 @@ deleted on the next apply: Terraform owns the branch variable map.
 To check an environment without credentials, POST an empty body to
 `/api/stripe/webhook`: `400` means the server has `STRIPE_SECRET_KEY`, `500`
 means it does not.
+
+### Cloudflare edge secret
+
+Behind Cloudflare and CloudFront, the nearest `X-Forwarded-For` hop is a
+Cloudflare edge shared by a whole region, so rate limits need the visitor's
+own address instead. A Cloudflare Transform Rule sends `x-startline-edge:
+<EDGE_SHARED_SECRET>` on every forwarded request (`lib/edge-proof.ts`). With the
+secret set, `getClientIp` believes `CF-Connecting-IP` only on requests carrying
+it, and middleware answers 403 to anything without it (bar `/api/internal/*`),
+so the app is served only through Cloudflare. Without
+the secret nothing is trusted and nothing is refused, which is local dev.
+
+**Order matters:** deploy the Transform Rule first, then set the secret on the
+app secret and rebuild. The other way round refuses every request.
 
 ## Stripe Connect (Accounts v2)
 
@@ -114,6 +128,18 @@ Locally, `pnpm stripe:listen:accounts` forwards the same events. Without the
 secret the route answers 503 and onboarding only completes when the organiser
 returns from Stripe to `/organiser/payments/return`. The secret is not in the
 prod precondition list yet, so a missing one does not fail an apply.
+
+**v1 accounts' `account.updated` needs a Connect-scope endpoint (#607).**
+Stripe sends a connected account's events only to an endpoint that listens
+to *connected accounts*, never to the platform endpoint that carries
+`payment_intent.succeeded`. Add a second endpoint at the same
+`/api/stripe/webhook` URL, scoped to connected accounts, subscribed to
+`account.updated`, and store its signing secret as
+`STRIPE_CONNECT_WEBHOOK_SECRET` on the environment's app secret. The route
+tries the platform secret first, then this one, and only accepts
+connected-account events under it. Without it, v1 organisers who close the tab
+mid-onboarding stay "not ready to accept payments". `pnpm stripe:listen` sends
+both kinds under one secret, so local dev does not need it.
 
 ### Refunds and disputes made in Stripe
 
@@ -311,9 +337,18 @@ is on. The same flag decides whether a MANAGER sees the in-app feed. Only an
 OWNER can change it (`PATCH /api/organiser/profile`).
 
 Each kind of notification also has its own switch on the organisation
-(`notifyEventApproved`, `notifyEventRejected`, `notifyNewRegistration`), owner
-only as well. Off means no feed entry and no email: anything that sends one must
+(`notifyEventApproved`, `notifyEventRejected`, `notifyNewRegistration`,
+`notifyEventFinished`), owner only as well. Off means no feed entry and no email: anything that sends one must
 check `wantsNotification` from `lib/organiser-notification-preferences.ts`.
+
+The "event finished" notice (`lib/notify-event-finished.ts`) is sent by the
+lifecycle worker, not by the bulk archive itself: each sweep claims archived
+events whose `Event.finishedNotifiedAt` is still null, so it goes out once.
+Events archived before it existed were backfilled as already told.
+
+A finished race opens the athlete's summary at `/races/[registrationId]`
+(`lib/race-summary.ts`). It is visible exactly where the race is listed on a
+profile: to its owner always, to anyone while that profile is public.
 
 The seed creates these users in Cognito, and sets one shared password for them,
 only in a pool listed in `SEED_COGNITO_WRITE_POOLS` (your own development pool,
@@ -522,22 +557,59 @@ updates or deletes a row, and the rows outlive the event (`eventId` is set to
 null and `eventTitle` is kept). Organisers and admins see the log in the Change
 history panel on the event page (`/api/{organiser,admin}/events/[id]/changes`).
 
-**Refund policy is set per organisation, not per event.** Settings → Refunds
-(`OrganisationRefundsSection`, owner only) holds `Organiser.refundTiers` and
-`refundPolicy`. Saving copies them to every event that organisation runs, after
-freezing the tiers an existing entry was sold under into
-`Registration.soldRefundTiers`, so a later policy change cannot rewrite what an
-athlete already paid against. The section always shows `ACL_REFUND_NOTE`: the
-Australian Consumer Law rows apply whatever the preset says. The event wizard
-does not collect a policy.
+**Refund policy: an organisation default, with a per-event override (#580).**
+Settings → Refunds (`OrganisationRefundsSection`, owner only) holds
+`Organiser.refundTiers` and `refundPolicy`. Saving copies them to every event
+with `Event.refundFollowsOrg` true. The listing editor's refund card shows the
+organisation's policy and can set one for that event alone
+(`refundFollowsOrg: false`, a preset plus notes); "Use my organisation's
+policy" switches it back. Whenever an event's tiers change, by either route,
+the tiers each existing entry was sold under are frozen first into
+`Registration.soldRefundTiers` (`freezeEventRefundTiers`,
+`saveOrganisationRefundPolicy`), so a change, stricter or not, only reaches
+athletes who enter after it. That is why a stricter policy is allowed after
+sales start. A PATCH that leaves `refundFollowsOrg` out does not change a
+following event's tiers. Athletes see the policy as dates
+(`describeTiersWithDates`) on the event page, at checkout and in the
+confirmation email. The `none` preset is "No change-of-mind refunds", never
+"No refunds": the Australian Consumer Law rows (`ACL_REFUND_NOTE`) apply
+whatever the preset says.
 
-Change-of-mind refunds stop 24 hours before the start (`refundWithinCutoff`).
-A full entitlement from a material change, and a free cancellation, are not
-change-of-mind refunds.
+Change-of-mind refunds owe nothing inside 24 hours of the start
+(`refundWithinCutoff`, applied by `changeOfMindQuote` when the athlete asks).
+The athlete can still ask: a material change or an event not delivered is owed
+at any time, and the organiser may choose goodwill. Nothing blocks issuing a
+refund inside 24 hours.
 
-**Paid refunds are a support ticket.** Activity has no refund button for a paid
-entry; it links to `/support`, which opens a `SupportTicket` and emails
-`admin@startlineau.com`. `POST /api/user/registrations/[id]/refund-request`
+**Paid refunds are a support ticket about one entry.** Activity has no refund
+button for a paid entry; it links to `/refunds?registration=<id>`, which opens a
+`SupportTicket` linked to that entry (`registrationId`), takes the policy quote
+and moves the entry to `REFUND_REQUESTED`. `/support` redirects there for links
+in old emails, keeping `registration` and `event`. Either the athlete whose
+place it is or the buyer who paid for it can ask (`canRequestRefund` in
+`lib/own-entry.ts`); the refund goes back to the paying card either way. A
+request that names no entry is refused. One open request per entry.
+
+**No requests once the event is over.** `eventHasEnded` (`lib/refund-policy.ts`)
+uses the payout's own rule: `endDate ?? eventDate` before today's Sydney date.
+From then on the organiser may already be paid out, so `/api/support` answers
+409 and points to Contact, the form does not list the entry, and Activity hides
+its "Request a refund" link (`eventEnded` on `/api/user/registrations`). A late
+claim (an event not delivered as advertised) is handled by Startline staff. A
+cancelled event never needs a request: it refunds itself.
+
+A paid entry's confirmation email also carries a "Request a refund" link
+(`/refunds?event=…&t=…`), for an athlete entered under an address they don't
+sign in with. The token is signed like the "Add to my profile" link
+(`ENTRY_CLAIM_SECRET`, `lib/entry-claim-token.ts`) under its own purpose, so
+neither link works as the other. It counts as ownership without signing in,
+stops working once the entry's address changes, and the ticket is recorded
+against the entry's address (`lib/entry-refund-link.ts`). A genuine link to an
+entry that cannot be refunded (already requested or refunded, cancelled,
+finished, free) says why (`refundLinkProblem`) instead of calling the link
+expired or asking for a sign-in; the link is useless after the event, which is
+its effective expiry. Without the secret
+the email goes out with no link. `POST /api/user/registrations/[id]/refund-request`
 answers 409 for a paid entry and still cancels a free one. Issuing the money
 stays with staff on the admin registrations page.
 
@@ -545,7 +617,7 @@ stays with staff on the admin registrations page.
 discipline or format is material. Material text is compared ignoring case and
 spacing. A material change is recorded in the change log and the athletes
 already confirmed are told in-app and by email. There is no automatic refund:
-anyone affected asks through Support. That happens when the change becomes the
+anyone affected asks on the Refunds page. That happens when the change becomes the
 public offer: immediately for a verified organiser, and only after an admin
 approves a revision for an unverified one.
 

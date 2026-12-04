@@ -6,8 +6,9 @@
  * organiser form, the athlete's checkout and refund dialog, the organiser's
  * refunds tab and the admin console all agree on the numbers and the wording.
  *
- * The percentage applies to the FULL amount the athlete paid — ticket price plus
- * the Startline fee — so "full refund" means what an athlete expects it to mean.
+ * The percentage applies to the ticket price only. The Startline booking fee is
+ * not refunded under the policy (terms 3.4); it comes back only when the event
+ * is cancelled or the organiser refunds under the Australian Consumer Law.
  */
 
 export type RefundTier = {
@@ -39,7 +40,12 @@ export const REFUND_PROCESS_COPY =
 export const ACL_REFUND_NOTE =
   "You must follow the Australian Consumer Law. If you cancel an event, do not supply it, or change it so it is no longer what the athlete paid for, they are still entitled to a refund of everything they paid. Your own policy cannot take that away, including inside 24 hours of the start.";
 
-/** Change-of-mind refunds are refused once the event starts in under a day. */
+/**
+ * Change-of-mind refunds owe nothing once the event starts in under a day. The
+ * athlete can still ask: the organiser may refund under the Australian Consumer
+ * Law (event changed, not delivered) or as goodwill, which this cutoff never
+ * limits.
+ */
 export const REFUND_CUTOFF_HOURS = 24;
 
 export function refundWithinCutoff(startsAtUtc: Date | null | undefined, now = new Date()): boolean {
@@ -105,7 +111,9 @@ export function describeTiers(tiers: RefundTier[]): string[] {
   const lines: string[] = [];
 
   if (sorted.length === 0) {
-    lines.push("No refunds at any time.");
+    // Never "no refunds": the Australian Consumer Law refunds a cancelled,
+    // undelivered or materially changed event whatever this policy says.
+    lines.push("No change-of-mind refunds.");
   } else {
     sorted.forEach((tier, i) => {
       const next = sorted[i + 1];
@@ -131,6 +139,52 @@ export function describeTiers(tiers: RefundTier[]): string[] {
   return lines;
 }
 
+const DATE_LABEL = new Intl.DateTimeFormat("en-AU", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** The event date less `days`, as "12 Mar 2027". */
+function dateBefore(eventDate: string, days: number): string | null {
+  const start = Date.parse(`${eventDate.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(start)) return null;
+  return DATE_LABEL.format(new Date(start - days * 86_400_000));
+}
+
+/**
+ * The policy as real dates for one event, so an athlete reads "Full refund
+ * until 12 Mar 2027" rather than counting days back from race day. Falls back
+ * to describeTiers when the event has no usable date. A request on the last
+ * date of a window still gets that window's refund.
+ */
+export function describeTiersWithDates(tiers: RefundTier[], eventDate: string): string[] {
+  const sorted = normaliseTiers(tiers);
+  if (sorted.length === 0) return describeTiers(sorted);
+  if (dateBefore(eventDate, 0) == null) return describeTiers(sorted);
+
+  const amountOf = (percent: number) =>
+    percent === 100 ? "full refund" : percent === 0 ? "no refund" : `${percent}% back`;
+  const lines: string[] = [];
+  sorted.forEach((tier, i) => {
+    const amount = amountOf(tier.percent);
+    // A 0-day window runs until the change-of-mind cutoff, 24 hours before the start.
+    const until = tier.daysBefore === 0 ? "24 hours before the start" : dateBefore(eventDate, tier.daysBefore);
+    if (i === 0) {
+      lines.push(`Until ${until}: ${amount}.`);
+    } else {
+      const from = dateBefore(eventDate, sorted[i - 1].daysBefore - 1);
+      lines.push(`${from} to ${until}: ${amount}.`);
+    }
+  });
+  const last = sorted[sorted.length - 1];
+  if (last.daysBefore > 0) {
+    lines.push(`From ${dateBefore(eventDate, last.daysBefore - 1)}: no refund.`);
+  }
+  return lines;
+}
+
 /**
  * The refund policies an organiser can choose from, each one complete on its own.
  *
@@ -150,7 +204,7 @@ export const REFUND_PRESETS: RefundPreset[] = [
   { id: "tiered",       label: "Tiered refund",          tiers: DEFAULT_REFUND_TIERS },
   { id: "full-30",      label: "Full refund to 30 days", tiers: [{ daysBefore: 30, percent: 100 }] },
   { id: "full-anytime", label: "Always refundable",      tiers: [{ daysBefore: 0, percent: 100 }] },
-  { id: "none",         label: "No refunds",             tiers: [] },
+  { id: "none",         label: "No change-of-mind refunds", tiers: [] },
 ];
 
 const tierKey = (tiers: RefundTier[]) =>
@@ -239,4 +293,62 @@ export function parseLegacyPolicy(
     tiers: normaliseTiers(tiers),
     notes: notes.replace(/^[.,\s]+|[.,\s]+$/g, "").replace(/\s*\.\s*\./g, ".").trim(),
   };
+}
+
+const POLICY_DATE = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "Australia/Sydney",
+});
+
+/**
+ * Today's date (YYYY-MM-DD) as a refund policy counts it. Event dates are local
+ * Australian dates, so a UTC date would count an extra day until the event for
+ * most of each Sydney morning and quote the wrong tier.
+ */
+export function policyToday(now: Date = new Date()): string {
+  return POLICY_DATE.format(now);
+}
+
+/**
+ * The event's last day is behind us, by the same Sydney date the payout uses
+ * (`lib/payout.ts` pays an event out once `endDate ?? eventDate` is before
+ * today). A refund is no longer asked for on the Refunds page from then on:
+ * the organiser may already have been paid, so a late claim (an event that
+ * did not go ahead as advertised) goes to Startline through Contact instead.
+ */
+export function eventHasEnded(
+  event: { eventDate: string; endDate?: string | null },
+  today: string = policyToday(),
+): boolean {
+  return (event.endDate ?? event.eventDate).slice(0, 10) < today;
+}
+
+/**
+ * The change-of-mind refund owed on one entry when the athlete asks (#492).
+ *
+ * The policy is the one the entry was sold under when it has been frozen
+ * (`soldRefundTiers`), else the event's current one. The percentage applies to
+ * the ticket price only: the booking fee is not refunded under the policy.
+ */
+export function changeOfMindQuote(
+  entry: {
+    amountCents: number;
+    soldRefundTiers: unknown;
+    eventRefundTiers: unknown;
+    eventDate: string;
+    /** When set, a request inside REFUND_CUTOFF_HOURS of the start owes nothing. */
+    startsAtUtc?: Date | null;
+  },
+  now: Date = new Date(),
+): { percent: number; cents: number } {
+  if (refundWithinCutoff(entry.startsAtUtc, now)) return { percent: 0, cents: 0 };
+  const today = policyToday(now);
+  const tiers = parseTiers(
+    entry.soldRefundTiers != null ? entry.soldRefundTiers : entry.eventRefundTiers,
+  );
+  const days = daysUntil(entry.eventDate, today);
+  const percent = refundPercentFor(tiers, days);
+  return { percent, cents: Math.round((entry.amountCents * percent) / 100) };
 }

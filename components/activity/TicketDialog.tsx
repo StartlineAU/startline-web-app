@@ -62,7 +62,17 @@ export default function TicketDialog({
 }) {
   const load = useCallback(async (signal: AbortSignal) => {
     const res = await fetch(`/api/user/tickets/${encodeURIComponent(eventId ?? "")}`, { signal });
-    if (!res.ok) throw new Error("Could not load your ticket. Try again in a moment.");
+    if (!res.ok) {
+      // The confirmation email now lands here, so a link opened as the wrong
+      // account must say why rather than look like a broken page.
+      if (res.status === 404) {
+        throw new Error(
+          "This entry isn't on this Startline account. It may have been withdrawn, or it belongs to a different account.",
+        );
+      }
+      if (res.status === 401) throw new Error("Your session has expired. Sign in again to open this ticket.");
+      throw new Error("Could not load your ticket. Try again in a moment.");
+    }
     return (await res.json()) as TicketJson;
   }, [eventId]);
 
@@ -316,7 +326,8 @@ function EntryRow({
       {meta && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <CheckInAction meta={meta} now={now} />
-          {/* A free entry withdraws here; a paid one is refunded through Support. */}
+          {/* A free entry withdraws here; a paid one opens the refund form with this entry chosen.
+              The athlete or the buyer who paid for the place can ask, until the event is over. */}
           {meta.paidCents === 0 ? (
             <button
               type="button"
@@ -325,14 +336,14 @@ function EntryRow({
             >
               Withdraw my entry
             </button>
-          ) : (
+          ) : meta.canRefund && !meta.eventEnded ? (
             <Link
-              href="/support"
+              href={`/refunds?registration=${encodeURIComponent(meta.id)}`}
               className="ml-auto font-headline text-[10px] font-bold uppercase tracking-widest text-muted-dark hover:text-light transition-colors"
             >
               Request a refund
             </Link>
-          )}
+          ) : null}
         </div>
       )}
     </li>

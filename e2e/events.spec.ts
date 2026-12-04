@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
 import { argosScreenshot } from "@argos-ci/playwright";
-import { goToHomepage } from "./helpers";
 
 test.describe("events page", () => {
   test("renders events page with content", async ({ page }) => {
@@ -139,6 +138,29 @@ test.describe("events page", () => {
     await page.waitForLoadState("networkidle");
     await expect(page.getByTestId("event-card").filter({ visible: true }).first()).toBeVisible({ timeout: 10000 });
     await expectOneColumn(page);
+  });
+
+  // With a filter on, the phone toolbar's Clear All overflowed its scrolling
+  // track and sat under the Map button. It now ends the active chips row.
+  test("a phone can clear filters without the Map button in the way", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/events?view=list");
+    await page.getByTestId("mobile-filters-open").click();
+    const sheet = page.getByRole("dialog", { name: "Filters" });
+    await sheet.locator("label").first().click();
+    await sheet.getByRole("button", { name: /^Show/ }).click();
+
+    const clear = page.getByTestId("mobile-clear-filters");
+    await expect(clear).toBeVisible();
+    const clearBox = (await clear.boundingBox())!;
+    const mapBox = (await viewToggle(page, "map").boundingBox())!;
+    const overlaps = clearBox.x < mapBox.x + mapBox.width && mapBox.x < clearBox.x + clearBox.width
+      && clearBox.y < mapBox.y + mapBox.height && mapBox.y < clearBox.y + clearBox.height;
+    expect(overlaps).toBe(false);
+
+    await clear.click();
+    await expect(clear).toHaveCount(0);
+    await expect(page.getByTestId("mobile-filters-open")).not.toContainText(/\d/);
   });
 
   // On a phone the full footer covered most of the screen under the listing

@@ -1,9 +1,11 @@
 import { describe, it, expect } from "vitest";
 import {
+  describeTiersWithDates,
   DEFAULT_REFUND_TIERS,
   REFUND_PRESETS,
   daysUntil,
   describeTiers,
+  eventHasEnded,
   matchRefundPreset,
   parseLegacyPolicy,
   parseTiers,
@@ -124,7 +126,7 @@ describe("describeTiers", () => {
   });
 
   it("says so plainly when there are no refunds", () => {
-    expect(describeTiers([])).toEqual(["No refunds at any time."]);
+    expect(describeTiers([])).toEqual(["No change-of-mind refunds."]);
   });
 
   it("omits the tail line when the last tier runs to race day", () => {
@@ -244,5 +246,58 @@ describe("DEFAULT_REFUND_TIERS", () => {
     expect(refundPercentFor(DEFAULT_REFUND_TIERS, 40)).toBe(100);
     expect(refundPercentFor(DEFAULT_REFUND_TIERS, 20)).toBe(50);
     expect(refundPercentFor(DEFAULT_REFUND_TIERS, 5)).toBe(0);
+  });
+});
+
+describe("policyToday", () => {
+  it("counts the date in Sydney, not UTC", async () => {
+    const { policyToday } = await import("@/lib/refund-policy");
+    // 8am AEST on 2 June is still 1 June in UTC.
+    expect(policyToday(new Date("2026-06-01T22:00:00Z"))).toBe("2026-06-02");
+    // 8am AEDT on 2 December is still 1 December in UTC.
+    expect(policyToday(new Date("2026-12-01T21:00:00Z"))).toBe("2026-12-02");
+    expect(policyToday(new Date("2026-06-01T10:00:00Z"))).toBe("2026-06-01");
+  });
+});
+
+describe("describeTiersWithDates", () => {
+  it("states each window as dates counted back from the event", () => {
+    expect(describeTiersWithDates([{ daysBefore: 30, percent: 100 }, { daysBefore: 14, percent: 50 }], "2027-03-31")).toEqual([
+      "Until 1 Mar 2027: full refund.",
+      "2 Mar 2027 to 17 Mar 2027: 50% back.",
+      "From 18 Mar 2027: no refund.",
+    ]);
+  });
+
+  it("runs an always-refundable policy to the 24-hour cutoff", () => {
+    expect(describeTiersWithDates([{ daysBefore: 0, percent: 100 }], "2027-03-31")).toEqual([
+      "Until 24 hours before the start: full refund.",
+    ]);
+  });
+
+  it("never says no refunds outright, and falls back without a date", () => {
+    expect(describeTiersWithDates([], "2027-03-31")).toEqual(["No change-of-mind refunds."]);
+    expect(describeTiersWithDates([{ daysBefore: 30, percent: 100 }], "")).toEqual([
+      "30+ days before: full refund.",
+      "Under 30 days before: no refund.",
+    ]);
+  });
+});
+
+describe("eventHasEnded", () => {
+  it("is false on the day itself and true from the next day", () => {
+    expect(eventHasEnded({ eventDate: "2026-06-01" }, "2026-05-31")).toBe(false);
+    expect(eventHasEnded({ eventDate: "2026-06-01" }, "2026-06-01")).toBe(false);
+    expect(eventHasEnded({ eventDate: "2026-06-01" }, "2026-06-02")).toBe(true);
+  });
+
+  it("counts a multi-day event from its last day", () => {
+    const event = { eventDate: "2026-06-01", endDate: "2026-06-03" };
+    expect(eventHasEnded(event, "2026-06-03")).toBe(false);
+    expect(eventHasEnded(event, "2026-06-04")).toBe(true);
+  });
+
+  it("ignores a time on a stored date", () => {
+    expect(eventHasEnded({ eventDate: "2026-06-01T00:00:00.000Z", endDate: null }, "2026-06-01")).toBe(false);
   });
 });
