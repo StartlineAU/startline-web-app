@@ -1,13 +1,14 @@
 import type Stripe from "stripe";
 import prisma from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
-import { parseParticipantsFromMetadata, parseTeamNamesFromMetadata } from "@/lib/stripe-webhook";
+import { parseParticipantsFromMetadata, parseTeamNamesFromMetadata, SELF_FLAGS_METADATA_KEY } from "@/lib/stripe-webhook";
 import { groupOrderTeams } from "@/lib/team-tickets";
 import { allocateStripeFeeCents, calculateTotalWithFee } from "@/lib/platform-fee";
 import {
   announceRegistrations,
   ensureParticipantUsers,
   insertConfirmedRegistrations,
+  legacySelfIndex,
   type PricedEntry,
 } from "@/lib/registration-confirm";
 import { athleteNameFromParticipant, type CompactParticipant } from "@/lib/registration-form";
@@ -15,6 +16,8 @@ import { undoRefusedPayment, type RefusedPaymentOutcome } from "@/lib/refund-ref
 import { lockEventEntries } from "@/lib/event-entry-lock";
 import { BLOCKED_ENTRY_MESSAGE, isBlockedByOrganiser } from "@/lib/organiser-blocks";
 import { sendEntryNotConfirmedEmail } from "@/lib/email";
+import { reportCaught } from "@/lib/error-reporting";
+import { deletePendingOrder, orderMetadata } from "@/lib/pending-order";
 
 /**
  * Turn a paid checkout's PaymentIntent into entries, or give the money back.
@@ -41,9 +44,16 @@ import { sendEntryNotConfirmedEmail } from "@/lib/email";
  * Returns the athlete-facing reason when this call refused the order, else null.
  */
 export async function confirmPaidOrder(paymentIntent: Stripe.PaymentIntent): Promise<string | null> {
-  const meta = paymentIntent.metadata;
-  const eventId = meta.eventId;
-  const organiserId = meta.organiserId;
+  const refusal = await confirmOrRefuse(paymentIntent);
+  // Every return is a final outcome: entries written, payment refused and given
+  // back, or not ours. A throw leaves the order's details for the retry.
+  await deletePendingOrder(paymentIntent.metadata?.orderId);
+  return refusal;
+}
+
+async function confirmOrRefuse(paymentIntent: Stripe.PaymentIntent): Promise<string | null> {
+  const eventId = paymentIntent.metadata.eventId;
+  const organiserId = paymentIntent.metadata.organiserId;
   const authorised = paymentIntent.status === "requires_capture";
 
   // Every checkout PaymentIntent carries both. One without them was not made by
@@ -64,6 +74,13 @@ export async function confirmPaidOrder(paymentIntent: Stripe.PaymentIntent): Pro
     return null;
   }
 
+  // Participant details are held in pending_orders, not on Stripe. An order
+  // that is gone (swept after expiry) leaves no participants, so the payment
+  // is refused and given back below.
+  const { meta, missing } = await orderMetadata(paymentIntent.metadata);
+  if (missing) {
+    reportCaught(new Error(`Pending order ${paymentIntent.metadata.orderId} not found for ${paymentIntent.id}`), "stripe:webhook-order-missing");
+  }
   const participants = parseParticipantsFromMetadata(meta);
 
   // Re-derive everything from the DB. Pricing and identity never come from
@@ -73,7 +90,7 @@ export async function confirmPaidOrder(paymentIntent: Stripe.PaymentIntent): Pro
     select: {
       id: true, title: true, status: true, feeStructure: true, registrationType: true,
       waves: true, cap: true, eventDate: true, startTime: true,
-      startsAtUtc: true, endsAtUtc: true,
+      startsAtUtc: true, endsAtUtc: true, refundTiers: true,
       venue: true, city: true, state: true,
       organiserId: true,
       organiser: { select: { status: true } },
@@ -106,9 +123,11 @@ export async function confirmPaidOrder(paymentIntent: Stripe.PaymentIntent): Pro
     if (claim === "skip") return athleteReason;
     const undone = await finishRefusedPayment(paymentIntent);
     // Only the delivery that wrote the claim tells the athlete, so a retry or
-    // the status poll racing the webhook does not send it twice.
-    if (claim === "new" && undone.kind !== "none") {
-      await tellAthleteNotConfirmed(paymentIntent, event, athleteReason, undone.kind === "refunded");
+    // the status poll racing the webhook does not send it twice. "none" means
+    // the hold had already lapsed or been released: still not charged, and
+    // still owed an explanation (#638).
+    if (claim === "new") {
+      await tellAthleteNotConfirmed(paymentIntent, meta, event, athleteReason, undone.kind === "refunded");
     }
     return athleteReason;
   };
@@ -197,37 +216,56 @@ export async function confirmPaidOrder(paymentIntent: Stripe.PaymentIntent): Pro
   const buyerUserId = meta.userId || "";
   const userIdByEmail = buyerUserId ? {} : await ensureParticipantUsers(entries);
 
-  const outcome = await insertConfirmedRegistrations({
-    event,
-    organiserId,
-    entries,
-    buyerUserId,
-    userIdByEmail,
-    stripePaymentIntentId: paymentIntent.id,
-    teams: grouped.teams,
-    // Written by /api/checkout/accept-terms just before the card is charged.
-    termsAccepted: Boolean(meta.termsAcceptedAt),
-    // Guest account creation sits outside the lock and can outlast a webhook
-    // retry. Re-read the event before inserting, or a price or status change
-    // in that window confirms an order the other delivery is refunding.
-    beforeInsert: async (tx) => {
-      const fresh = await tx.event.findUnique({
-        where: { id: eventId },
-        select: {
-          status: true,
-          registrationType: true,
-          feeStructure: true,
-          waves: true,
-          organiserId: true,
-          organiser: { select: { status: true } },
-        },
-      });
-      return paymentRefusalReason(fresh, organiserId, paymentIntent, participants);
-    },
-    // Take the money only once the place is saved, and inside the same
-    // transaction: a capture that fails rolls the entries back for the retry.
-    afterInsert: authorised ? () => capturePayment(paymentIntent.id) : undefined,
-  });
+  // Paid for after #592 deployed but set up before it: there is no "Me" flag,
+  // so pick the buyer's own ticket the way the backfill did (#598).
+  if (buyerUserId && !meta[SELF_FLAGS_METADATA_KEY] && !entries.some((e) => e.participant.me === 1)) {
+    const buyer = await prisma.user.findUnique({ where: { id: buyerUserId }, select: { email: true, name: true } });
+    const own = buyer ? legacySelfIndex(entries.map((e) => e.participant), buyer) : null;
+    if (own !== null) entries[own] = { ...entries[own], participant: { ...entries[own].participant, me: 1 } };
+  }
+
+  let outcome: Awaited<ReturnType<typeof insertConfirmedRegistrations>>;
+  try {
+    outcome = await insertConfirmedRegistrations({
+      event,
+      organiserId,
+      entries,
+      buyerUserId,
+      userIdByEmail,
+      stripePaymentIntentId: paymentIntent.id,
+      teams: grouped.teams,
+      // Written by /api/checkout/accept-terms just before the card is charged.
+      termsAccepted: Boolean(meta.termsAcceptedAt),
+      // Guest account creation sits outside the lock and can outlast a webhook
+      // retry. Re-read the event before inserting, or a price or status change
+      // in that window confirms an order the other delivery is refunding.
+      beforeInsert: async (tx) => {
+        const fresh = await tx.event.findUnique({
+          where: { id: eventId },
+          select: {
+            status: true,
+            registrationType: true,
+            feeStructure: true,
+            waves: true,
+            organiserId: true,
+            organiser: { select: { status: true } },
+          },
+        });
+        return paymentRefusalReason(fresh, organiserId, paymentIntent, participants);
+      },
+      // Take the money only once the place is saved, and inside the same
+      // transaction: a capture that fails rolls the entries back for the retry.
+      afterInsert: authorised ? () => capturePayment(paymentIntent.id) : undefined,
+    });
+  } catch (err) {
+    // The hold was released before we could capture it: it lapsed, or someone
+    // cancelled it in the Dashboard. The entries rolled back with the failed
+    // capture. Retrying could never succeed, so this is a refusal (#638).
+    if (err instanceof AuthorisationReleasedError) {
+      return refuse("authorisation released before capture", AUTHORISATION_RELEASED_REASON);
+    }
+    throw err;
+  }
 
   if (!outcome.ok) {
     const athleteReason = outcome.reason === "stale" ? athleteRefusalReason(outcome.error) : outcome.error;
@@ -246,7 +284,52 @@ export async function confirmPaidOrder(paymentIntent: Stripe.PaymentIntent): Pro
  */
 const CAPTURE_TIMEOUT_MS = 10_000;
 
+/**
+ * The capture failed because Stripe no longer holds the card: the intent is
+ * `canceled` (the authorisation lapsed after about 7 days, or was released in
+ * the Dashboard). Thrown out of the transaction so the entries roll back.
+ */
+export class AuthorisationReleasedError extends Error {
+  constructor(paymentIntentId: string) {
+    super(`PaymentIntent ${paymentIntentId} was cancelled before it could be captured.`);
+    this.name = "AuthorisationReleasedError";
+  }
+}
+
+export const AUTHORISATION_RELEASED_REASON =
+  "The hold on your card was released before we could save your entry.";
+
 async function capturePayment(paymentIntentId: string): Promise<void> {
+  try {
+    await sendCapture(paymentIntentId);
+  } catch (err) {
+    if (await wasReleased(paymentIntentId, err)) throw new AuthorisationReleasedError(paymentIntentId);
+    throw err;
+  }
+}
+
+/**
+ * True when a failed capture was refused because the intent is cancelled. Only
+ * an answer from Stripe (an invalid request, never a timeout) is checked, so a
+ * slow network does not spend more of the transaction on another call.
+ */
+async function wasReleased(paymentIntentId: string, err: unknown): Promise<boolean> {
+  if ((err as { type?: string } | null)?.type !== "StripeInvalidRequestError") return false;
+  const reported = (err as { payment_intent?: { status?: string } }).payment_intent?.status;
+  if (reported) return reported === "canceled";
+  try {
+    const current = await getStripe().paymentIntents.retrieve(
+      paymentIntentId,
+      {},
+      { timeout: 5_000, maxNetworkRetries: 0 },
+    );
+    return current.status === "canceled";
+  } catch {
+    return false;
+  }
+}
+
+async function sendCapture(paymentIntentId: string): Promise<void> {
   // The key makes a retried capture after a commit failure return the first
   // capture rather than erroring, so the retry can commit the entries.
   //
@@ -287,17 +370,19 @@ export function athleteRefusalReason(reason: string): string {
 
 async function tellAthleteNotConfirmed(
   paymentIntent: Stripe.PaymentIntent,
+  /** The intent's metadata with the pending order's details put back. */
+  meta: Stripe.Metadata,
   event: { id: string; title: string },
   reason: string,
   charged: boolean,
 ): Promise<void> {
-  const to = paymentIntent.metadata.userEmail;
+  const to = meta.userEmail;
   if (!to) return;
   // Best effort: the money is already back, and a failed email must not fail
   // the delivery into a retry that would not send it again anyway.
   try {
     await sendEntryNotConfirmedEmail(to, {
-      athleteName: paymentIntent.metadata.userName,
+      athleteName: meta.userName,
       eventId: event.id,
       eventTitle: event.title,
       reason,

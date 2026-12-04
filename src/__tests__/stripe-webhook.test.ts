@@ -920,6 +920,83 @@ describe("authorise, then capture (#569)", () => {
     expect(mocks.sendNotConfirmed).not.toHaveBeenCalled();
   });
 
+  describe("a capture refused because the hold is gone (#638)", () => {
+    const releasedError = () => Object.assign(
+      new Error("This PaymentIntent's amount could not be captured because it has a status of canceled."),
+      { type: "StripeInvalidRequestError", code: "payment_intent_unexpected_state" },
+    );
+
+    it("records a refusal and tells the athlete they were not charged, instead of failing for a retry", async () => {
+      mocks.piCapture.mockRejectedValue(releasedError());
+      mocks.piRetrieve.mockResolvedValue(authorised({ status: "canceled", amount_capturable: 0 }));
+      signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+      const res = await post({ type: "payment_intent.amount_capturable_updated" });
+      expect(res.status).toBe(200);
+
+      const written = mocks.registration.createMany.mock.calls.map(([args]) => args.data[0].status);
+      // The confirmed rows rolled back with the capture; the claim replaces them.
+      expect(written).toEqual(["CONFIRMED", "CANCELLED"]);
+      expect(mocks.piCancel).not.toHaveBeenCalled();
+      expect(mocks.refundCreate).not.toHaveBeenCalled();
+      expect(mocks.notification.create).not.toHaveBeenCalled();
+      expect(mocks.sendNotConfirmed).toHaveBeenCalledTimes(1);
+      expect(mocks.sendNotConfirmed).toHaveBeenCalledWith(
+        "jordan@example.com",
+        expect.objectContaining({ charged: false, reason: expect.stringMatching(/hold on your card was released/i) }),
+      );
+    });
+
+    it("trusts the intent Stripe returns with the error without asking again", async () => {
+      mocks.piCapture.mockRejectedValue(Object.assign(releasedError(), { payment_intent: { status: "canceled" } }));
+      mocks.piRetrieve.mockResolvedValue(authorised({ status: "canceled", amount_capturable: 0 }));
+      signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+      expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(200);
+      expect(mocks.sendNotConfirmed).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ charged: false }));
+    });
+
+    it("still fails for a retry when the intent was refused for another reason", async () => {
+      mocks.piCapture.mockRejectedValue(releasedError());
+      // Not cancelled: whatever went wrong may clear on the next attempt.
+      mocks.piRetrieve.mockResolvedValue(authorised());
+      signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+      expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(500);
+      expect(mocks.sendNotConfirmed).not.toHaveBeenCalled();
+    });
+  });
+
+  it("emails the address held in the pending order, which Stripe never sees", async () => {
+    soldOut();
+    const onStripe = { eventId: "seed-event-001", organiserId: "org-1", waveLabel: "General", orderId: "order-1" };
+    mocks.pendingOrder.findUnique.mockResolvedValue({
+      eventId: "seed-event-001",
+      fields: { ...ONE_PARTICIPANT, userName: "Jordan Clarke", userEmail: "jordan@example.com" },
+    });
+    mocks.piRetrieve.mockResolvedValue(authorised({ metadata: onStripe }));
+    signedEvent(authorised({ metadata: onStripe }), "payment_intent.amount_capturable_updated");
+
+    expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(200);
+    expect(mocks.piCancel).toHaveBeenCalledWith("pi_auth");
+    expect(mocks.sendNotConfirmed).toHaveBeenCalledWith(
+      "jordan@example.com",
+      expect.objectContaining({ athleteName: "Jordan Clarke", charged: false }),
+    );
+    // A final outcome: the order's personal details are not kept.
+    expect(mocks.pendingOrder.deleteMany).toHaveBeenCalledWith({ where: { id: "order-1" } });
+  });
+
+  it("keeps the pending order for the retry when the capture fails", async () => {
+    mocks.piCapture.mockRejectedValue(new Error("Stripe timed out"));
+    signedEvent(
+      authorised({ metadata: metadata({ ...ONE_PARTICIPANT, orderId: "order-1" }) }),
+      "payment_intent.amount_capturable_updated",
+    );
+    expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(500);
+    expect(mocks.pendingOrder.deleteMany).not.toHaveBeenCalled();
+  });
+
   it("with one place left, confirms one of two checkouts and releases the other uncharged", async () => {
     // Two athletes reach the card form while one place is left. The per-event
     // lock runs their confirms one after the other, so the mock database keeps
