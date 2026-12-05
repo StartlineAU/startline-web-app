@@ -178,6 +178,11 @@ test.describe("review reminders", () => {
     await page.getByRole("link", { name: new RegExp(`How was ${title}`) }).click();
     await expect(page).toHaveURL(new RegExp(`/organisers/${organiser.id}`), { timeout: 30_000 });
     const form = page.getByRole("heading", { name: "Write a Review" });
+    // TEMP diagnostics (#637)
+    await page.waitForTimeout(8000);
+    console.log("REVIEW_DIAG url:", page.url());
+    console.log("REVIEW_DIAG dialogs:", await page.getByRole("dialog").count(), "headings:", (await page.getByRole("heading").allInnerTexts()).join(" | "));
+    console.log("REVIEW_DIAG reviews:", (await page.locator("#reviews").innerText().catch((e) => String(e))).slice(0, 300).replace(/\s+/g, " "));
     await expect(form).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("combobox", { name: "Event attended" })).toContainText(title);
     // The link is spent: a reload does not reopen the form.
