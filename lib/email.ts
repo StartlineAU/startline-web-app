@@ -27,6 +27,7 @@ import { formatEmailDate, formatEmailTime } from "@/lib/email-format";
 import { formatEventPlace } from "@/lib/event-place";
 import { adminUrl, organiserUrl } from "@/lib/portal-domains";
 import { reportCaught } from "@/lib/error-reporting";
+import { activityEntryUrl } from "@/lib/activity-links";
 
 // Every email is a React Email template under emails/, rendered to HTML plus
 // a plain-text part. Templates escape whatever they are given, so nothing here
@@ -365,6 +366,8 @@ export async function sendPaymentAdjustmentEmails(recipients: string[], data: Pa
 // ── Team details needed (buyer) ───────────────────────────────────────────────
 export interface TeamDetailsNeededEmailData {
   buyerName?: string | null;
+  /** The button opens this event's team places in Activity (#622). */
+  eventId: string;
   eventTitle: string;
   eventDate?: string | null;
   teams: { name: string; size: number; missing: number }[];
@@ -381,7 +384,7 @@ export async function buildTeamDetailsNeededEmail(
       eventTitle: data.eventTitle,
       eventDate: formatEmailDate(data.eventDate),
       teams: data.teams,
-      activityUrl: `${siteUrl}/activity`,
+      activityUrl: activityEntryUrl(siteUrl, data.eventId, "team-details"),
       sentTo: to,
     }),
   );

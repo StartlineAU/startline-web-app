@@ -240,7 +240,8 @@ test.describe("team registration", () => {
     ]);
   });
 
-  test("Activity warns about a teammate without details and adds them", async ({ page }) => {
+  /** Harper's pair on the free event, with the second member left for later. */
+  async function seedPendingPair() {
     const { organiserId } = await prisma.event.findUniqueOrThrow({
       where: { id: FREE_TEAM_ID },
       select: { organiserId: true },
@@ -263,6 +264,42 @@ test.describe("team registration", () => {
       data: { ...base, athleteName: "Team member 2", detailsPending: true },
       select: { id: true },
     });
+    return { team, place };
+  }
+
+  // #622: the "Add team details" email button used to land a signed-out buyer
+  // on an empty Activity page. It now asks them to sign in, the same gate as
+  // the registration email (#617), then opens the place still to name.
+  test("the team details email link asks a signed-out buyer to sign in, then opens the team place", async ({ page }) => {
+    await seedPendingPair();
+
+    // The address the email's button uses, before the bypass identity is set.
+    await page.goto(`/activity?eventId=${FREE_TEAM_ID}&details=team`);
+    const gate = page.getByTestId("activity-signin-gate");
+    await expect(gate).toBeVisible({ timeout: 15000 });
+    await expect(gate).toContainText(/sign in to add your team's details/i);
+    await expect(gate.getByRole("button", { name: /sign in or create account/i })).toBeVisible();
+    await expect(page.getByTestId("team-member-details-dialog")).toBeHidden();
+
+    await page.context().addCookies([
+      { name: "__e2e_bypass", value: "athlete", domain: "localhost", path: "/", sameSite: "Lax" },
+    ]);
+    await page.reload();
+
+    const dialog = page.getByTestId("team-member-details-dialog");
+    await expect(dialog).toBeVisible({ timeout: 15000 });
+    await expect(dialog).toContainText("Team member 2");
+    await expect(page.getByTestId("ticket-dialog")).toBeHidden();
+
+    // Closing it retires the link: the card's warning is still there to act on.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    const card = page.locator(`[data-testid="registration-entry"][data-event-id="${FREE_TEAM_ID}"]`);
+    await expect(card.getByTestId("team-details-warning")).toBeVisible();
+  });
+
+  test("Activity warns about a teammate without details and adds them", async ({ page }) => {
+    const { team, place } = await seedPendingPair();
 
     await page.context().addCookies([
       { name: "__e2e_bypass", value: "athlete", domain: "localhost", path: "/", sameSite: "Lax" },

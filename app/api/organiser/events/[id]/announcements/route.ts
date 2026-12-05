@@ -95,13 +95,15 @@ export async function POST(
       select: { id: true, title: true, body: true, createdAt: true },
     });
 
-    // Everyone with a confirmed entry is emailed the announcement as well. A
-    // mail failure is logged inside the helper: the announcement is already
-    // saved and must still appear on every ticket.
+    // Everyone with a confirmed entry is emailed the announcement, and their
+    // Activity card is flagged until they open the ticket (#625). A failure is
+    // logged inside the helper: the announcement is already saved and must
+    // still appear on every ticket.
     const organiserName =
       event.organiser.orgName || event.organiser.contactName || event.organiser.email;
     const emailed = await notifyEventAnnouncement({
       eventId:           id,
+      announcementId:    announcement.id,
       eventTitle:        event.title,
       organiserName,
       announcementTitle: announcement.title,

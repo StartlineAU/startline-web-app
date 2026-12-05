@@ -30,6 +30,10 @@ async function setBypass(page: Page, value: string): Promise<void> {
 
 // Generates (or reuses) the event's check-in QR and returns the encoded URL.
 async function getCheckinUrl(page: Page): Promise<string> {
+  // Whichever test reaches this first pays to cold-compile the dashboard, the
+  // check-in-qr route and qrcode. That alone ran past the default 45s test
+  // timeout in CI, before the 30s wait below could even finish.
+  test.slow();
   await organiserLogin(page);
   await page.goto(`/organiser/events/${EVENT_ID}/dashboard`);
   await page.getByRole("button", { name: "Check-in QR" }).click();
