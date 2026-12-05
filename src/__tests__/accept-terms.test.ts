@@ -63,6 +63,13 @@ describe("POST /api/checkout/accept-terms", () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
+  it("does not change a payment that is authorised and waiting to be captured (#569)", async () => {
+    mocks.retrieve.mockResolvedValue({ id: "pi_abc", client_secret: SECRET, status: "requires_capture", metadata: { eventId: "evt-1" } });
+    const res = await post({ clientSecret: SECRET });
+    expect(res.status).toBe(409);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
   it("does not touch a PaymentIntent checkout did not create", async () => {
     mocks.retrieve.mockResolvedValue({ id: "pi_abc", client_secret: SECRET, status: "requires_payment_method", metadata: {} });
     const res = await post({ clientSecret: SECRET });

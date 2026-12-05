@@ -151,6 +151,8 @@ describe("team checkout (#541)", () => {
     expect(args.metadata.teams).toBeUndefined();
     expect(args.metadata.userEmail).toBeUndefined();
     expect(args.metadata.userName).toBeUndefined();
+    // Authorised only; the webhook captures once the entries are saved (#569).
+    expect(args.capture_method).toBe("manual");
   });
 
   it("refuses a team with the wrong number of members", async () => {
@@ -291,6 +293,8 @@ describe("team members added later (#541)", () => {
     const [to, data] = vi.mocked(sendTeamDetailsNeededEmail).mock.calls[0];
     expect(to).toBe("member1@example.com");
     expect(data.teams).toEqual([{ name: "Fast Feet", size: 2, missing: 1 }]);
+    // The email's button deep-links to this event's team places (#622).
+    expect(data.eventId).toBe("evt-team");
     expect(mocks.userNotificationCreate.mock.calls[0][0].data).toMatchObject({
       userId: "user-1",
       type: "TEAM_DETAILS_NEEDED",

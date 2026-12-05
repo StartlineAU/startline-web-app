@@ -22,11 +22,13 @@ import { AccountSecurityNoticeEmail } from "@/emails/account-security-notice";
 import { OrganiserInviteEmail } from "@/emails/organiser-invite";
 import { OrganiserClaimEmail } from "@/emails/organiser-claim";
 import { PaymentAdjustmentEmail } from "@/emails/payment-adjustment";
+import { EntryNotConfirmedEmail } from "@/emails/entry-not-confirmed";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { formatEmailDate, formatEmailTime } from "@/lib/email-format";
 import { formatEventPlace } from "@/lib/event-place";
 import { adminUrl, organiserUrl } from "@/lib/portal-domains";
 import { reportCaught } from "@/lib/error-reporting";
+import { activityEntryUrl } from "@/lib/activity-links";
 
 // Every email is a React Email template under emails/, rendered to HTML plus
 // a plain-text part. Templates escape whatever they are given, so nothing here
@@ -367,6 +369,8 @@ export async function sendPaymentAdjustmentEmails(recipients: string[], data: Pa
 // ── Team details needed (buyer) ───────────────────────────────────────────────
 export interface TeamDetailsNeededEmailData {
   buyerName?: string | null;
+  /** The button opens this event's team places in Activity (#622). */
+  eventId: string;
   eventTitle: string;
   eventDate?: string | null;
   teams: { name: string; size: number; missing: number }[];
@@ -383,7 +387,7 @@ export async function buildTeamDetailsNeededEmail(
       eventTitle: data.eventTitle,
       eventDate: formatEmailDate(data.eventDate),
       teams: data.teams,
-      activityUrl: `${siteUrl}/activity`,
+      activityUrl: activityEntryUrl(siteUrl, data.eventId, "team-details"),
       sentTo: to,
     }),
   );
@@ -818,6 +822,46 @@ export async function sendEventCancelledByStartlineEmail(
 ): Promise<void> {
   if (to.length === 0 || !getResend()) return;
   await sendOne(to, await buildEventCancelledByStartlineEmail(data));
+}
+
+// ── Paid entry not confirmed (#569) ──────────────────────────────────────────
+// The athlete paid, but the order could not become entries: the event filled,
+// closed or changed while they were at the card form. Usually the card was only
+// authorised and the hold is released; an older or already-captured payment is
+// refunded instead.
+export interface EntryNotConfirmedEmailData {
+  athleteName?: string | null;
+  eventId: string;
+  eventTitle: string;
+  reason: string;
+  charged: boolean;
+  amountCents: number;
+}
+
+export async function buildEntryNotConfirmedEmail(
+  data: EntryNotConfirmedEmailData,
+  { siteUrl = SITE }: { siteUrl?: string } = {},
+): Promise<BuiltEmail> {
+  const rendered = await renderEmail(
+    EntryNotConfirmedEmail({
+      greeting: firstNameGreeting(data.athleteName),
+      eventTitle: data.eventTitle,
+      reason: data.reason,
+      charged: data.charged,
+      amount: `$${(data.amountCents / 100).toFixed(2)}`,
+      eventUrl: `${siteUrl}/events/${encodeURIComponent(data.eventId)}`,
+      supportUrl: `${siteUrl}/support`,
+    }),
+  );
+  const subject = data.charged
+    ? `Your entry for ${data.eventTitle} wasn't confirmed: refund on its way`
+    : `Your entry for ${data.eventTitle} wasn't confirmed: you haven't been charged`;
+  return { subject, ...rendered };
+}
+
+export async function sendEntryNotConfirmedEmail(to: string, data: EntryNotConfirmedEmailData) {
+  if (!to || !getResend()) return;
+  await sendOne(to, await buildEntryNotConfirmedEmail(data));
 }
 
 // ── Account security notice ──────────────────────────────────────────────────

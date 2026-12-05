@@ -4,6 +4,7 @@ import { useState } from "react";
 import { loadStripe, type StripeElementsOptions } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js";
 import { ArrowLeft, Check, ChevronDown, CreditCard } from "lucide-react";
+import { STILL_CONFIRMING_MESSAGE, waitForEntry } from "@/lib/checkout-status-client";
 
 const stripePublishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "";
 
@@ -46,6 +47,12 @@ interface ReviewPayStepProps {
   /** Present only when there is a previous step to return to. */
   onBack?: () => void;
   onConfirmed: (reference: string) => void;
+  /**
+   * Paid order only: the card went through but the entry could not be saved
+   * (the event filled or changed meanwhile), so the hold was released. The
+   * PaymentIntent cannot be used again.
+   */
+  onNotConfirmed?: (message: string) => void;
   /** Commits a free registration. Resolves to the reference, or null on failure. */
   onFreeSubmit?: () => Promise<string | null>;
   onError: (msg: string) => void;
@@ -147,10 +154,23 @@ function StripeReviewForm(props: ReviewPayStepProps) {
       props.onError(error.message ?? "Payment failed.");
       return false;
     }
-    if (paymentIntent && (paymentIntent.status === "succeeded" || paymentIntent.status === "processing")) {
+    // The card is only authorised (#569). The place is not secured until the
+    // server has saved the entry and captured the payment, so wait for that.
+    const paid = paymentIntent && ["requires_capture", "succeeded", "processing"].includes(paymentIntent.status);
+    if (!paymentIntent || !paid) return false;
+
+    const outcome = await waitForEntry(props.clientSecret);
+    if (outcome.state === "confirmed") {
       props.onConfirmed(paymentIntent.id);
       return true;
     }
+    if (outcome.state === "not_confirmed") {
+      // This payment is finished with. Start a fresh one if they try again.
+      if (props.onNotConfirmed) props.onNotConfirmed(outcome.message);
+      else props.onError(outcome.message);
+      return false;
+    }
+    props.onError(STILL_CONFIRMING_MESSAGE);
     return false;
   };
 

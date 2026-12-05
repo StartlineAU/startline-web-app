@@ -259,6 +259,13 @@ export async function insertConfirmedRegistrations(opts: {
    * the order, not confirm it. Return an error to abort without writing.
    */
   beforeInsert?: (tx: Prisma.TransactionClient) => Promise<string | null>;
+  /**
+   * Runs under the event lock, after the entries are written and before the
+   * transaction commits. A paid order captures its card here (#569): a capture
+   * that throws rolls the entries back, so there is never an entry without the
+   * money or money taken for a place that was not saved.
+   */
+  afterInsert?: () => Promise<void>;
 }): Promise<ConfirmOutcome> {
   const { event, organiserId, entries, buyerUserId, userIdByEmail, stripePaymentIntentId } = opts;
   const waves = Array.isArray(event.waves) ? (event.waves as { label: string; qty?: number }[]) : [];
@@ -461,16 +468,19 @@ export async function insertConfirmedRegistrations(opts: {
       }),
     });
 
+    if (opts.afterInsert) await opts.afterInsert();
+
     return { ok: true as const, registrationIds };
-  }, {
-    // Confirms for one event queue on the advisory lock. Prisma's defaults
-    // (2 s to start, 5 s to finish) failed free confirmations when a popular
-    // event opened and a queue formed. The work under the lock is a handful
-    // of reads and one insert, so the limits only need to cover the wait.
-    maxWait: 10_000,
-    timeout: 15_000,
-  });
+  }, opts.afterInsert ? AFTER_INSERT_TRANSACTION : CONFIRM_TRANSACTION);
 }
+
+/**
+ * Confirms for one event queue on the advisory lock. Prisma's defaults (2 s to
+ * start, 5 s to finish) failed free confirmations when a popular event opened
+ * and a queue formed. The work under the lock is a handful of reads and one
+ * insert, so the limits only need to cover the wait.
+ */
+const CONFIRM_TRANSACTION = { maxWait: 10_000, timeout: 15_000 };
 
 /**
  * Which ticket was the signed-in buyer's own on an order created before the
@@ -531,6 +541,13 @@ export function athleteUserIdsFor(
     return userIdByEmail[email] ?? null;
   });
 }
+
+/**
+ * Room for a Stripe call inside the transaction. Prisma's default 5 s timeout
+ * is shorter than a slow capture. The capture's own timeout is shorter still
+ * (lib/paid-order-confirm.ts), so Stripe gives up before the transaction does.
+ */
+const AFTER_INSERT_TRANSACTION = { maxWait: 10_000, timeout: 20_000 };
 
 /**
  * Tell the organiser and email the athletes. Best-effort throughout: the
@@ -631,6 +648,7 @@ async function askBuyerForTeamDetails(
   try {
     await sendTeamDetailsNeededEmail(buyerEmail, {
       buyerName: buyer ? athleteNameFromParticipant(buyer.participant) : null,
+      eventId: event.id,
       eventTitle: event.title,
       eventDate: event.eventDate,
       teams: summary,

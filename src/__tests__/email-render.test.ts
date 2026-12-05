@@ -22,6 +22,7 @@ import {
   buildEventCancelledEmail,
   buildEventCancelledByStartlineEmail,
   buildEventFinishedEmail,
+  buildEntryNotConfirmedEmail,
 } from "@/lib/email";
 import { formatEmailDate, formatEmailTime, googleCalendarUrl } from "@/lib/email-format";
 import { formatEventPlace } from "@/lib/event-place";
@@ -150,7 +151,7 @@ const allEmails: [string, () => Promise<{ html: string; text: string }>][] = [
     { reviewTitle: "Great", reviewBody: "Loved it", reviewerName: "Harper", organiserName: "Apex", reason: "Spam", reportCount: 1 },
     opts,
   )],
-  ["team details", () => buildTeamDetailsNeededEmail("harper@example.com", { buyerName: "Harper Jones", eventTitle: "Harbour Relay", eventDate: "2027-03-21", teams: [{ name: "Fast Feet", size: 4, missing: 3 }] }, opts)],
+  ["team details", () => buildTeamDetailsNeededEmail("harper@example.com", { buyerName: "Harper Jones", eventId: "evt-relay", eventTitle: "Harbour Relay", eventDate: "2027-03-21", teams: [{ name: "Fast Feet", size: 4, missing: 3 }] }, opts)],
   ["followed", () => buildFollowedOrganiserEventEmail("harper@example.com", { followerName: "Harper", organiserName: "Apex", eventTitle: "Harbour 10K", eventId: "evt-1", eventDate: "2027-03-21", city: "Sydney" }, opts)],
   ["changed", () => buildEventChangedEmail(
     { athleteName: "Harper", eventId: "evt-1", eventTitle: "Harbour 10K", organiserName: "Apex", changes: [{ label: "Start date", from: "14 Mar", to: "21 Mar" }] },
@@ -168,6 +169,10 @@ const allEmails: [string, () => Promise<{ html: string; text: string }>][] = [
   )],
   ["finished", () => buildEventFinishedEmail(
     { eventId: "evt-1", eventTitle: "Harbour 10K", entries: 120, checkedIn: 104, withResults: 0 },
+    opts,
+  )],
+  ["entry not confirmed", () => buildEntryNotConfirmedEmail(
+    { athleteName: "Harper", eventId: "evt-1", eventTitle: "Harbour 10K", reason: "This event is sold out.", charged: false, amountCents: 10540 },
     opts,
   )],
   ["refund override", () => buildRefundOverrideEmail({ athleteName: "Harper", eventTitle: "Harbour 10K", organiserDecision: "declined", decision: "approved", note: "Date <moved>" })],
@@ -193,6 +198,19 @@ describe.each(allEmails)("%s email", (_name, build) => {
 
 // #571: an athlete removed by the organiser is told why, and what happens to
 // their money and to future entries.
+describe("team details needed email", () => {
+  it("opens the event's team places in Activity, not the bare Activity page (#622)", async () => {
+    const { html, text } = await buildTeamDetailsNeededEmail(
+      "harper@example.com",
+      { buyerName: "Harper Jones", eventId: "evt-relay", eventTitle: "Harbour Relay", teams: [{ name: "Fast Feet", size: 4, missing: 3 }] },
+      { siteUrl: "https://startlineau.com" },
+    );
+
+    expect(html).toContain("https://startlineau.com/activity?eventId=evt-relay&amp;details=team");
+    expect(text).toContain("https://startlineau.com/activity?eventId=evt-relay&details=team");
+  });
+});
+
 describe("removed from event email", () => {
   const base = {
     athleteName: "Harper Jones",
@@ -384,5 +402,32 @@ describe("receipt itemises the refund (#492)", () => {
     expect(text).toContain("a share back under the refund policy below");
     expect(text).toContain("Not refunded if you cancel");
     expect(text).toContain("All $99.75 comes back if the event is cancelled.");
+  });
+});
+
+describe("entry not confirmed (#569)", () => {
+  const base = {
+    athleteName: "Harper Jones",
+    eventId: "evt 1",
+    eventTitle: "Harbour 10K",
+    reason: "This event is sold out.",
+    amountCents: 10540,
+  };
+
+  it("tells an athlete whose hold was released that they were not charged", async () => {
+    const email = await buildEntryNotConfirmedEmail({ ...base, charged: false });
+    expect(email.subject).toMatch(/haven't been charged/i);
+    expect(email.text).toContain("This event is sold out.");
+    expect(email.text).toContain("$105.40");
+    expect(email.text).toMatch(/released/i);
+    expect(email.text).not.toMatch(/refund/i);
+    expect(email.html).toContain("/events/evt%201");
+  });
+
+  it("tells an athlete who was charged that a refund is on its way", async () => {
+    const email = await buildEntryNotConfirmedEmail({ ...base, charged: true });
+    expect(email.subject).toMatch(/refund/i);
+    expect(email.text).toMatch(/refund on its way/i);
+    expect(email.text).not.toMatch(/haven't been charged/i);
   });
 });

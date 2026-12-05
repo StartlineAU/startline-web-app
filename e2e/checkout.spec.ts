@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { argosScreenshot } from "@argos-ci/playwright";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -269,20 +269,50 @@ test.describe("registration flow", () => {
 });
 
 test.describe("confirmation page", () => {
+  // Stripe returns the athlete here after 3-D Secure with the PaymentIntent's
+  // client secret on the URL. The card is only authorised (#569), so the page
+  // asks /api/checkout/status whether the entry was saved before saying so.
+  const RETURN_URL =
+    "/events/seed-event-001/register/confirmation?payment_intent=pi_e2e&payment_intent_client_secret=pi_e2e_secret_abc&redirect_status=succeeded";
+
+  const mockStatus = async (page: Page, ...replies: Record<string, unknown>[]) => {
+    let call = 0;
+    await page.route("**/api/checkout/status", (route) => {
+      const reply = replies[Math.min(call, replies.length - 1)];
+      call += 1;
+      return route.fulfill({ json: reply });
+    });
+  };
+
   test("confirmation page visual snapshot", async ({ page }) => {
-    await page.goto("/events/seed-event-001/register/confirmation");
-    await page.waitForLoadState("networkidle");
+    await mockStatus(page, { state: "confirmed" });
+    await page.goto(RETURN_URL);
+    await expect(page.getByRole("heading", { name: /registration\s*confirmed/i })).toBeVisible();
     await argosScreenshot(page, "registration-confirmation");
   });
 
-  test("renders standalone with confirmation message and links", async ({ page }) => {
-    await page.goto("/events/seed-event-001/register/confirmation");
-    await page.waitForLoadState("networkidle");
+  test("waits for the entry, then shows it confirmed with links", async ({ page }) => {
+    await mockStatus(page, { state: "pending" }, { state: "confirmed" });
+    await page.goto(RETURN_URL);
 
-    await expect(page.getByText(/registration/i).first()).toBeVisible();
-    await expect(page.getByText(/confirmed/i).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /registration\s*confirmed/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /back to event/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /browse more events/i })).toBeVisible();
+  });
+
+  test("says the entry was not confirmed when the event sold out mid-payment", async ({ page }) => {
+    await mockStatus(page, { state: "not_confirmed", charged: false, message: "This event is sold out." });
+    await page.goto(RETURN_URL);
+
+    await expect(page.getByRole("heading", { name: /entry not\s*confirmed/i })).toBeVisible();
+    await expect(page.getByText("This event is sold out.")).toBeVisible();
+    await expect(page.getByText(/registration\s*confirmed/i)).toHaveCount(0);
+  });
+
+  test("does not claim a confirmed entry when opened without a payment", async ({ page }) => {
+    await page.goto("/events/seed-event-001/register/confirmation");
+    await expect(page.getByText(/still confirming your place/i)).toBeVisible();
+    await expect(page.getByText(/registration\s*confirmed/i)).toHaveCount(0);
   });
 });
 
