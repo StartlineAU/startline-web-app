@@ -185,6 +185,7 @@ const SECTIONS: LegalSection[] = [
           <li>give organisers what they need to run their events (see 4.1);</li>
           <li>send emails you need, such as entry confirmations, verification codes, changes to an event you have entered, cancellations, refund updates and event approvals;</li>
           <li>tell you when an organiser you follow publishes an event, unless you turn that off;</li>
+          <li>ask you, once, the morning after an event you entered, to review its organiser, unless you turn that off;</li>
           <li>show your public profile, reviews and results;</li>
           <li>review new organisations and their events before they are published;</li>
           <li>meet our tax reporting and other legal obligations;</li>
@@ -372,7 +373,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <Bullets>
         <li>Make your profile private in Settings.</li>
-        <li>Turn off emails about new events from organisers you follow in Settings. Emails about your own entries are always sent.</li>
+        <li>Turn off emails about new events from organisers you follow, and review reminders after your events, in Settings under Alerts. Emails about your own entries are always sent.</li>
         <li>Unsubscribe from marketing emails using the link in any of them, or leave the waitlist by emailing us.</li>
         <li>Connect or disconnect Google and Apple sign-in in Settings, under Login &amp; security.</li>
         <li>Manage cookies in Settings, under Privacy.</li>
