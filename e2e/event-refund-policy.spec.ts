@@ -142,11 +142,19 @@ test("the listing editor offers the organisation's policy and a policy for this 
   await prisma.organiser.update({ where: { id: organiserId }, data: { refundTiers: ORG_TIERS } });
   await organiserLogin(page);
   await page.goto(`/organiser/new-listing?id=${EVENT_ID}`);
+  // The card renders from the blank form before the event loads, and the load
+  // then replaces the whole form, so a click before it lands is undone.
+  await expect(page.getByRole("textbox", { name: "Event title" })).toHaveValue("E2E Refund Policy 10K", { timeout: 30000 });
   const card = page.getByTestId("refund-card");
-  await expect(card).toContainText("Your organisation's policy", { timeout: 15000 });
-  await card.getByRole("button", { name: "Set a policy for this event" }).click();
-  await expect(card).toContainText("This event's own policy");
-  await card.getByRole("radio", { name: "Always refundable" }).click();
-  await expect(card).toContainText("Any time before the event: full refund.");
+  await expect(card).toContainText("Your organisation's policy");
+  // Dev mode fetches the event twice; retry if the second load resets the card.
+  await expect(async () => {
+    if (await card.getByRole("button", { name: "Set a policy for this event" }).isVisible()) {
+      await card.getByRole("button", { name: "Set a policy for this event" }).click();
+    }
+    await expect(card).toContainText("This event's own policy", { timeout: 2000 });
+    await card.getByRole("radio", { name: "Always refundable" }).click({ timeout: 2000 });
+    await expect(card).toContainText("Any time before the event: full refund.", { timeout: 2000 });
+  }).toPass({ timeout: 20000 });
   await expect(card.getByRole("button", { name: "Use my organisation's policy" })).toBeVisible();
 });
