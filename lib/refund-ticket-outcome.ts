@@ -6,24 +6,6 @@ import { refundTeammates } from "@/lib/team-refund";
 import { REFUND_REASON_LABEL, UNMATCHED_STRIPE_REFUND_MESSAGE } from "@/lib/refund-decision-reasons";
 import { sendRefundDecisionEmail, type RefundDecisionEmailData } from "@/lib/email";
 
-/**
- * What a refund ticket's decision does to the entry and the money (#492).
- *
- * A ticket raised from the athlete's own entry carries `registrationId` and the
- * change-of-mind quote taken when they asked. Approving it issues the refund
- * straight away:
- *
- * - POLICY returns the quote: a share of the ticket price, booking fee kept.
- * - TICKET (goodwill) returns the whole ticket price, booking fee kept.
- * - FULL (the Australian Consumer Law cases) returns everything the entry paid,
- *   booking fee included. Startline keeps its application fee on the refund
- *   (REFUND_APPLICATION_FEE in lib/stripe-refunds.ts), so the fee comes out of
- *   the organiser's share. Only a cancelled event returns the application fee.
- *
- * Declining puts the entry back to CONFIRMED, so the athlete keeps their place.
- * A ticket with no registration predates this and is still matched and
- * refunded by hand from /admin/registrations.
- */
 
 export const ticketOutcomeSelect = {
   id: true,
@@ -84,7 +66,6 @@ type OutcomeTicket = {
 
 export const REFUNDABLE_ENTRY_STATUSES = ["CONFIRMED", "REFUND_REQUESTED"] as const;
 
-/** Cents an approval of this type returns for this entry. */
 export function ticketRefundCents(
   ticket: Pick<OutcomeTicket, "policyRefundCents">,
   entry: { amountCents: number; platformFeeCents: number; feeStructure: string },
@@ -95,11 +76,6 @@ export function ticketRefundCents(
   return Math.max(0, Math.min(ticket.policyRefundCents ?? 0, entryPaidCents(entry)));
 }
 
-/**
- * Why an approval of this type cannot go ahead, or null when it can. A policy
- * that owes nothing is refused rather than refunding zero: the organiser picks
- * goodwill to refund anyway, and an admin approves it as a full refund.
- */
 export function approvalBlocker(
   ticket: Pick<OutcomeTicket, "registrationId" | "policyRefundCents">,
   type: RefundType,
@@ -122,15 +98,6 @@ export type IssueResult =
   | { ok: true; refundCents: number }
   | { ok: false; error: string };
 
-/**
- * Issue the refund for an APPROVED ticket and mark it REFUNDED. Safe to retry:
- * each Stripe refund carries the entry's idempotency key, and an entry already
- * refunded some other way just closes the ticket.
- *
- * A failure leaves the ticket APPROVED with `refundError` set, so an admin can
- * see it and retry. The athlete is emailed once: "refunded" on success, or
- * "approved, being processed" on the first failure (`firstAttempt`).
- */
 export async function issueTicketRefund(
   ticketId: string,
   { firstAttempt }: { firstAttempt: boolean },
@@ -146,17 +113,11 @@ export async function issueTicketRefund(
   try {
     let total: number;
     if (entry.status === "REFUNDED") {
-      // Refunded already: by an earlier attempt that stopped part-way through a
-      // team, or by an admin from the registration. Count what actually went
-      // back and carry on with any teammates.
       total = entry.refundAmountCents ?? 0;
     } else {
       if (cents <= 0) {
         throw new RefundError("There is nothing to refund on this entry.", 409, "NOTHING_TO_REFUND");
       }
-      // A refund made in the Stripe dashboard on this payment that matched no
-      // entry (lib/payment-adjustments.ts) may already be this athlete's money.
-      // Issuing another would pay them twice, so an admin matches it first.
       if (entry.stripePaymentIntentId) {
         const unmatched = await prisma.paymentAdjustment.aggregate({
           where: { stripePaymentIntentId: entry.stripePaymentIntentId, kind: "REFUND", unallocatedCents: { gt: 0 } },
@@ -166,7 +127,6 @@ export async function issueTicketRefund(
           throw new RefundError(UNMATCHED_STRIPE_REFUND_MESSAGE, 409, "UNMATCHED_STRIPE_REFUND");
         }
       }
-      // The amount issueEntryRefund sends to Stripe is the one on the entry.
       const prepared = await prisma.registration.updateMany({
         where: { id: entry.id, status: { in: [...REFUNDABLE_ENTRY_STATUSES] } },
         data: {
@@ -194,9 +154,6 @@ export async function issueTicketRefund(
             : { kind: "percent", percent: ticket.policyRefundPercent },
       );
       for (const f of team.failed) failures.push(`${f.athleteName}: ${f.error}`);
-      // What went back to this athlete's card: their own entry, plus any
-      // teammates bought on the same payment. A teammate who paid for their
-      // own place was refunded to their own card and is not counted here.
       if (entry.stripePaymentIntentId) {
         const samePayment = await prisma.registration.aggregate({
           where: {
@@ -211,7 +168,6 @@ export async function issueTicketRefund(
       }
     }
     if (failures.length > 0) {
-      // This entry is refunded; some teammates are not. Retrying picks them up.
       throw new RefundError(
         `Refunded this entry, but not ${failures.join("; ")}. Retry to finish the team.`,
         502,
@@ -234,16 +190,6 @@ export async function issueTicketRefund(
   }
 }
 
-/**
- * An admin confirms that an unmatched Stripe dashboard refund on this entry's
- * payment was this request's money, so nothing more is sent. The entry is
- * marked REFUNDED with up to the approved amount, and that much comes off the
- * adjustment's unmatched total: the entry leaving the payout now accounts for
- * it, and leaving it unmatched as well would take it off the payout twice.
- * Then the ticket is finished as usual, teammates included.
- *
- * Returns null when there is no unmatched refund on the payment to match.
- */
 export async function settleWithStripeRefund(ticketId: string): Promise<IssueResult | null> {
   const ticket = await loadOutcomeTicket(ticketId);
   const entry = ticket?.registration;
@@ -286,8 +232,6 @@ export async function settleWithStripeRefund(ticketId: string): Promise<IssueRes
     });
     if (matched == null) return null;
   }
-  // The entry is REFUNDED now, so this closes the ticket on what went back
-  // and refunds any teammates still holding places.
   return issueTicketRefund(ticketId, { firstAttempt: false });
 }
 
@@ -298,10 +242,6 @@ async function markTicketRefunded(ticketId: string, cents: number) {
   });
 }
 
-/**
- * A declined request gives the athlete their entry back as it was. Only an
- * entry still waiting on this request is touched.
- */
 export async function restoreDeclinedEntry(ticketId: string): Promise<void> {
   const ticket = await loadOutcomeTicket(ticketId);
   if (!ticket) return;
@@ -320,17 +260,11 @@ export async function restoreDeclinedEntry(ticketId: string): Promise<void> {
   await notifyAthlete(ticket, "declined", null, null);
 }
 
-/** Approved with no entry linked: Startline still issues it by hand. */
 export async function notifyApprovedWithoutEntry(ticketId: string): Promise<void> {
   const ticket = await loadOutcomeTicket(ticketId);
   if (ticket) await notifyAthlete(ticket, "approved", null, ticket.refundType);
 }
 
-/**
- * Email the athlete, and tell them in-app when they have an account. Best
- * effort: the decision is what matters, so a failed message never fails it.
- * A completed refund's in-app notice comes from issueEntryRefund.
- */
 async function notifyAthlete(
   ticket: OutcomeTicket,
   outcome: "refunded" | "approved" | "declined",
@@ -339,8 +273,6 @@ async function notifyAthlete(
 ) {
   const eventTitle = ticket.registration?.event.title ?? ticket.eventName ?? "your event";
   const organiserName = ticket.registration?.event.organiser.orgName ?? "The organiser";
-  // An admin decision (no response, or an override) is Startline's, with its
-  // own note. The organiser's earlier reason and note no longer apply.
   const byStartline = ticket.adminDecisionKind != null;
   const decider = byStartline ? "Startline" : organiserName;
   const reasonLabel =
@@ -381,6 +313,5 @@ async function notifyAthlete(
       },
     });
   } catch {
-    // Swallowed on purpose — see above.
   }
 }

@@ -7,17 +7,6 @@ import {
 } from "@aws-sdk/client-scheduler";
 import type { EventStatus } from "@prisma/client";
 
-/**
- * Background lifecycle triggers.
- *
- * The scheduled Lambda only wakes the app's internal lifecycle route. It never
- * writes to the database directly, so all transitions share the same logic as
- * an edit-time refresh and can be retried safely.
- *
- * Local development and unit tests have no scheduler configuration and this
- * module becomes a no-op. The periodic reconciliation route still advances due
- * events in every environment.
- */
 
 export interface SchedulableEvent {
   id: string;
@@ -34,8 +23,6 @@ interface SchedulerConfig {
 
 let client: SchedulerClient | null = null;
 
-/** EventBridge Scheduler needs a future invocation; sub-minute edges fall back
- * to the one-minute reconciliation rather than failing the write. */
 const MIN_SCHEDULE_LEAD_MS = 60_000;
 
 function isNotFound(err: unknown): boolean {
@@ -118,10 +105,6 @@ async function removeSchedule(config: SchedulerConfig, eventId: string, transiti
   }
 }
 
-/**
- * Make the two one-time triggers agree with the event's current times and
- * status. Errors are logged by the caller; the minute reconciliation retries.
- */
 export async function syncEventSchedules(
   event: SchedulableEvent,
   now: Date = new Date(),
@@ -158,7 +141,6 @@ export async function syncEventSchedules(
   }
 }
 
-/** Best-effort schedule cleanup used after deleting an event. */
 export async function cancelEventSchedules(eventId: string): Promise<void> {
   const cfg = config();
   if (!cfg) return;

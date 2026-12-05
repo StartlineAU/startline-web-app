@@ -19,10 +19,6 @@ export const metadata: Metadata = {
 
 type Row = { name: string; purpose: string; lasts: string };
 
-/**
- * Cookies Startline itself sets. Keep in step with AmplifyProvider, the
- * switch-org route and LINK_COOKIES in lib/cognito-oauth.ts.
- */
 const COOKIES: Row[] = [
   {
     name: "CognitoIdentityServiceProvider.*",
@@ -41,7 +37,6 @@ const COOKIES: Row[] = [
   },
 ];
 
-/** Browser storage Startline uses. None of it leaves your device unless noted. */
 const STORAGE: Row[] = [
   {
     name: "startline_registered_interest",
@@ -80,7 +75,6 @@ const STORAGE: Row[] = [
   },
 ];
 
-/** Third parties whose code runs on some pages and may store their own cookies or data. */
 const THIRD_PARTIES: { name: string; where: string; why: string; policy: string }[] = [
   {
     name: "Stripe",

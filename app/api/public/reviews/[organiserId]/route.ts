@@ -90,7 +90,6 @@ export async function POST(
   const botBlocked = await assertTurnstile(req, parsed.data, "review");
   if (botBlocked) return botBlocked;
 
-  // An organisation's own people cannot review it.
   const member = await prisma.organiserMember.findFirst({
     where: { organiserId, userId: user.id },
     select: { id: true },
@@ -134,12 +133,6 @@ export async function POST(
     eventTitle = event.title;
   }
 
-  // Only someone who raced one of this organiser's events (that event, when
-  // one is named) can review them. Without this anyone with an account could
-  // post as many one-star or five-star reviews as they had accounts. The entry
-  // must be their own by the refund rule (lib/own-entry.ts): a teammate
-  // entered by email can review, and buying places for others does not make
-  // the buyer an entrant (#637).
   const entered = await hasOwnConfirmedEntry({ sub: user.id, email: user.email }, organiserId, eventId);
   if (!entered) {
     return NextResponse.json(
@@ -164,7 +157,6 @@ export async function POST(
         title,
         body: reviewBody,
         reviewerName,
-        // Every review now comes from an entrant.
         isVerified: true,
         isPublished: true,
       },

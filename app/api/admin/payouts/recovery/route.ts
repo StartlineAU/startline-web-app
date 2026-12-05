@@ -7,10 +7,6 @@ import { reportCaught } from "@/lib/error-reporting";
 
 const schema = z.object({ adjustmentId: z.string().min(1).max(255) });
 
-/**
- * Record that a refund or lost dispute owed after payout has been recovered
- * from the organiser (#636). It then stops counting as owed on /admin/payouts.
- */
 export async function POST(req: NextRequest) {
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });

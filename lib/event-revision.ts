@@ -14,12 +14,6 @@ import {
   type EventFieldChange,
 } from "@/lib/event-change-log";
 
-/**
- * An unverified organiser's edit of a published event does not change the
- * public offer. It waits as a revision until an admin approves it. Verified
- * organisers, and every edit of an event that is not yet published, apply
- * immediately.
- */
 export function publishedEditNeedsReview(verified: boolean, status: string): boolean {
   return !verified && status === "APPROVED";
 }
@@ -35,7 +29,6 @@ export class RevisionError extends Error {
   }
 }
 
-/** Drop keys the edit is not writing. JSON has no undefined. */
 export function definedPayload(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
@@ -48,7 +41,6 @@ export interface QueueEventRevisionInput {
   submittedByEmail: string;
 }
 
-/** Replace any open revision and store this one. The live event is not touched. */
 export async function queueEventRevision(input: QueueEventRevisionInput) {
   return prisma.$transaction(async (tx) => {
     await tx.eventRevision.updateMany({
@@ -168,10 +160,6 @@ export interface ApplyRevisionResult {
   updated: { id: string; status: string; startsAtUtc: Date | null; endsAtUtc: Date | null };
 }
 
-/**
- * Apply the open revision onto the live event. The diff is recomputed against
- * the row as it is now, not the snapshot from submit time.
- */
 export async function applyPendingRevision(input: {
   eventId: string;
   reviewedById: string;
@@ -192,8 +180,6 @@ export async function applyPendingRevision(input: {
     : {};
   const merged = { ...existing, ...payload } as typeof existing & Record<string, unknown>;
 
-  // Entries may have been taken on a team ticket while this edit waited for
-  // review; its team size is fixed once they have.
   const teamTierError = await checkTeamTierChange(input.eventId, existing, {
     waves: payload.waves,
     format: typeof payload.format === "string" ? payload.format : undefined,
@@ -224,8 +210,6 @@ export async function applyPendingRevision(input: {
       throw new RevisionError("This edit has already been reviewed.", 409, "NO_PENDING_REVISION");
     }
 
-    // Entries sold while the edit waited for review bought under the policy
-    // then live, so it is frozen onto them before the new one applies.
     if (payload.refundTiers !== undefined) await freezeEventRefundTiers(tx, existing.id);
     const updated = await tx.event.update({
       where: { id: existing.id },

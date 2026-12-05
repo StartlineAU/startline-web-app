@@ -3,7 +3,6 @@ import { C, CLAMP } from '../lib/colors';
 import { useSceneTransition, fadeUp, scaleIn, fadeIn } from '../lib/transition';
 import { FONT_HEADLINE, FONT_BODY } from '../lib/fonts';
 
-// ── Timeline item ─────────────────────────────────────────────────────────────
 interface TimelineItemProps {
   text: string;
   sub: string;
@@ -18,7 +17,6 @@ interface TimelineItemProps {
 function TimelineItem({ text, sub, state, frame, fps, appearDelay, checkDelay, isLast }: TimelineItemProps) {
   const anim = fadeUp(frame, fps, appearDelay, 18);
 
-  // Check mark pops in
   const checkSpring = scaleIn(frame, fps, checkDelay);
   const isDone  = frame >= checkDelay + 8;
   const isActiveNow = state === 'active' && !isDone;
@@ -37,7 +35,6 @@ function TimelineItem({ text, sub, state, frame, fps, appearDelay, checkDelay, i
         transform: `translateY(${anim.translateY}px)`,
       }}
     >
-      {/* Vertical line */}
       {!isLast && (
         <div
           style={{
@@ -51,7 +48,6 @@ function TimelineItem({ text, sub, state, frame, fps, appearDelay, checkDelay, i
         />
       )}
 
-      {/* Dot / check */}
       <div
         style={{
           width: 36,
@@ -82,7 +78,6 @@ function TimelineItem({ text, sub, state, frame, fps, appearDelay, checkDelay, i
         ) : null}
       </div>
 
-      {/* Text */}
       <div>
         <div
           style={{
@@ -111,7 +106,6 @@ function TimelineItem({ text, sub, state, frame, fps, appearDelay, checkDelay, i
   );
 }
 
-// ── Email notification ────────────────────────────────────────────────────────
 function EmailNotif({ frame, fps }: { frame: number; fps: number }) {
   const anim = fadeUp(frame, fps, 100, 22);
   return (
@@ -198,7 +192,6 @@ function EmailNotif({ frame, fps }: { frame: number; fps: number }) {
   );
 }
 
-// ── Main scene ────────────────────────────────────────────────────────────────
 export const ReviewScene: React.FC<{ durationInFrames: number }> = ({ durationInFrames }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -222,7 +215,6 @@ export const ReviewScene: React.FC<{ durationInFrames: number }> = ({ durationIn
         overflow: 'hidden',
       }}
     >
-      {/* Background glow */}
       <div
         style={{
           position: 'absolute',
@@ -246,7 +238,6 @@ export const ReviewScene: React.FC<{ durationInFrames: number }> = ({ durationIn
           zIndex: 1,
         }}
       >
-        {/* Left — text */}
         <div>
           <div
             style={{
@@ -310,7 +301,6 @@ export const ReviewScene: React.FC<{ durationInFrames: number }> = ({ durationIn
             standards. Usually within&nbsp;48&nbsp;hours.
           </p>
 
-          {/* Feature bullets */}
           <div style={{ marginTop: 36, display: 'flex', flexDirection: 'column', gap: 14 }}>
             {[
               { icon: '⏱', text: 'Under 48-hour average review' },
@@ -364,7 +354,6 @@ export const ReviewScene: React.FC<{ durationInFrames: number }> = ({ durationIn
           </div>
         </div>
 
-        {/* Right — timeline card */}
         <div style={{ opacity: card.opacity, transform: `scale(${card.scale})` }}>
           <div
             style={{
@@ -375,7 +364,6 @@ export const ReviewScene: React.FC<{ durationInFrames: number }> = ({ durationIn
               boxShadow: '0 24px 64px rgba(0,0,0,0.4)',
             }}
           >
-            {/* Card header */}
             <div
               style={{
                 display: 'flex',
@@ -423,7 +411,6 @@ export const ReviewScene: React.FC<{ durationInFrames: number }> = ({ durationIn
               </div>
             </div>
 
-            {/* Timeline */}
             <TimelineItem
               text="Listing submitted"
               sub="Today at 9:41 am"
@@ -463,7 +450,6 @@ export const ReviewScene: React.FC<{ durationInFrames: number }> = ({ durationIn
             />
           </div>
 
-          {/* Email notification slides up below card */}
           <EmailNotif frame={frame} fps={fps} />
         </div>
       </div>

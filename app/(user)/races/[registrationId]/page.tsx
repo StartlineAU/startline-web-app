@@ -14,13 +14,11 @@ import { reviewFormPath } from "@/lib/review-helpers";
 
 export const dynamic = "force-dynamic";
 
-// A person's result, not a page for search engines, even on a public profile.
 export const metadata: Metadata = {
   title: "Race summary",
   robots: { index: false, follow: false },
 };
 
-/** Registration ids are uuids; the seed's are readable slugs. Anything else is not one. */
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 
 export default async function RaceSummaryPage({
@@ -37,8 +35,6 @@ export default async function RaceSummaryPage({
   if (result.kind === "not_found") notFound();
   if (result.kind === "not_finished") redirect(result.eventPath);
 
-  // Only the athlete is asked, and only while the review would be accepted
-  // (#637): their own entry, not yet reviewed, not one of the organisers.
   const { summary } = result;
   const reviewHref =
     summary.isOwner && session
@@ -176,8 +172,6 @@ function RaceSummaryView({ summary, reviewHref }: { summary: RaceSummary; review
                   key={d.label}
                   className={cn(
                     "rounded-xl border border-dark-lighter bg-dark px-4 py-3 min-w-0",
-                    // Two columns on a phone: an odd one out takes the full row
-                    // rather than leaving a hole beside it.
                     details.length % 2 === 1 && i === details.length - 1 && "col-span-2 sm:col-span-1",
                   )}
                 >
@@ -243,7 +237,6 @@ function ResultStat({
   label: string;
   value: string;
   icon: React.ReactNode;
-  /** The only result posted (a DNF with no time, say) takes the whole row. */
   fullWidth?: boolean;
 }) {
   return (
@@ -255,7 +248,6 @@ function ResultStat({
     >
       <p className="font-headline text-[11px] font-bold uppercase tracking-[0.18em] text-muted">{label}</p>
       <p className="mt-1 flex items-center gap-2 font-headline text-2xl sm:text-4xl font-black tracking-tighter text-light leading-none break-words">
-        {/* Side by side on a phone there is no room for the icon beside the value. */}
         <span className="hidden sm:inline-flex">{icon}</span>
         {value}
       </p>

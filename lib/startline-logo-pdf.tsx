@@ -1,11 +1,6 @@
 import React from "react";
 import { Path, Svg } from "@react-pdf/renderer";
 
-/**
- * The Startline lockup as vectors. Copy lives here rather than in `public/`
- * because @react-pdf cannot reliably read a file from the deployed artefact,
- * and an SVG data URI adds a fetch to every PDF render.
- */
 const FLAG_PATHS = [
   "M49.4297 98.8593H119.772L70.3422 148.289H0L49.4297 98.8593Z",
   "M169.202 49.4297H239.544L190.114 98.8593H119.772L169.202 49.4297Z",

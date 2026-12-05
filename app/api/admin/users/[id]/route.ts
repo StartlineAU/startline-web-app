@@ -58,10 +58,6 @@ export async function GET(
   }
 }
 
-// PUT /api/admin/users/[id] — edit any user's profile.
-// Body fields (all optional): name, username, bio, profilePicUrl, isPublic,
-// city, state, email. Email changes are synced to Cognito so the user can
-// still sign in with the new address.
 export async function PUT(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -116,8 +112,6 @@ export async function PUT(
       const taken = await prisma.user.findUnique({ where: { email } });
       if (taken && taken.id !== id) return badRequest("This email is already in use.");
 
-      // Syncing email to Cognito must succeed before we touch the DB, otherwise
-      // the account would be broken (Cognito still on the old address).
       try {
         await client.send(new AdminUpdateUserAttributesCommand({
           UserPoolId: userPoolId,

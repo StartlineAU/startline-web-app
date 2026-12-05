@@ -118,8 +118,6 @@ describe("filterEvents", () => {
   });
 
   it("matches the search query against organiser-entered divisions", () => {
-    // Picking "Half Marathon" from the search dropdown narrows through this
-    // path, since divisions are per-event free text rather than a filter.
     const events = [
       { ...baseEvents[0], title: "Bay Run", categories: ["5K", "Half Marathon"] } as UserEvent,
       { ...baseEvents[2], title: "City Dash", categories: ["5K"] } as UserEvent,
@@ -161,7 +159,6 @@ describe("filterEvents", () => {
   });
 
   it("excludes events beyond maxDistance", () => {
-    // Origin = Sydney; Melbourne event ~713km away, Sydney event ~0km away.
     const result = filterEvents(baseEvents, {
       ...emptyFilters,
       originLat: -33.8688,

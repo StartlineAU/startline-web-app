@@ -7,7 +7,6 @@ import TurnstileWidget from "@/components/TurnstileWidget";
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 
-// ── Types ─────────────────────────────────────────────────────────────────────
 
 type FeedbackType = "bug" | "feature" | "feedback" | "content" | "performance";
 
@@ -27,7 +26,6 @@ const SUBMIT_LABELS: Record<FeedbackType, string> = {
   performance: "Submit Report",
 };
 
-// ── Shared input classes ──────────────────────────────────────────────────────
 
 const inputCls =
   "w-full bg-dark-light border border-dark-lighter rounded-[10px] px-[15px] py-3 text-[14.5px] text-light placeholder:text-placeholder outline-none transition-[border-color,box-shadow] duration-180 focus:border-primary focus:shadow-[0_0_0_3px_rgba(179,225,83,0.1)]";
@@ -35,7 +33,6 @@ const inputCls =
 const labelCls =
   "font-headline font-bold text-[10.5px] uppercase tracking-[0.15em] text-muted";
 
-// ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function FeedbackForm() {
   const [view,          setView]          = useState<"form" | "confirm">("form");
@@ -56,7 +53,6 @@ export default function FeedbackForm() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Close dropdown on outside click
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
@@ -118,10 +114,8 @@ export default function FeedbackForm() {
     <div className="min-h-screen bg-dark-darker">
       <main className="max-w-[600px] mx-auto px-8 pt-16 pb-32">
 
-        {/* ── FORM VIEW ── */}
         {view === "form" && (
           <>
-            {/* Header */}
             <p className="font-headline font-bold text-[10px] uppercase tracking-[0.25em] text-primary mb-3.5">
               Contact
             </p>
@@ -132,7 +126,6 @@ export default function FeedbackForm() {
               Spotted a bug, got a request, or just have something to say? We read every submission and triage within one business day.
             </p>
 
-            {/* Type dropdown */}
             <div className="mb-7">
               <label className={`${labelCls} block mb-2`}>
                 Type <span className="text-primary ml-0.5">*</span>
@@ -171,10 +164,8 @@ export default function FeedbackForm() {
               </div>
             </div>
 
-            {/* Form */}
             <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-[22px]">
 
-              {/* Title */}
               <div className="flex flex-col gap-2">
                 <label htmlFor="f-title" className={labelCls}>
                   Title <span className="text-primary ml-0.5">*</span>
@@ -191,7 +182,6 @@ export default function FeedbackForm() {
                 />
               </div>
 
-              {/* Details */}
               <div className="flex flex-col gap-2">
                 <label htmlFor="f-details" className={labelCls}>
                   Details <span className="text-primary ml-0.5">*</span>
@@ -207,7 +197,6 @@ export default function FeedbackForm() {
                 />
               </div>
 
-              {/* File upload */}
               <div className="flex flex-col gap-2">
                 <label className={labelCls}>Screenshot or file</label>
                 <div
@@ -259,10 +248,8 @@ export default function FeedbackForm() {
                 </div>
               </div>
 
-              {/* Divider */}
               <div className="h-px bg-dark-lighter" />
 
-              {/* Email */}
               <div className="flex flex-col gap-2">
                 <label htmlFor="f-email" className={labelCls}>Your email</label>
                 <input
@@ -276,17 +263,14 @@ export default function FeedbackForm() {
                 />
               </div>
 
-              {/* Error */}
               {submitError && (
                 <p className="text-[13px] text-red-400 leading-relaxed">{submitError}</p>
               )}
 
-              {/* Bot check */}
               {TURNSTILE_SITE_KEY && (
                 <TurnstileWidget siteKey={TURNSTILE_SITE_KEY} onTokenChange={setTurnstileToken} />
               )}
 
-              {/* Submit row */}
               <div className="flex items-center justify-between gap-4 pt-1">
                 <p className="text-[12.5px] text-muted-dark leading-relaxed">
                   We never share your details.<br />
@@ -306,10 +290,8 @@ export default function FeedbackForm() {
           </>
         )}
 
-        {/* ── CONFIRMATION VIEW ── */}
         {view === "confirm" && submitted && (
           <div className="flex flex-col items-start">
-            {/* Icon chip */}
             <div className="w-16 h-16 rounded-2xl bg-primary/[0.12] border border-primary/30 flex items-center justify-center mb-7">
               <Check className="w-7 h-7 text-primary" strokeWidth={2} />
             </div>
@@ -340,7 +322,6 @@ export default function FeedbackForm() {
               </button>
             </div>
 
-            {/* Submission summary */}
             <div className="w-full mt-[52px] pt-8 border-t border-dark-lighter">
               <p className="font-headline font-bold text-[10px] uppercase tracking-[0.25em] text-primary mb-[18px]">
                 Submission Summary

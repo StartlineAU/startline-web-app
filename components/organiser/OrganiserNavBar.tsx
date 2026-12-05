@@ -49,11 +49,6 @@ function timeAgo(dateStr: string) {
   return `${days}d ago`;
 }
 
-/* Three deliberately different silhouettes - a tick, a triangle, a person - so
-   the type is readable from shape alone at 16px and doesn't depend on colour.
-   (A check-in-a-circle and a cross-in-a-circle are the same outline; side by
-   side in a list they just read as two circles.) Tints mirror STATUS_STYLE on
-   the organiser dashboard: brand green published, red rejected, neutral info. */
 const NOTIF_STYLE: Record<Notification["type"], { Icon: LucideIcon; tone: string }> = {
   EVENT_APPROVED:   { Icon: Check,         tone: "bg-primary/10 text-primary"    },
   EVENT_REJECTED:   { Icon: TriangleAlert, tone: "bg-red-400/10 text-red-300"    },
@@ -63,7 +58,6 @@ const NOTIF_STYLE: Record<Notification["type"], { Icon: LucideIcon; tone: string
   EVENT_FINISHED:   { Icon: Flag,          tone: "bg-primary/10 text-primary"    },
 };
 
-/** A type this build does not know yet (a newer server) still renders. */
 const NOTIF_FALLBACK = { Icon: Bell, tone: "bg-white/[0.06] text-white/70" };
 
 export default function OrganiserNavBar() {
@@ -84,9 +78,6 @@ export default function OrganiserNavBar() {
   const [signInOpen,   setSignInOpen]   = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount,  setUnreadCount]  = useState(0);
-  // Opening the panel marks everything read server-side, which would instantly
-  // strip the highlight off the items you came to look at. Freeze the ids that
-  // were unread at open time so they stay marked "new" for this viewing.
   const [freshIds,     setFreshIds]     = useState<Set<string>>(new Set());
 
   const notifRef = useRef<HTMLDivElement>(null);
@@ -113,8 +104,6 @@ export default function OrganiserNavBar() {
 
   useEffect(() => {
     if (status === "authenticated") startTransition(() => fetchOrgInfo());
-    // profileSavedAt: the settings menu changed the name or logo shown here.
-    // user?.sub: a sign-in to another account, in this tab or another one.
   }, [status, user?.sub, fetchOrgInfo, profileSavedAt]);
 
   const fetchNotifications = useCallback(async () => {
@@ -122,7 +111,6 @@ export default function OrganiserNavBar() {
       const r = await fetch("/api/organiser/notifications");
       if (!r.ok) return;
       const data: { notifications: Notification[]; unreadCount: number } = await r.json();
-      // Skip the first load: the page fetched its own data when it mounted.
       const seen = seenNotifIds.current;
       if (seen && data.notifications.some((n) => !seen.has(n.id))) {
         announceOrganiserEventsChanged();
@@ -168,15 +156,9 @@ export default function OrganiserNavBar() {
     } catch {}
     setIsUserOpen(false);
     await fetchOrgInfo();
-    // Refresh the current page so it re-fetches for the newly active
-    // organiser, instead of always bouncing to the dashboard. A full reload
-    // guarantees every client page re-runs its data fetch with the new
-    // active-org cookie while keeping the current route.
     window.location.reload();
   };
 
-  // The organisation you are already in goes to its dashboard. Any other one
-  // becomes the active organisation first.
   const selectOrganisation = (organiserId: string) => {
     if (organiserId === activeOrgId) router.push("/organiser/dashboard");
     else switchOrganiser(organiserId);
@@ -200,13 +182,7 @@ export default function OrganiserNavBar() {
 
   const displayName = orgName || user?.email || "";
   const initial     = displayName[0]?.toUpperCase() ?? "A";
-  // Your standing on the active organiser. It was fetched into `role` and then
-  // never rendered: the only OWNER/MANAGER badges live inside the switcher
-  // dropdown, one per organisation, so the portal never told you which one you
-  // held on the organiser you were actually looking at.
   const roleLabel   = role === "OWNER" ? "Owner" : role === "MANAGER" ? "Manager" : null;
-  // The Startline home page. A bare "/" is wrong in production: the organiser
-  // host rewrites it to the organiser landing page, not the athlete site.
   const homeHref    = customerHref("/", usePortalHost());
 
   return (
@@ -214,16 +190,12 @@ export default function OrganiserNavBar() {
       <nav className="fixed top-0 left-0 right-0 z-50 bg-dark-darker/80 backdrop-blur-xl border-b-2 border-primary">
         <div className="flex items-center justify-between h-14 max-w-[1200px] mx-auto px-4 sm:px-6 gap-4">
 
-          {/* ── Logo ── Goes to the Startline home page, like the logo on the
-              athlete and admin sites. It used to point at the dashboard, so on
-              the dashboard it did nothing (#338). Dashboard is the first nav link. */}
           <div className="shrink-0 flex items-center gap-3 min-w-0">
             <Link href={homeHref} aria-label="Startline home" className="py-1 flex items-center gap-2">
               <Image src="/images/logo-title.svg" alt="Startline" width={110} height={28} className="h-6 w-auto" />
             </Link>
           </div>
 
-          {/* ── Desktop nav links ── */}
           <div className="hidden md:flex items-center gap-0.5">
             {ORGANISER_NAV.map(({ href, label }) => {
               const isActive = href === "/organiser/listings"
@@ -239,16 +211,12 @@ export default function OrganiserNavBar() {
             })}
           </div>
 
-          {/* ── Right side ── */}
           <div className="flex items-center gap-2 shrink-0">
 
-            {/* Portal badge */}
             <span className="hidden md:inline-flex items-center gap-1.5 font-headline text-[10px] font-bold uppercase tracking-widest text-primary/80 border border-primary/40 rounded px-1.5 py-0.5">
               <Building2 className="w-2.5 h-2.5" /> Organiser
             </span>
 
-            {/* Your role on the active organiser. Owner carries the brand tint,
-                manager stays neutral — matching the switcher dropdown. */}
             {roleLabel && (
               <span className={`hidden md:inline-flex items-center font-headline text-[10px] font-bold uppercase tracking-widest rounded px-1.5 py-0.5 border
                 ${role === "OWNER"
@@ -258,9 +226,6 @@ export default function OrganiserNavBar() {
               </span>
             )}
 
-            {/* Signed out. The organiser portal had no sign-in of its own, so a
-                returning organiser could only bounce off the redirect in
-                middleware.ts and never get back in (issue #302). */}
             {status === "unauthenticated" ? (
               <button
                 type="button"
@@ -271,7 +236,6 @@ export default function OrganiserNavBar() {
               </button>
             ) : (
             <>
-            {/* Notifications */}
             <div ref={notifRef} className="relative">
               <button onClick={openNotifPanel}
                 className="relative flex items-center justify-center w-9 h-9 rounded-lg hover:bg-white/10 transition-colors"
@@ -284,9 +248,6 @@ export default function OrganiserNavBar() {
                 )}
               </button>
               {notifOpen && (
-                // On a phone the bell is not at the screen edge, so a panel hung
-                // off its right side ran off the left of the screen. There it is
-                // pinned to the viewport instead; from sm up it drops from the bell.
                 <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[22rem] bg-dark-darker border border-primary/40 rounded-xl shadow-2xl overflow-hidden animate-fade-in">
                   <div className="flex items-center justify-between pl-3.5 pr-2 py-2 border-b border-white/[0.06]">
                     <span className="flex items-center gap-2 font-headline text-[11px] font-bold uppercase tracking-[0.2em] text-white/45">
@@ -346,7 +307,6 @@ export default function OrganiserNavBar() {
               )}
             </div>
 
-            {/* User menu */}
             <div ref={userRef} className="hidden md:block relative">
               <button onClick={() => { setIsUserOpen(o => !o); setNotifOpen(false); }} data-testid="user-menu" aria-label="Account menu"
                 className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/10 transition-colors">
@@ -376,7 +336,6 @@ export default function OrganiserNavBar() {
             </>
             )}
 
-            {/* Mobile hamburger */}
             <button onClick={() => { setIsMenuOpen(!isMenuOpen); setNotifOpen(false); }}
               className="md:hidden flex items-center justify-center w-9 h-9 rounded-lg hover:bg-white/10 transition-colors"
               aria-label="Toggle menu" aria-expanded={isMenuOpen}>
@@ -385,7 +344,6 @@ export default function OrganiserNavBar() {
           </div>
         </div>
 
-        {/* ── Mobile dropdown ── */}
         {isMenuOpen && (
           <div className="md:hidden bg-dark-darker/95 backdrop-blur-xl border-t border-white/[0.05] max-h-[calc(100dvh-3.5rem)] overflow-y-auto">
             <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-1.5">
@@ -413,8 +371,6 @@ export default function OrganiserNavBar() {
                 );
               })}
 
-              {/* The same account menu as the desktop dropdown. Its Home row
-                  is the way out of the organiser portal on a phone (#309). */}
               {status === "authenticated" && (
                 <>
                   <div className="border-t border-white/10 my-1.5" />

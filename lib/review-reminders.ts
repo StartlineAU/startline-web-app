@@ -3,44 +3,18 @@ import { DEFAULT_EVENT_TIME_ZONE, localDateTimeToUtc } from "@/lib/event-time";
 import { sendReviewReminderEmails, type ReviewReminderEmailData } from "@/lib/email";
 import { reportCaught } from "@/lib/error-reporting";
 
-/**
- * "How was <event>? Review <organiser>" for the athletes who raced it (#637).
- *
- * Sent once, the morning after the event finishes in the event's own
- * timezone, by email and as a feed notice. The athlete is whoever the entry
- * belongs to by the own-entry rule (lib/own-entry.ts): a teammate entered by
- * email is asked, the buyer of their place is not, and an athlete holding
- * several places in one race is asked once.
- *
- * Each athlete is claimed by stamping `Registration.reviewReminderSentAt`
- * conditionally on one chosen entry, inside the same transaction as the feed
- * notice. Two overlapping sweeps pick the same entry, so only one wins and
- * one reminder goes out. The email follows the commit and is never retried.
- */
 
-/** Local hour of the morning after the race when the reminder goes out. */
 export const REVIEW_REMINDER_HOUR = "09:00";
 
-/**
- * A reminder this long past its due time is dropped. "How was your race?"
- * a week later reads as a bug, and it only happens when the worker was down.
- */
 export const REVIEW_REMINDER_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
-/**
- * The earliest a reminder can fall due: an event ending at 23:59 is reminded
- * at 09:00 next day. Events closer to their end than this are not looked at.
- */
 const MIN_LEAD_MS = 8 * 60 * 60 * 1000;
 
-/** Most athletes one sweep reminds; the next sweep carries on with the rest. */
 const SWEEP_LIMIT = 100;
 
-/** Most due events one sweep looks at. */
 const EVENT_LIMIT = 50;
 
 function isoDateInZone(date: Date, timeZone: string): string {
-  // en-CA formats as yyyy-mm-dd.
   return new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -49,11 +23,6 @@ function isoDateInZone(date: Date, timeZone: string): string {
   }).format(date);
 }
 
-/**
- * When the reminder for an event that ended at `endsAtUtc` falls due: 09:00
- * on the next calendar day where the event was held. An unknown or missing
- * timezone counts as Sydney, the default every event is created with.
- */
 export function reviewReminderDueAt(endsAtUtc: Date, timeZone?: string | null): Date {
   let zone = timeZone?.trim() || DEFAULT_EVENT_TIME_ZONE;
   let localDate: string;
@@ -70,7 +39,6 @@ export function reviewReminderDueAt(endsAtUtc: Date, timeZone?: string | null): 
 
 export type ReminderTiming = "early" | "due" | "stale";
 
-/** Whether an event's reminders should go out now. */
 export function reviewReminderTiming(endsAtUtc: Date, timeZone: string | null | undefined, now: Date): ReminderTiming {
   const due = reviewReminderDueAt(endsAtUtc, timeZone).getTime();
   if (now.getTime() < due) return "early";
@@ -78,7 +46,6 @@ export function reviewReminderTiming(endsAtUtc: Date, timeZone: string | null | 
   return "due";
 }
 
-// ─── Who gets one ─────────────────────────────────────────────────────────────
 
 export interface ReminderEntry {
   id: string;
@@ -97,50 +64,27 @@ export interface ReminderAccount {
   name: string | null;
   isBanned: boolean;
   notifyReviewReminders: boolean;
-  /** Already has a review of this organiser: one review per athlete per organiser. */
   hasReviewed: boolean;
-  /** Belongs to the organisation, which the review route refuses. */
   isMember: boolean;
 }
 
 export interface ReminderRecipient {
-  /** Account id, or `email:<address>` for an athlete with no account yet. */
   key: string;
-  /** The entry whose stamp is the claim: the athlete's oldest in this event. */
   claimId: string;
-  /** Every entry the athlete holds in the event, stamped with the claim. */
   registrationIds: string[];
-  /** Null when the athlete has no account: email only, no feed notice. */
   userId: string | null;
   email: string;
   name: string | null;
 }
 
 export interface ReminderSelection {
-  /** Athletes to remind now. */
   recipients: ReminderRecipient[];
-  /** Athletes left out (reviewed, opted out, a member, banned). Never asked. */
   skipped: number;
 }
 
 const byAge = (a: ReminderEntry, b: ReminderEntry) =>
   a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id);
 
-/**
- * Who to remind about one event, from its entries and the accounts they
- * belong to. Pure, so the rule is tested without a database.
- *
- * - Only confirmed entries: refunded, refund-requested, cancelled and removed
- *   places are left out.
- * - The entry is the athlete's by the own-entry rule: linked to an account,
- *   or the account whose email it carries. A "details later" team place is
- *   nobody's yet. An entry for an address with no account is reminded by
- *   email alone; signing up with that address makes it theirs to review.
- * - An athlete with an account is left out when they turned reminders off,
- *   have already reviewed the organiser, belong to it, or are banned.
- * - An athlete with several places in the race is one recipient, and one
- *   already reminded for any of them is not reminded again.
- */
 export function selectReviewReminderRecipients(
   entries: ReminderEntry[],
   accounts: ReminderAccount[],
@@ -190,7 +134,6 @@ export function selectReviewReminderRecipients(
   return { recipients, skipped };
 }
 
-/** The feed notice. Kept apart from Prisma so it can be tested. */
 export function reviewReminderNotice(eventTitle: string, organiserName: string) {
   return {
     title: `How was ${eventTitle}?`,
@@ -198,7 +141,6 @@ export function reviewReminderNotice(eventTitle: string, organiserName: string) 
   };
 }
 
-// ─── The sweep ────────────────────────────────────────────────────────────────
 
 const ENTRY_SELECT = {
   id: true,
@@ -211,7 +153,6 @@ const ENTRY_SELECT = {
   createdAt: true,
 } as const;
 
-/** Stop looking at an event: every athlete it owed a reminder has been handled. */
 async function closeEvent(eventId: string, now: Date) {
   await prisma.event.updateMany({
     where: { id: eventId, reviewRemindersSentAt: null },
@@ -250,10 +191,6 @@ async function accountsFor(entries: ReminderEntry[], organiserId: string): Promi
   }));
 }
 
-/**
- * Claim one athlete and write their feed notice. True when this call claimed
- * them; false when another sweep got there first.
- */
 async function claimRecipient(
   recipient: ReminderRecipient,
   event: { id: string; title: string },
@@ -288,17 +225,10 @@ async function claimRecipient(
 }
 
 export interface ReviewReminderResult {
-  /** Athletes reminded on this sweep. */
   reminded: number;
-  /** Emails Resend accepted. */
   emailed: number;
 }
 
-/**
- * Remind the athletes of every event whose morning-after has come. Called by
- * the lifecycle worker on each sweep with a single line, so it never throws:
- * a failure is reported and the worker carries on.
- */
 export async function sendDueReviewReminders(now: Date = new Date()): Promise<ReviewReminderResult> {
   try {
     return await remindDueEvents(now);
@@ -337,8 +267,6 @@ async function remindDueEvents(now: Date): Promise<ReviewReminderResult> {
     try {
       const timing = reviewReminderTiming(event.endsAtUtc!, event.timeZone, now);
       if (timing === "early") continue;
-      // Stale, or an organisation that cannot be reviewed (not public): close
-      // it without asking anyone.
       if (timing === "stale" || event.organiser.status !== "APPROVED") {
         await closeEvent(event.id, now);
         continue;

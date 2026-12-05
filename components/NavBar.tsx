@@ -26,9 +26,7 @@ export default function NavBar() {
 
   const [isMenuOpen,   setIsMenuOpen]   = useState(false);
   const [isSignInOpen, setIsSignInOpen] = useState(false);
-  // Which tab the auth modal opens on. SIGN IN and SIGN UP share one modal.
   const [authView,     setAuthView]     = useState<"signin" | "signup">("signin");
-  // Set when ?signin=true came from a password reset: prefill and confirm it.
   const [authEmail,    setAuthEmail]    = useState("");
   const [authNotice,   setAuthNotice]   = useState<string | undefined>(undefined);
   const [isUserOpen,   setIsUserOpen]   = useState(false);
@@ -38,15 +36,7 @@ export default function NavBar() {
   const userRef = useRef<HTMLDivElement>(null);
   const navRef  = useRef<HTMLDivElement>(null);
 
-  // ?signin=true opens the modal. Keyed on pathname as well as status: the nav
-  // never unmounts, so on a client-side navigation (e.g. the organiser-setup
-  // gate linking to "/?signin=true") status alone never changes and the param
-  // would go unread. The flag is stripped once handled so closing the modal
-  // and refreshing doesn't reopen it.
   useEffect(() => {
-    // Open while status is still "loading" too — waiting for the session check
-    // leaves the user staring at a page that ignored their click. If they turn
-    // out to be signed in, the effect below closes it again.
     if (status === "authenticated") return;
     const request = readSignInRequest(window.location.search);
     if (!request) return;
@@ -63,10 +53,6 @@ export default function NavBar() {
     if (status === "authenticated") startTransition(() => setIsSignInOpen(false));
   }, [status]);
 
-  // Keyed on the account, not just status: signing out of one account and into
-  // another in the same tab, or in another tab, never unmounts the nav. Writing
-  // only the fields the reply had left the previous account's name and photo in
-  // the header for an account that has none yet, so both are replaced outright.
   const sub = user?.sub ?? null;
   useEffect(() => {
     startTransition(() => {
@@ -83,9 +69,6 @@ export default function NavBar() {
       .then(data => {
         if (cancelled || !data) return;
         startTransition(() => {
-          // Same order as the profile page header (ProfileServerView), so a
-          // new username shows here too rather than the name it replaced
-          // (issue #591).
           setProfileName(data.username || data.name?.trim() || null);
           setProfilePic(data.profilePicUrl || null);
         });
@@ -94,7 +77,6 @@ export default function NavBar() {
     return () => {
       cancelled = true;
     };
-    // profileSavedAt: the settings menu changed the name or photo shown here.
   }, [status, sub, profileSavedAt]);
 
   useEffect(() => {
@@ -142,12 +124,10 @@ export default function NavBar() {
       <nav className="fixed top-0 left-0 right-0 z-50 bg-dark-darker/80 backdrop-blur-xl border-b border-white/[0.05] pt-safe">
         <div className="flex items-center justify-between h-14 max-w-[1200px] mx-auto px-4 sm:px-6 gap-4">
 
-          {/* ── Logo ── */}
           <Link href="/" className="shrink-0 py-1 flex items-center gap-2">
             <Image src="/images/logo-title.svg" alt="Startline" width={110} height={28} className="h-6 w-auto" />
           </Link>
 
-          {/* ── Desktop nav links ── */}
           <div className="hidden md:flex items-center gap-0.5">
             {USER_NAV.map(({ href, label }) => {
               const isActive = href === "/" ? pathname === "/" : pathname?.startsWith(href) ?? false;
@@ -170,12 +150,8 @@ export default function NavBar() {
             )}
           </div>
 
-          {/* ── Right side ── */}
           <div className="flex items-center gap-2 shrink-0">
 
-            {/* Desktop: unauthenticated. SIGN UP is the primary action, so it
-                takes the lime face and the machined shadow; SIGN IN stays a
-                hairline outline next to it. */}
             {status !== "authenticated" && (
               <>
                 <button onClick={() => openAuth("signin")} disabled={status === "loading"}
@@ -189,7 +165,6 @@ export default function NavBar() {
               </>
             )}
 
-            {/* Desktop: authenticated user menu */}
             {status === "authenticated" && (
               <div ref={userRef} className="hidden md:block relative">
                 <button onClick={() => setIsUserOpen(o => !o)} data-testid="user-menu" aria-label="Account menu"
@@ -223,7 +198,6 @@ export default function NavBar() {
               </div>
             )}
 
-            {/* Mobile hamburger */}
             <button onClick={() => { setIsMenuOpen(!isMenuOpen); }}
               className="md:hidden flex items-center justify-center w-9 h-9 rounded-lg hover:bg-white/10 transition-colors"
               aria-label="Toggle menu" aria-expanded={isMenuOpen}>
@@ -232,7 +206,6 @@ export default function NavBar() {
           </div>
         </div>
 
-        {/* ── Mobile dropdown ── */}
         {isMenuOpen && (
           <div className="md:hidden bg-dark-darker/95 backdrop-blur-xl border-t border-white/[0.05] max-h-[calc(100dvh-3.5rem)] overflow-y-auto">
             <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-1.5">
@@ -254,8 +227,6 @@ export default function NavBar() {
                 </Link>
               )}
 
-              {/* The same account menu as the desktop dropdown. Home is left
-                  out here because it is already the first link above. */}
               {status === "authenticated" ? (
                 <>
                   <div className="border-t border-white/10 my-1.5" />

@@ -2,7 +2,6 @@ import { colors, fonts, labelStyle, size, tableReset } from './tokens'
 
 interface SummaryTableProps {
   title: string
-  /** `note` is a muted line under the label, e.g. what part of it is refundable. */
   rows: { label: string; value: string; note?: string | null }[]
   total: { label: string; value: string; note?: string | null }
 }
@@ -15,7 +14,6 @@ const noteStyle: React.CSSProperties = {
   color: colors.muted,
 }
 
-/** Hairline-ruled line items, then the total as the big italic number. */
 export function SummaryTable({ title, rows, total }: SummaryTableProps) {
   const cell: React.CSSProperties = {
     padding: '12px 0',

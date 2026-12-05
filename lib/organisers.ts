@@ -1,6 +1,5 @@
 import prisma from "@/lib/prisma";
 
-/** Public-safe organiser profile — never exposes contact/legal/payment fields. */
 export async function getPublicOrganiser(
   id: string,
   opts?: { requireApproved?: boolean },

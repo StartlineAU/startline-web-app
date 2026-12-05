@@ -9,10 +9,6 @@ const recoverySchema = z.object({
   code: z.string().min(4).max(64),
 });
 
-// Someone who has lost the authenticator app cannot sign in with their password
-// (Cognito asks for the code), so this is unauthenticated by necessity. The
-// password is verified by Cognito before a code is even looked at, and the rate
-// limit keeps a guessed code sheet from being worked through.
 export async function POST(req: NextRequest) {
   const parsed = recoverySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {

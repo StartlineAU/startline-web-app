@@ -30,7 +30,6 @@ describe("organiserStatusChange", () => {
     expect(organiserStatusChange(entry, "CONFIRMED").ok).toBe(false);
   });
 
-  // #571: taking someone out is Remove from event, never a quiet status edit.
   it.each([
     ["free", FREE],
     ["paid", PAID],

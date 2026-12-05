@@ -19,13 +19,11 @@ export default async function Home() {
   const raw = await getAllEvents();
   const events = toUserEvents(raw);
 
-  // ── Starting Soon (next upcoming events) ──
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const upcoming = sortByDate(events.filter((e) => new Date(e.date) >= today));
   const startingSoon = upcoming.slice(0, 12);
 
-  // ── Recommended For You ──
   let recommended = events;
   try {
     const session = await getUserSession();
@@ -40,16 +38,12 @@ export default async function Home() {
       }
     }
   } catch {
-    // not authenticated — show all
   }
 
   return (
     <main className="min-h-screen bg-dark-darker">
       <VerifiedBanner />
 
-      {/* ── Hero ── */}
-      {/* No overflow-hidden here: it would clip the search bar's suggestion
-          dropdown at the section's bottom edge. The carousel clips itself. */}
       <section className="relative min-h-[520px] sm:min-h-[600px] flex items-end">
         <HeroCarousel />
         <div className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pt-20 pb-8 sm:pb-12">
@@ -66,7 +60,6 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ── Trending Now ── */}
       <section className="max-w-[1440px] mx-auto px-4 sm:px-6 pt-10 sm:pt-16 pb-6 sm:pb-8">
         <ScrollCarousel
           eyebrow="Trending Now"
@@ -76,7 +69,6 @@ export default async function Home() {
         </ScrollCarousel>
       </section>
 
-      {/* ── Starting Soon ── */}
       {startingSoon.length > 0 && (
         <section className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <ScrollCarousel
@@ -88,7 +80,6 @@ export default async function Home() {
         </section>
       )}
 
-      {/* ── Recommended For You ── */}
       {recommended.length > 0 && (
         <section className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-16 sm:pb-20">
           <ScrollCarousel

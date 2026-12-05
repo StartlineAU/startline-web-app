@@ -6,31 +6,13 @@ import { Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { bubbleIn, bubbleOut } from "./motion";
 
-/** Space between the icon and the bubble. */
 const GAP = 8;
-/** The page's side gutter: the bubble never runs closer to the screen edge. */
 const GUTTER = 16;
-/** Height of the site nav plus the editor's sticky header, which a bubble must not open under. */
 const HEADER_CLEARANCE = 124;
 
-/** Only one bubble is open at a time: opening one closes the last. */
 let openTip: { id: string; close: () => void } | null = null;
 
-/**
- * An info icon that explains what a field wants (#528). The guidance used to
- * sit on the page as small print; now the page shows the icon and the words
- * appear on hover, on keyboard focus, or on tap.
- *
- * - Mouse: hover opens it, leaving closes it. A click pins it open.
- * - Touch: a tap opens it, a second tap or a tap anywhere else closes it.
- * - Keyboard: focus opens it, Escape or moving on closes it.
- *
- * The bubble is portalled to <body> with fixed positioning, so an animating
- * panel's `overflow: hidden` or a parent's stacking context can never clip it.
- * Never place one inside a <button> or <label>: it is a button itself.
- */
 export function InfoTip({ label, children, className }: {
-  /** What the bubble is about, e.g. "Tickets available". Heads the bubble and names the icon. */
   label: string;
   children: ReactNode;
   className?: string;
@@ -46,7 +28,6 @@ export function InfoTip({ label, children, className }: {
   const hideTimer = useRef(0);
   const anim = useRef<{ cancel: () => unknown } | null>(null);
 
-  /** Put the bubble above the icon, or below when the header is in the way; keep it on screen. */
   const place = useCallback(() => {
     const button = buttonRef.current;
     const bubble = bubbleRef.current;
@@ -82,7 +63,6 @@ export function InfoTip({ label, children, className }: {
     if (openTip && openTip.id !== id) openTip.close();
     openTip = { id, close: hide };
     if (closing.current) {
-      // Caught on its way out: bring it straight back.
       closing.current = false;
       anim.current?.cancel();
       anim.current = bubbleIn(bubbleRef.current, belowRef.current);
@@ -90,14 +70,12 @@ export function InfoTip({ label, children, className }: {
     setOpen(true);
   }, [id, hide]);
 
-  /** A short grace period, so the pointer can cross from the icon onto the bubble. */
   const hideSoon = () => {
     if (pinned.current) return;
     window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(hide, 120);
   };
 
-  // Placed before paint, so it never flashes in the corner first.
   useLayoutEffect(() => {
     if (!open) return;
     place();
@@ -156,7 +134,6 @@ export function InfoTip({ label, children, className }: {
           "relative inline-flex items-center justify-center w-5 h-5 -my-1 align-middle rounded-full shrink-0",
           "text-muted hover:text-primary focus-visible:text-primary transition-[color,transform] duration-200 hover:scale-110",
           "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60",
-          // A finger-sized target without moving the layout.
           "after:absolute after:-inset-2.5 after:content-['']",
           open && "text-primary",
           className,

@@ -69,10 +69,6 @@ export async function POST(
       );
     }
 
-    // The organiser is no longer blocked from submitting without an ABN, so the
-    // requirement has to hold here instead: a paid listing cannot go live until
-    // the organiser's profile carries one. A free one takes no money, so it needs
-    // neither this nor Stripe (lib/event-approval.ts).
     const paid = takesPayments(event.registrationType, event.waves);
     if (action === "approve" && paid) {
       if (!hasAbn(event.organiser.abn)) {
@@ -83,7 +79,6 @@ export async function POST(
       }
     }
 
-    // Per ToS §3.4 — paid listings cannot go live until Stripe onboarding is complete
     if (action === "approve" && paid) {
       if (!event.organiser.stripeOnboardingComplete) {
         return NextResponse.json(
@@ -125,8 +120,6 @@ export async function POST(
           rejectionReason: action === "reject" ? reason!.trim() : null,
         },
       }),
-      // The organisation can turn either kind off; then it gets no feed
-      // entry and, below, no email.
       ...(notifyOrganiser
         ? [prisma.notification.create({ data: { organiserId, eventId: id, ...notifData } })]
         : []),
@@ -139,10 +132,6 @@ export async function POST(
       endsAtUtc: times.endsAtUtc,
     }).catch((err) => console.error("Event lifecycle schedule sync failed:", err));
 
-    // Awaited, not fired and forgotten: Amplify's compute freezes the container
-    // once the response is returned, so a floating promise is dropped at random
-    // and the organiser never hears that their event was reviewed. Delivery
-    // failures still must not fail the review itself.
     if (action === "approve") {
       await Promise.all([
         notifyOrganiser

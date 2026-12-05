@@ -1,25 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 
-/**
- * The "Add to my profile" link in an entry's confirmation email (#598).
- *
- * The buyer may have typed an address the athlete does not use for Startline,
- * so the email match in Activity never reaches their account. Whoever reads
- * that confirmation email can sign in with any account and add the race.
- *
- * The token names the registration and a hash of the address it was sent to.
- * A team swap or a details edit rewrites the same row with a new address, so
- * every link sent for the old one stops working rather than handing the new
- * athlete's race to the previous one. No expiry: results land weeks after the
- * race, and a claim only ever fills an empty `athleteUserId`.
- */
 
 const PURPOSE = "entry-claim:v1";
-/**
- * The "Request a refund" link in the same email. Its own purpose, so a
- * refund link never adds a race to a profile and a claim link never opens a
- * refund request: each signature only verifies under the purpose it was made for.
- */
 const REFUND_PURPOSE = "entry-refund:v1";
 let warnedMissingKey = false;
 
@@ -48,25 +30,18 @@ function sign(purpose: string, entry: { registrationId: string; athleteEmail: st
   return `${payload}.${mac(secret, purpose, payload)}`;
 }
 
-/** A token for one entry as it stands now, or null when no key is configured. */
 export function signEntryClaim(entry: { registrationId: string; athleteEmail: string }): string | null {
   return sign(PURPOSE, entry);
 }
 
-/** A refund-request token for one entry, or null when no key is configured. */
 export function signEntryRefund(entry: { registrationId: string; athleteEmail: string }): string | null {
   return sign(REFUND_PURPOSE, entry);
 }
 
-/**
- * The registration id a token was issued for, when its signature holds.
- * Call `entryClaimMatches` against the row before acting on it.
- */
 export function readEntryClaim(token: string | null | undefined): { registrationId: string; emailHash: string } | null {
   return read(PURPOSE, token);
 }
 
-/** As `readEntryClaim`, for a refund link. Check it with `entryClaimMatches` too. */
 export function readEntryRefund(token: string | null | undefined): { registrationId: string; emailHash: string } | null {
   return read(REFUND_PURPOSE, token);
 }
@@ -90,7 +65,6 @@ function read(purpose: string, token: string | null | undefined): { registration
   }
 }
 
-/** Whether a read token still describes this row: same entry, same address. */
 export function entryClaimMatches(
   claim: { registrationId: string; emailHash: string },
   row: { id: string; athleteEmail: string },

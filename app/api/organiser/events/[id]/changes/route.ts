@@ -4,8 +4,6 @@ import { requireOrganiser } from "@/lib/organiser-api-auth";
 import { idParams } from "@/lib/schemas";
 import { EVENT_CHANGE_HISTORY_ORDER, serializeEventChange } from "@/lib/event-change-log";
 
-// GET /api/organiser/events/[id]/changes — the event's change log, newest
-// first. Read-only: there is deliberately no route that edits or deletes a row.
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

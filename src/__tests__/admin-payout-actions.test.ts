@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-// The two admin actions on /admin/payouts (#636): record money recovered from
-// an organiser, and resolve a refund that failed after Stripe accepted it.
 
 const mocks = vi.hoisted(() => ({
   getAdminSession: vi.fn(),

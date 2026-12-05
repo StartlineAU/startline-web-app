@@ -3,15 +3,10 @@ import { TEAM_HELD_STATUSES, teamSizeOf, teamTierChangeError } from "@/lib/team-
 
 export { TEAM_HELD_STATUSES, holdsTeamPlace } from "@/lib/team-tickets";
 
-/**
- * The first of `names` already used by a team in this event that still has a
- * confirmed or refund-pending member, or null. Case-insensitive.
- */
 export async function findTakenTeamNames(
   eventId: string,
   names: string[],
   db: Pick<typeof prisma, "team"> = prisma,
-  /** A team renaming itself does not clash with its own name. */
   excludeTeamId?: string,
 ): Promise<string | null> {
   if (names.length === 0) return null;
@@ -29,24 +24,15 @@ export async function findTakenTeamNames(
   return names.find((n) => takenKeys.has(n.toLowerCase())) ?? existing[0].name;
 }
 
-/** What a registration row needs to show its team. */
 export interface TeamLink {
   bibNumber: string | null;
   team?: { id?: string; name: string; bibNumber: string | null } | null;
 }
 
-/** A team member's bib is the team's; anyone else's is their own. */
 export function entryBib(row: TeamLink): string | null {
   return row.team ? row.team.bibNumber : row.bibNumber;
 }
 
-/**
- * Every registration that shares a team with one of `registrationIds` and
- * still holds a place there, plus the id asked about itself, keyed by that
- * id. An entry with no team maps to just itself. Race-day writes (start wave,
- * check-in, result) go to the whole list so a team moves as one; members who
- * cancelled or were refunded are left as they are.
- */
 export async function teammatesOf(
   eventId: string,
   registrationIds: string[],
@@ -77,11 +63,6 @@ export async function teammatesOf(
   return out;
 }
 
-/**
- * The reason an event edit would change a team ticket that already has
- * entries, or null. Reads entries only when the edit touches tickets or
- * format. See teamTierChangeError.
- */
 export async function checkTeamTierChange(
   eventId: string,
   existing: { waves: unknown; format: string | null },
@@ -90,7 +71,6 @@ export async function checkTeamTierChange(
   if (next.waves === undefined && next.format === undefined) return null;
   const nextWaves = next.waves === undefined ? existing.waves : next.waves;
   const nextFormat = next.format === undefined ? existing.format : next.format;
-  // No team tier before or after: nothing a sale could be holding to a size.
   const hasTeamTier = (waves: unknown) =>
     Array.isArray(waves) && waves.some((w) => teamSizeOf(w as { teamSize?: unknown }) !== null);
   if (!hasTeamTier(existing.waves) && !hasTeamTier(nextWaves)) return null;

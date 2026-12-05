@@ -4,14 +4,9 @@ import type { WaveDef } from "@/lib/wave-assignment";
 
 export interface StartWaveWithCount extends WaveDef {
   sortOrder: number;
-  /** Athletes currently in this wave whose status counts against capacity. */
   assigned: number;
 }
 
-/**
- * Validate and normalise a raw start-wave array from the client into WaveDef[].
- * Returns an error object (not thrown) on the first problem so callers can 400.
- */
 export function sanitizeWaveInput(input: unknown): WaveDef[] | { error: string } {
   if (!Array.isArray(input)) return { error: "startWaves must be an array." };
   const seen = new Set<string>();
@@ -21,8 +16,6 @@ export function sanitizeWaveInput(input: unknown): WaveDef[] | { error: string }
     const w = raw as Record<string, unknown>;
     const label = String(w.label ?? "").trim();
     if (!label) return { error: "Every wave needs a name." };
-    // The label is emailed to every athlete in the wave, so it is a short name,
-    // not a message.
     if (label.length > 60) return { error: "A wave name can be at most 60 characters." };
     const key = label.toLowerCase();
     if (seen.has(key)) return { error: `Duplicate wave name "${label}".` };
@@ -50,7 +43,6 @@ export function sanitizeWaveInput(input: unknown): WaveDef[] | { error: string }
   return out;
 }
 
-/** The event's start waves, ordered, each with a server-computed assigned count. */
 export async function wavesWithCounts(eventId: string): Promise<StartWaveWithCount[]> {
   const [waves, counts] = await Promise.all([
     prisma.startWave.findMany({ where: { eventId }, orderBy: { sortOrder: "asc" } }),

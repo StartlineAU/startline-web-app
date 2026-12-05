@@ -23,16 +23,12 @@ test.describe("auth modal — sign in", () => {
     await page.getByPlaceholder("you@example.com").fill(`nobody.${Date.now()}@example.com`);
     await page.getByRole("button", { name: "Continue", exact: true }).click();
 
-    // Two valid outcomes: with Cognito admin perms the exists-check says
-    // "no account found"; without them the modal falls back to the password
-    // step and signIn() itself reports the truth. Either way, never a dead end.
     const noAccount = page.getByRole("heading", { name: "No account found." });
     const passwordStep = page.locator("#signin-password");
     await expect(noAccount.or(passwordStep)).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole("button", { name: "Use a different email" })).toBeVisible();
 
     if (await passwordStep.isVisible()) {
-      // Fallback path: a wrong password must produce a truthful Cognito error.
       await passwordStep.fill("WrongPass999!");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expect(
@@ -122,8 +118,6 @@ test.describe("auth modal — sign up", () => {
     const submit = page.getByRole("button", { name: "Create account", exact: true });
     const rule = (id: string) => page.locator(`[data-testid="password-rule-${id}"]`);
 
-    // All four rules are visible on focus, before anything is typed, so the
-    // user never discovers them one failed submit at a time.
     await pw.click();
     await expect(page.getByTestId("password-requirements")).toBeVisible();
     for (const id of ["length", "uppercase", "lowercase", "number"]) {
@@ -131,7 +125,6 @@ test.describe("auth modal — sign up", () => {
     }
     await expect(submit).toBeDisabled();
 
-    // A short, lowercase-only password satisfies exactly one rule.
     await pw.fill("abc123");
     await expect(rule("lowercase")).toHaveAttribute("data-met", "true");
     await expect(rule("number")).toHaveAttribute("data-met", "true");
@@ -139,7 +132,6 @@ test.describe("auth modal — sign up", () => {
     await expect(rule("uppercase")).toHaveAttribute("data-met", "false");
     await expect(submit).toBeDisabled();
 
-    // Meeting every rule ticks them all and releases the button.
     await pw.fill("Password123");
     for (const id of ["length", "uppercase", "lowercase", "number"]) {
       await expect(rule(id)).toHaveAttribute("data-met", "true");
@@ -188,7 +180,6 @@ test.describe("auth modal — sign up", () => {
     await page.locator('input[type="checkbox"]').check({ force: true });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
 
-    // signUp() hits real Cognito — give it real network time
     await page.waitForSelector("text=Choose your", { timeout: 20000 });
     await page.getByRole("button", { name: "Skip for now" }).click();
 
@@ -198,10 +189,6 @@ test.describe("auth modal — sign up", () => {
     await expect(page.getByRole("heading", { name: /6-digit code/i })).toBeVisible();
     await expect(page.getByText(email)).toBeVisible();
 
-    // A wrong code must show an error and NOT redirect/auto-sign-in.
-    // (The auto-sign-in success path itself can't be exercised here — Cognito
-    // emails a real 6-digit code to an inbox this suite has no access to.
-    // Verify that path manually with a real mailbox after touching this flow.)
     await page.locator("#verify-code-input").fill("000000");
     await page.getByRole("button", { name: /verify & sign in/i }).click();
     await expect(page.getByText(/verification failed|code is incorrect/i)).toBeVisible({ timeout: 10000 });
@@ -228,9 +215,6 @@ test.describe("forgot-password route", () => {
   });
 });
 
-// #508: a finished password reset returns to sign-in, not a bare home page.
-// The redirect itself needs a real Cognito code, so these drive the URL the
-// forgot-password pages push once confirmResetPassword succeeds.
 test.describe("after a password reset", () => {
   test("athlete portal opens sign-in with the email filled in", async ({ page }) => {
     await page.goto("/?signin=true&reset=1&email=" + encodeURIComponent("reset.user@example.com"));
@@ -238,7 +222,6 @@ test.describe("after a password reset", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("status")).toHaveText(/password updated/i);
     await expect(page.locator("#signin-email")).toHaveValue("reset.user@example.com");
-    // The flag is stripped so a refresh after closing does not reopen it.
     await expect(page).not.toHaveURL(/signin=true/);
   });
 

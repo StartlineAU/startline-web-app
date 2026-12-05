@@ -1,29 +1,17 @@
-/**
- * Pure sequential bib assignment for a start list.
- * Assigns integer strings starting at `start`, skipping athletes who already
- * have a bib when `onlyWithoutBib` is true. Existing bibs in `taken` are never reused.
- */
 
 export interface BibCandidate {
   id: string;
   name: string;
   waveLabel: string | null;
   bibNumber: string | null;
-  /**
-   * The athlete's wave position on the board (StartWave.sortOrder). Bibs run
-   * wave by wave in this order, so a wave's numbers are consecutive. Athletes
-   * with no wave sort after every wave.
-   */
   waveSort?: number | null;
 }
 
 export interface AssignBibsInput {
   candidates: BibCandidate[];
   start: number;
-  /** When set, only athletes in this wave are considered. */
   waveFilter?: string | null;
   onlyWithoutBib?: boolean;
-  /** Bibs already taken on this event (including athletes not in candidates). */
   taken?: Set<string>;
 }
 
@@ -32,11 +20,9 @@ export interface BibAssignment {
   bibNumber: string;
 }
 
-/** Lowest free integer bib at or above `start`, optionally ignoring one current holder. */
 export function nextAvailableBib(input: {
   taken: Iterable<string>;
   start?: number;
-  /** Bib currently held by the athlete being edited — treated as free for them. */
   ignore?: string | null;
 }): string {
   const start = input.start ?? 1;

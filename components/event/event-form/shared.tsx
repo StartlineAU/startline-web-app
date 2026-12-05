@@ -9,41 +9,21 @@ import { NO_CONTACT_OVERRIDE, type ContactOverride } from "@/lib/organiser-conta
 import { teamSizeOf } from "@/lib/team-tickets";
 import { firstLocationError } from "@/lib/event-location";
 
-/**
- * The parts of the listing page an organiser fills in. Each is an element id
- * (`region-<id>`) on the editor, so the checklist can take them straight to it.
- */
 export type RegionId =
   | "cover" | "discipline" | "title"
   | "description" | "tickets"
   | "registration" | "date" | "time" | "location"
   | "format" | "divisions" | "intensity" | "refund";
 
-/**
- * One required thing the organiser has not finished: a short name for it, the
- * region of the page that fixes it, and what to tell them.
- */
 export type Requirement = { row: string; region: RegionId; message: string };
 
-/**
- * A ticket category needs a name and a price before the event can be published.
- * The free toggle writes "0", and a hand-typed "0.00" means the same thing, so
- * anything that parses to a number at or above zero counts as priced. A bare "."
- * or an empty box does not.
- */
 export function waveIsComplete(w: { label: string; price: string }): boolean {
   const price = parseFloat(w.price);
   return w.label.trim().length > 0 && Number.isFinite(price) && price >= 0;
 }
 
-/** One required check on the listing, and whether it is met. */
 export type RequirementCheck = Requirement & { done: boolean };
 
-/**
- * Every check that applies to this listing, met or not, in the order the page
- * reads. The editor's progress count and checklist come from here, and
- * `missingRequirements` is the unmet ones, so none of them can disagree.
- */
 export function requirementChecks(form: FormState): RequirementCheck[] {
   const checks: RequirementCheck[] = [];
   const check = (row: string, region: RegionId, done: boolean, message: string) =>
@@ -56,7 +36,6 @@ export function requirementChecks(form: FormState): RequirementCheck[] {
   check("Description", "description", stripHtml(form.description).length > 0, "Write the event description");
   check("Tickets & prices", "tickets", form.waves.length > 0 && form.waves.every(waveIsComplete),
     "Every ticket category needs a name and a price");
-  // A team ticket needs a size; the format then follows from the tickets.
   if (form.waves.some((w) => w.teamSize !== "")) {
     check("Team tickets", "tickets", form.waves.every((w) => w.teamSize === "" || waveTeamSize(w) !== null),
       "Give every team ticket 2 to 10 people per team");
@@ -67,7 +46,6 @@ export function requirementChecks(form: FormState): RequirementCheck[] {
   check("Date", "date", !!form.date, "Choose the event date");
   check("Start time", "time", !!form.startTime && !timeOrderBad,
     timeOrderBad ? "Cut-off time must be after the start time" : "Set a start time");
-  // The same rules the server applies (#530): spaces or symbols are not a place.
   const locationError = firstLocationError(form, { required: true });
   check("Venue address", "location", !locationError,
     locationError ?? "Add the street address, city and state");
@@ -75,14 +53,12 @@ export function requirementChecks(form: FormState): RequirementCheck[] {
     check("Divisions", "divisions", form.categories.length > 0, "Choose at least one division");
   }
   check("Intensity", "intensity", !!form.level, "Choose an intensity level");
-  // A free event takes no money, so it has no refund policy to finish.
   if (!isFreeEvent(form.waves)) {
     check("Refund policy", "refund", tiersAreValid(form.refundTiers), "Finish the refund policy");
   }
   return checks;
 }
 
-/** Everything still standing between this form and publishing. */
 export function missingRequirements(form: FormState): Requirement[] {
   return requirementChecks(form).filter((c) => !c.done).map(({ row, region, message }) => ({ row, region, message }));
 }
@@ -92,43 +68,25 @@ export type Format     = "individual" | "team" | "both" | "";
 export type Intensity  = "low" | "moderate" | "high" | "extreme" | "";
 export type AusState   = "nsw" | "vic" | "qld" | "wa" | "sa" | "tas" | "act" | "nt" | "";
 
-/**
- * One ticket category. `qty` is how many tickets it has ("" for no limit). The
- * organiser sets it and athletes never see it: checkout stops selling at it and
- * the register page shows the tier as sold out (#528).
- */
 export interface Wave {
   label: string; price: string; closes: string; startTime: string; qty: string;
-  /**
-   * People per team ("" for an individual ticket). On a team ticket `price` is
-   * per person, so a team pays price x size, and `qty` counts teams (#541).
-   */
   teamSize: string;
 }
 
 export const EMPTY_WAVE: Wave = { label: "", price: "", closes: "", startTime: "", qty: "", teamSize: "" };
 
-/** A ticket category's team size, or null for an individual ticket. */
 export function waveTeamSize(w: Pick<Wave, "teamSize">): number | null {
   return teamSizeOf({ teamSize: w.teamSize === "" ? undefined : Number(w.teamSize) });
 }
 
-/** A ticket category's quantity as a number, or null when it has no limit. */
 export function waveQty(w: Pick<Wave, "qty">): number | null {
   const n = parseInt(w.qty, 10);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-/**
- * The event's overall cap, which checkout, the register page and the
- * organiser dashboards read. When every ticket category has a quantity it is
- * their total; otherwise it is whatever overall limit the event carried from
- * before ticket quantities (`cap`), which the organiser can remove.
- */
 export function eventCap(form: Pick<FormState, "waves" | "cap">): number | null {
   const quantities = form.waves.map(waveQty);
   if (quantities.length > 0 && quantities.every((q): q is number => q !== null)) {
-    // The cap counts people; a team ticket's quantity counts teams.
     return form.waves.reduce((sum, w, i) => sum + (quantities[i] as number) * (waveTeamSize(w) ?? 1), 0);
   }
   const legacy = parseInt(form.cap, 10);
@@ -149,7 +107,6 @@ export interface FormState {
   format: Format;
   level: Intensity;
   categories: string[];
-  /** An overall entry limit from before ticket quantities; "" for none. See `eventCap`. */
   cap: string;
   date: string;
   endDate: string;
@@ -167,19 +124,16 @@ export interface FormState {
   prizeMoneyDetails: string;
   refundTiers: RefundTier[];
   refundPolicy: string;
-  /** True: the listing uses the organisation's refund policy. False: its own. */
   refundFollowsOrg: boolean;
   registrationType: "startline" | "external";
   feeStructure: "athlete" | "organiser";
   registrationUrl: string;
   coverImage: File | null;
   coverImageUrl: string;
-  /** CSS object-position of the cover in the banner and on cards (#586). */
   coverPosition: string;
   informationPdfs: InfoPdf[];
   photos: File[];
   photoUrls: string[];
-  /** This event's choice of organiser contact details; null follows the organisation. */
   contactShow: ContactOverride;
 }
 
@@ -200,9 +154,6 @@ export const INITIAL: FormState = {
 
 export const inputCls    = "w-full bg-dark-light border border-dark-lighter rounded-md px-4 py-3 font-headline text-[15px] text-light placeholder:text-placeholder focus:border-primary focus:outline-none transition-colors";
 
-/* ═══════════════════════════════════════════════════════════════
-   TIME PICKER
-   ══════════════════════════════════════════════════════════════ */
 export function fmt24to12(t: string): string {
   if (!t) return "—";
   const [h, m] = t.split(":").map(Number);
@@ -211,17 +162,12 @@ export function fmt24to12(t: string): string {
   return `${h12}:${String(m).padStart(2, "0")} ${period}`;
 }
 
-/* ═══════════════════════════════════════════════════════════════
-   RICH TEXT EDITOR
-   ══════════════════════════════════════════════════════════════ */
 export function RichTextEditor({ value, onChange, invalid = false }: { value: string; onChange: (html: string) => void; invalid?: boolean }) {
   const editorRef     = useRef<HTMLDivElement>(null);
   const userHasTyped  = useRef(false);
 
   useEffect(() => {
     if (editorRef.current && !userHasTyped.current) {
-      // `value` comes from the server and was written by an organiser; it is
-      // rendered for admins and co-members too, so never trust it as HTML.
       editorRef.current.innerHTML = sanitizeRichTextClient(value);
     }
   }, [value]);
@@ -235,7 +181,6 @@ export function RichTextEditor({ value, onChange, invalid = false }: { value: st
 
   return (
     <div className={`border rounded-md overflow-hidden focus-within:border-primary transition-colors ${invalid ? "border-orange-400/50" : "border-dark-lighter"}`}>
-      {/* Toolbar */}
       <div className="flex items-center gap-1 px-3 py-2 border-b border-dark-lighter bg-white/[0.02] flex-wrap">
         <button type="button" title="Bold (Ctrl+B)"      onClick={() => exec("bold")}      className={toolbarBtn}><Bold      className="w-3.5 h-3.5" /></button>
         <button type="button" title="Italic (Ctrl+I)"    onClick={() => exec("italic")}    className={toolbarBtn}><Italic    className="w-3.5 h-3.5" /></button>
@@ -243,7 +188,6 @@ export function RichTextEditor({ value, onChange, invalid = false }: { value: st
         <div className="w-px h-5 bg-dark-lighter mx-1" />
         <button type="button" title="Bullet list" onClick={() => exec("insertUnorderedList")} className={`${toolbarBtn} text-[11px]`}>• List</button>
       </div>
-      {/* Editable area */}
       <div
         ref={editorRef}
         contentEditable
@@ -273,7 +217,6 @@ export function RichTextEditor({ value, onChange, invalid = false }: { value: st
   );
 }
 
-/* ── Option lists ───────────────────────────────────────────── */
 export const DISCIPLINES: { v: Discipline; l: string; d: string }[] = [
   { v: "running",   l: "Running",   d: "5km · 10km · Half · Marathon" },
   { v: "run_club",  l: "Run Club",  d: "Group runs & club sessions"   },
@@ -294,5 +237,4 @@ export const INTENSITY_LEVELS: { v: Intensity; l: string; d: string }[] = [
 
 export const stripHtml = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&[^;\s]+;/g, " ").replace(/\s+/g, " ").trim();
 
-/** The organisation's saved refund policy, for the listing's refund card. Null until one is saved. */
 export type OrganisationRefund = { tiers: RefundTier[]; notes: string } | null;

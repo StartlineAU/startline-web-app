@@ -5,15 +5,8 @@ import { ensureDatabaseUrl, organiserLogin } from "./helpers";
 
 ensureDatabaseUrl();
 
-// Team registration (#541). A team ticket is a tier with a team size: the
-// price is per person, the quantity counts teams, the buyer enters every
-// member, and race-day bib/wave/check-in/result belong to the team.
-//
-// Fixtures are free events so no Stripe keys are needed; they are local to
-// this spec and removed again.
 const FREE_TEAM_ID = "e2e-team-free-pairs";
 const PAID_TEAM_ID = "e2e-team-paid-squads";
-// The teammate added from Activity gets an account; removed again on clean-up.
 const LATER_MEMBER_EMAIL = "e2e-team-later-member@example.com";
 const ATHLETE_EMAIL = "harper.jones@startline.test";
 
@@ -70,13 +63,11 @@ async function createTeamEvent(id: string, title: string, waves: unknown[]) {
       minAge: 16,
       waves: waves as object[],
       photos: [],
-      // Bibs are opt-in (#566); the race-management tests set a team's bib.
       bibMode: "PRIVATE",
     },
   });
 }
 
-/** A team of four on the paid event; `statuses` per member, all confirmed by default. */
 async function seedQuadSquad(statuses: ("CONFIRMED" | "CANCELLED" | "REFUNDED")[] = []) {
   const { organiserId } = await prisma.event.findUniqueOrThrow({
     where: { id: PAID_TEAM_ID },
@@ -149,7 +140,6 @@ test.describe("team registration", () => {
     await expect(page.getByTestId("register-team-size")).toContainText(/teams of 4/i);
     await page.getByRole("button", { name: /add one squad team/i }).click();
 
-    // One team of four at $45 each: the summary lists four people.
     await expect(page.getByText(/1 team × Squad \(4 people\)/).first()).toBeVisible();
     await page.getByRole("button", { name: /^Continue/ }).click();
 
@@ -161,7 +151,6 @@ test.describe("team registration", () => {
   test("a free pair registers as one team with both members", async ({ page }) => {
     await page.goto(`/events/${FREE_TEAM_ID}/register`);
 
-    // A team ticket is never a one-tap RSVP: the buyer enters both members.
     await page.getByRole("button", { name: /add one pairs team/i }).click();
     await page.getByRole("button", { name: /^Continue/ }).click();
 
@@ -170,7 +159,6 @@ test.describe("team registration", () => {
     for (const [i, first] of [[0, "Alex"], [1, "Blair"]] as const) {
       if (i > 0) {
         await page.getByText(/member 2 of 2/i).click();
-        // A teammate starts as "add later"; this test names them at checkout.
         await page.getByRole("radio", { name: "Enter details now" }).click();
       }
       await page.locator(`#p${i}-firstName`).fill(first);
@@ -200,7 +188,6 @@ test.describe("team registration", () => {
     await page.getByRole("button", { name: /add one pairs team/i }).click();
     await page.getByRole("button", { name: /^Continue/ }).click();
 
-    // Checkout says up front that teammates can be added afterwards.
     await expect(page.getByTestId("team-details-later-copy")).toContainText(/added later from your Activity page/i);
     await page.locator("#team-name-0").fill("Later Larks");
 
@@ -211,7 +198,6 @@ test.describe("team registration", () => {
     await page.locator("#p0-email").fill(buyerEmail);
     await pickDateOfBirth(page, "1991-02-03", "#p0-dob");
 
-    // Member 2 is "add later" without the buyer doing anything.
     await page.getByText(/member 2 of 2/i).click();
     await expect(page.getByRole("radio", { name: "Add details later" })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByTestId("details-later-note")).toBeVisible();
@@ -226,7 +212,6 @@ test.describe("team registration", () => {
     await expect(page.getByText(/you're in/i)).toBeVisible();
     await expect(page.getByTestId("team-details-later-note")).toContainText(/1 team member to add/i);
 
-    // Both places are written; the second is the buyer's until it is named.
     await expect.poll(async () => {
       const rows = await prisma.registration.findMany({
         where: { eventId: FREE_TEAM_ID },
@@ -240,7 +225,6 @@ test.describe("team registration", () => {
     ]);
   });
 
-  /** Harper's pair on the free event, with the second member left for later. */
   async function seedPendingPair() {
     const { organiserId } = await prisma.event.findUniqueOrThrow({
       where: { id: FREE_TEAM_ID },
@@ -267,13 +251,9 @@ test.describe("team registration", () => {
     return { team, place };
   }
 
-  // #622: the "Add team details" email button used to land a signed-out buyer
-  // on an empty Activity page. It now asks them to sign in, the same gate as
-  // the registration email (#617), then opens the place still to name.
   test("the team details email link asks a signed-out buyer to sign in, then opens the team place", async ({ page }) => {
     await seedPendingPair();
 
-    // The address the email's button uses, before the bypass identity is set.
     await page.goto(`/activity?eventId=${FREE_TEAM_ID}&details=team`);
     const gate = page.getByTestId("activity-signin-gate");
     await expect(gate).toBeVisible({ timeout: 15000 });
@@ -291,7 +271,6 @@ test.describe("team registration", () => {
     await expect(dialog).toContainText("Team member 2");
     await expect(page.getByTestId("ticket-dialog")).toBeHidden();
 
-    // Closing it retires the link: the card's warning is still there to act on.
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     const card = page.locator(`[data-testid="registration-entry"][data-event-id="${FREE_TEAM_ID}"]`);
@@ -337,7 +316,6 @@ test.describe("team registration", () => {
     await page.goto(`/organiser/events/${PAID_TEAM_ID}/registrations`);
     await expect(page.getByTestId("team-badge").filter({ hasText: "Quad Squad" })).toHaveCount(4);
 
-    // A bib set on one member is the team's: it lands on the Team row.
     await page.getByRole("button", { name: "Edit Ari Quad" }).click();
     await expect(page.getByTestId("edit-team")).toBeVisible();
     await page.locator("#edit-bib").fill("77");
@@ -372,7 +350,6 @@ test.describe("team registration", () => {
         },
       });
 
-    // Bo is already on the team: checkout would refuse a second entry, so does a swap.
     const clash = await swap({ firstName: "Bo", lastName: "Quad", email: "quad-1@example.com" });
     expect(clash.status()).toBe(409);
     expect((await clash.json()).error).toMatch(/already holds an entry/);
@@ -411,8 +388,6 @@ test.describe("team registration", () => {
     await page.goto(`/organiser/new-listing?id=${PAID_TEAM_ID}`);
 
     const ticket = page.getByTestId("ticket-row").first();
-    // The editor starts on a blank individual ticket and swaps in the saved
-    // one when the event loads, which can be slow on a cold CI server.
     await expect(ticket.getByLabel("Ticket category name")).toHaveValue("Squad", { timeout: 30000 });
     await expect(ticket.getByLabel("People per team", { exact: true })).toHaveValue("4");
     await expect(ticket.getByText("Price per person")).toBeVisible();
@@ -425,23 +400,19 @@ test.describe("team registration", () => {
     await organiserLogin(page);
     await page.goto("/organiser/new-listing");
 
-    // Every ticket has the switch, with no format to choose first.
     const format = page.getByTestId("event-format");
     await expect(format).toContainText("Individual");
     const first = page.getByTestId("ticket-row").first();
     await first.getByRole("radio", { name: "Team" }).click();
 
-    // Two people per team reads as Pairs.
     await expect(first.getByLabel("People per team", { exact: true })).toHaveValue("2");
     await expect(first.getByText("Price per person")).toBeVisible();
     await expect(first.getByText("Teams available")).toBeVisible();
     await expect(format).toContainText("Pairs");
 
-    // Three or more reads as Team.
     await first.getByLabel("People per team", { exact: true }).fill("4");
     await expect(format).toContainText("Team");
 
-    // A second, individual ticket makes it a mix.
     await page.getByRole("button", { name: /add another ticket/i }).click();
     await expect(format).toContainText("Individual & Team");
   });

@@ -27,7 +27,6 @@ function ForgotPasswordForm() {
   const [error,       setError]       = useState("");
   const [loading,     setLoading]     = useState(false);
 
-  // ── Step 1: Request reset code ─────────────────────────────────────────────
   const handleRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -40,7 +39,6 @@ function ForgotPasswordForm() {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "";
       if (msg.includes("UserNotFoundException") || msg.includes("NotAuthorizedException")) {
-        // Don't reveal whether the email exists — show generic message
         setStep("confirm");
       } else {
         setError("Could not send reset code. Please try again.");
@@ -50,7 +48,6 @@ function ForgotPasswordForm() {
     }
   };
 
-  // ── Step 2: Confirm new password with code ────────────────────────────────
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");

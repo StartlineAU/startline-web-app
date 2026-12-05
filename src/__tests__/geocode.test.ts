@@ -69,7 +69,6 @@ describe("resolvePlace", () => {
         ResultItems: [
           place("St Kilda, QLD 4671, Australia", "Locality", "St Kilda", "QLD", [151.9, -25.05]),
           place("St Kilda, SA 5110, Australia", "Locality", "St Kilda", "SA", [138.5, -34.73]),
-          // Autocomplete districts omit Address.Region; the label names VIC.
           {
             PlaceType: "District",
             Title: "Australia, VIC, 3182, St Kilda",

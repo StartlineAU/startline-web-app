@@ -4,16 +4,9 @@ import { colors, fonts, size, tableReset } from './tokens'
 interface CtaButtonProps {
   href: string
   label: string
-  /** Optional quiet link under the button, e.g. "Add to calendar". */
   secondary?: { href: string; label: string }
 }
 
-/**
- * The single primary action. A solid fill on the table cell, not a gradient,
- * so Outlook and Gmail still paint it; the link inside carries the same fill
- * so the whole face is clickable. Machined shadow (design.md §5) where the
- * client supports box-shadow; dark ink on green, always.
- */
 export function CtaButton({ href, label, secondary }: CtaButtonProps) {
   return (
     <div className="sl-gutter" style={{ padding: '32px 40px 36px' }}>

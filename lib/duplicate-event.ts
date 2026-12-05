@@ -1,4 +1,3 @@
-/** Shift an ISO yyyy-mm-dd date by `days`. Returns null if input is empty/invalid. */
 export function shiftIsoDate(dateStr: string | null | undefined, days: number): string | null {
   if (!dateStr?.trim()) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());

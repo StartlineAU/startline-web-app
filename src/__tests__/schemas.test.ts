@@ -43,9 +43,6 @@ describe("eventPayloadSchema time/date ordering", () => {
   });
 });
 
-// The form stops at MAX_GALLERY_PHOTOS; the schema holds the same line for API
-// callers, since raising the per-image size (issue #594) leaves count as the
-// thing that bounds storage.
 describe("eventPayloadSchema gallery size", () => {
   const photos = (n: number) => Array.from({ length: n }, (_, i) => `/uploads/photo-${i}.jpg`);
 
@@ -60,8 +57,6 @@ describe("eventPayloadSchema gallery size", () => {
   });
 });
 
-// The reposition control writes "x% y%", and the value lands in a style
-// attribute on the public page, so nothing else gets through (#586).
 describe("eventPayloadSchema cover position", () => {
   it.each(["50% 50%", "0.0% 100.0%", "37.5% 62.0%", "100% 0%"])("accepts %s", (coverPosition) => {
     expect(eventPayloadSchema.safeParse({ coverPosition }).success).toBe(true);

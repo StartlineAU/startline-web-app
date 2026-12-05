@@ -6,15 +6,12 @@ import { CtaButton } from './components/cta-button'
 export interface RefundOverrideEmailProps {
   athleteName: string
   eventTitle: string
-  /** What the organisation decided, or null when it had not responded. */
   organiserDecision: 'approved' | 'declined' | null
-  /** What Startline decided instead. */
   decision: 'approved' | 'declined'
   note: string
   refundsUrl: string
 }
 
-/** Startline overrode the organisation's decision on a refund request (#570). */
 export function RefundOverrideEmail({
   athleteName,
   eventTitle,

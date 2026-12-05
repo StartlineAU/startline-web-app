@@ -1,26 +1,11 @@
-/**
- * End-to-end validation of the Stripe Connect payout path (issue #116).
- *
- * Runs against Stripe TEST mode only — refuses to run with a live key. It:
- *   1. Finds/creates a Stripe Express account for the seed organiser
- *   2. Confirms charges + payouts are enabled on it
- *   3. Creates and confirms a PaymentIntent using Connect
- *      (application_fee_amount + transfer_data.destination)
- *   4. Verifies the platform fee matches calculateTotalWithFee
- *   5. Checks the connected account's balance received the net amount
- *
- * Usage: node scripts/validate-stripe-connect.mjs
- * Requires STRIPE_SECRET_KEY (sk_test_...) in .env.local
- */
 import { loadStripeEnv, getStripe, getPrisma } from "./lib/stripe-test.mjs";
 
 loadStripeEnv();
 
 const ORGANISER_EMAIL = "organiser@startline.test";
-const TEST_PRICE_CENTS = 13500; // seed-event-001 Late Entry
+const TEST_PRICE_CENTS = 13500;
 const FEE_PERCENT = 0.0395;
 const FEE_FIXED_CENTS = 145;
-// Stripe fee estimate the organiser absorbs (#470). Mirrors lib/platform-fee.ts.
 const STRIPE_FEE_PERCENT = 0.0175;
 const STRIPE_FEE_FIXED_CENTS = 30;
 
@@ -129,8 +114,6 @@ async function main() {
     const balance = await stripe.balance.retrieve({ stripeAccount: accountId });
     const available = balance.available.reduce((sum, b) => sum + b.amount, 0);
     console.log(`  Available: ${available / 100} AUD`);
-    // balance availability can lag in test mode; the amount_net from the charge
-    // is authoritative for the transfer that was made.
     const charge = await stripe.charges.retrieve(confirmed.latest_charge);
     console.log(`  amount_net (transferred to connected account): ${(charge.amount_net ?? 0) / 100} AUD`);
     expectFee(

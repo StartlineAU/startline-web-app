@@ -9,7 +9,6 @@ import { useAuthContext } from "@/context/AuthContext";
 type InviteView = {
   organisationName: string;
   email: string;
-  // OWNER: Startline set the organisation up and is handing it over.
   role: "OWNER" | "MANAGER";
   state: "pending" | "accepted" | "expired";
   signedIn: boolean;
@@ -19,8 +18,6 @@ type InviteView = {
 const btnPrimary =
   "bg-machined shadow-machined text-dark font-headline text-sm font-bold uppercase tracking-widest px-6 py-3 rounded-md disabled:opacity-50";
 
-// The page an organiser invitation email links to. Nothing changes until the
-// invitee, signed in with the invited address, presses Accept.
 function InviteContent() {
   const router = useRouter();
   const token = useSearchParams().get("token") ?? "";
@@ -44,7 +41,6 @@ function InviteContent() {
     }
   }, [token]);
 
-  // Load again when sign-in state settles, so "signed in as" is current.
   useEffect(() => {
     if (status === "loading") return;
     let cancelled = false;
@@ -63,7 +59,6 @@ function InviteContent() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error ?? "Could not accept this invitation."); return; }
-      // Make the new organisation the active one, then open its dashboard.
       await fetch("/api/organiser/switch-org", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

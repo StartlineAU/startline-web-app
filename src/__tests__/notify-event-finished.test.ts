@@ -65,9 +65,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.eventFindUnique.mockResolvedValue(finishedEvent());
   mocks.eventUpdateMany.mockResolvedValue({ count: 1 });
-  // The transaction runs its callback against the same client.
   mocks.transaction.mockImplementation(async (fn: (tx: typeof prisma) => unknown) => fn(prisma));
-  // entries, checked in, with results
   mocks.registrationCount
     .mockResolvedValueOnce(120)
     .mockResolvedValueOnce(104)

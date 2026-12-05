@@ -9,10 +9,6 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
-// #532: checkout put the buyer's own name and number in the emergency contact
-// fields. A saved contact that is the buyer themselves is no longer prefilled,
-// and the contact fields are their own autofill section so the browser does
-// not copy the buyer's details into them either.
 const REG = "/events/seed-event-001/register";
 const EMAIL = "jade.nguyen@startline.test";
 

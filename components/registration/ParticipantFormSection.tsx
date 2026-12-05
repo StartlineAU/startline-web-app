@@ -13,7 +13,6 @@ import {
   type RegistrationFormField,
 } from "@/lib/registration-form";
 
-/** Oldest selectable birthday — keeps the year list to a sane length. */
 const EARLIEST_DATE_OF_BIRTH = `${new Date().getFullYear() - 100}-01-01`;
 function SectionDivider({ children }: { children: React.ReactNode }) {
   return (
@@ -30,22 +29,13 @@ interface ParticipantFormSectionProps {
   errors?: RegistrationFormErrors;
   showRemove?: boolean;
   hideEmergencyContact?: boolean;
-  /** Render without the outer card chrome (for embedding in an accordion card). */
   frameless?: boolean;
-  /** Rendered between the title and the first field, e.g. who the ticket is for. */
   intro?: React.ReactNode;
-  /** Guidance under the email field, e.g. GUEST_EMAIL_HINT on someone else's ticket. */
   emailHint?: React.ReactNode;
   onRemove?: () => void;
   onChange: (field: keyof RegistrationFormData, value: string | boolean) => void;
 }
 
-/**
- * Shown under the email of anyone the buyer enters other than themselves. The
- * address is how the entry reaches that person's account (#592): Activity
- * offers it to them to add to their profile (#598). A different address only
- * reaches them through the link in its confirmation email.
- */
 export const GUEST_EMAIL_HINT =
   "Use the email they sign in to Startline with, so they can add this race and their results to their profile.";
 
@@ -86,7 +76,6 @@ export default function ParticipantFormSection({
 
       {intro}
 
-      {/* Contact */}
       <div className="mb-6">
         <SectionDivider>Contact</SectionDivider>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-[14px]">
@@ -146,7 +135,6 @@ export default function ParticipantFormSection({
         </div>
       </div>
 
-      {/* Personal */}
       <div className="mb-6">
         <SectionDivider>Personal</SectionDivider>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-[14px]">
@@ -193,7 +181,6 @@ export default function ParticipantFormSection({
         </div>
       </div>
 
-      {/* Safety */}
       <div>
         <SectionDivider>Safety</SectionDivider>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-[14px]">
@@ -206,8 +193,6 @@ export default function ParticipantFormSection({
                   value={participant.emergencyContactName}
                   onChange={(e) => onChange("emergencyContactName", e.target.value)}
                   placeholder="Full name"
-                  // Its own autofill section, so filling the participant's
-                  // details never copies their name in here (#532).
                   autoComplete="section-emergency-contact name"
                   className={registerInputCls(!!errors.emergencyContactName)}
                 />

@@ -34,17 +34,8 @@ import { BLOCKED_ENTRY_MESSAGE, isBlockedByOrganiser } from "@/lib/organiser-blo
 
 export type CheckoutParticipant = RegistrationFormData & {
   waveLabel?: string;
-  /** Index into the order's `teams`, for a member of a team ticket. */
   team?: number;
-  /**
-   * A team member whose details the buyer will add later. The resolved order
-   * carries a placeholder for them: blank details and the buyer's email.
-   */
   detailsLater?: boolean;
-  /**
-   * The signed-in buyer's own ticket. The resolved order keeps it on at most
-   * one named participant, and only when the buyer is signed in.
-   */
   isSelf?: boolean;
 };
 
@@ -54,13 +45,9 @@ export type CheckoutWave = {
   qty?: number;
   closes?: string;
   date?: string;
-  /** Set on a team ticket: members per team. `price` stays per person. */
   teamSize?: number;
 };
 
-// Every field is bounded. The client caps the order at
-// MAX_REGISTRATION_PARTICIPANTS, but only the server's limit counts: each
-// participant can mean a Cognito lookup, an account and a row.
 const NAME_MAX = 100;
 const EMAIL_MAX = 254;
 const PHONE_MAX = 32;
@@ -94,16 +81,11 @@ export const checkoutSchema = z.object({
     .array(participantSchema)
     .max(MAX_REGISTRATION_PARTICIPANTS, `An order can hold at most ${MAX_REGISTRATION_PARTICIPANTS} tickets.`)
     .optional(),
-  // Team tickets: one entry per team in the order, referenced by each
-  // member's `team` index.
   teams: z
     .array(z.object({ name: z.string().max(MAX_TEAM_NAME_LENGTH * 2) }))
     .max(MAX_REGISTRATION_PARTICIPANTS)
     .optional(),
-  // The athlete ticked the terms and waiver on the review step. Required by the
-  // free path, which commits; checkout records it on the PaymentIntent instead.
   acceptedTerms: z.boolean().optional(),
-  // Legacy single-participant payload fields (pre multi-ticket).
   firstName: z.string().max(NAME_MAX).optional(),
   lastName: z.string().max(NAME_MAX).optional(),
   dateOfBirth: z.string().max(SHORT_MAX).optional(),
@@ -141,30 +123,16 @@ export interface OrderEvent {
   };
 }
 
-/** A validated, priced order: everything both the paid and the free path need. */
 export interface ResolvedOrder {
   event: OrderEvent;
   waves: CheckoutWave[];
-  /** Participants with the shared emergency contact already applied. */
   participants: CheckoutParticipant[];
-  /** Ticket tier per participant, aligned by index. */
   waveLabels: string[];
-  /** Teams in the order, each with the indexes of its members. */
   teams: OrderTeam[];
-  /** Per-tier price (p) and platform fee (f), both in cents. */
   wavePricing: Record<string, { p: number; f: number }>;
-  /**
-   * What the athlete pays for the whole order, in cents. Zero means free.
-   */
   totalCents: number;
-  /** Startline's cut of the whole order, in cents. */
   platformFeeCents: number;
-  /**
-   * Estimated Stripe processing fee on the whole charge, in cents. The
-   * organiser absorbs it (#470), so it is added to the application fee.
-   */
   stripeFeeCents: number;
-  /** application_fee_amount: platform fee plus the Stripe fee estimate. */
   applicationFeeCents: number;
   groupRegistration: boolean;
   userSession: { sub: string; email: string } | null;
@@ -214,14 +182,6 @@ function normalizeSharedEmergencyContact(body: CheckoutBody): EmergencyContact |
   return undefined;
 }
 
-/**
- * Validate and price a registration order.
- *
- * Shared by the paid checkout (which turns this into a Stripe PaymentIntent)
- * and the free path (which writes the registrations straight out), so a free
- * entry passes exactly the same tier, capacity and guest checks a paid one does. Whether an order is free is read off the resolved
- * totalCents, never off the request.
- */
 export async function resolveCheckoutOrder(
   body: CheckoutBody,
 ): Promise<ResolvedOrder | OrderFailure> {
@@ -233,28 +193,21 @@ export async function resolveCheckoutOrder(
     ? normalizeSharedEmergencyContact(body)
     : undefined;
 
-  // A member left for later has no details to check; everyone else does.
   const named = participants.filter((p) => !p.detailsLater);
   if (named.length === 0) return { error: "Enter your own details to register.", status: 400 };
   const { firstMessage } = validateParticipants(named, {
     groupRegistration,
     sharedEmergencyContact,
-    // Waiver/terms acceptance is gated client-side by the terms checkbox on the
-    // review step (which precedes the actual charge), so the order is priced
-    // without requiring it here.
     includeWaiver: false,
   });
   if (firstMessage) return { error: firstMessage, status: 400 };
 
-  // Every ticket resolves to a tier: its own waveLabel (mixed-tier orders) or
-  // the order-level waveLabel (legacy single-tier payloads).
   const waveLabels = participants.map((p) => p.waveLabel || waveLabel || "");
   if (!eventId || waveLabels.some((label) => !label)) {
     return { error: "Missing required fields.", status: 400 };
   }
 
   const event = await prisma.event.findUnique({
-    // A suspended organisation takes no new entries.
     where: { id: eventId, ...ACTIVE_ORGANISER_WHERE },
     select: {
       id: true, title: true, status: true, feeStructure: true, registrationType: true,
@@ -266,8 +219,6 @@ export async function resolveCheckoutOrder(
   });
 
   if (!event) return { error: "Event not found.", status: 404 };
-  // Registration closes at the advertised start time, regardless of whether the
-  // background worker has already moved the row to IN_PROGRESS.
   if (!registrationOpenAt(event)) {
     return { error: "This event is not currently accepting registrations.", status: 409 };
   }
@@ -278,22 +229,17 @@ export async function resolveCheckoutOrder(
   const waves = event.waves as CheckoutWave[] | null;
   if (!Array.isArray(waves)) return { error: "No ticket tiers configured.", status: 400 };
 
-  // Validate and price each tier used by the order.
   const usedLabels = [...new Set(waveLabels)];
   const wavePricing: Record<string, { p: number; f: number }> = {};
   for (const label of usedLabels) {
     const wave = waves.find((w) => w.label === label);
     if (!wave) return { error: "Selected ticket tier not found.", status: 400 };
 
-    // Reject tiers whose sales window has closed (legacy waves store the close
-    // date in `date`). Guards against a stale client or a hand-crafted request.
     const waveCloses = wave.closes || wave.date;
     if (waveCloses && waveCloses < todayIso()) {
       return { error: `Ticket tier "${label}" has closed.`, status: 409 };
     }
 
-    // A free tier prices at zero and carries no platform fee. Only a negative
-    // or unparseable price is invalid.
     const priceCents = Math.round(parseFloat(wave.price || "0") * 100);
     if (!Number.isFinite(priceCents) || priceCents < 0) {
       return { error: "Invalid ticket price.", status: 400 };
@@ -303,7 +249,6 @@ export async function resolveCheckoutOrder(
     wavePricing[label] = { p: priceCents, f: pricing.platformFeeCents };
   }
 
-  // Team tickets: every member names a team of exactly the tier's size.
   const grouped = groupOrderTeams(
     participants.map((p, i) => ({ waveLabel: waveLabels[i], team: p.team, pending: p.detailsLater === true })),
     waves,
@@ -316,7 +261,6 @@ export async function resolveCheckoutOrder(
     if (taken) return { error: `A team called "${taken}" is already entered in this event.`, status: 409 };
   }
 
-  // Each member is charged the per-person price, so a team costs price x size.
   let totalCents = 0;
   let platformFeeCents = 0;
   for (const label of waveLabels) {
@@ -324,13 +268,8 @@ export async function resolveCheckoutOrder(
     totalCents += event.feeStructure === "athlete" ? p + f : p;
     platformFeeCents += f;
   }
-  // Stripe charges its fixed component once per PaymentIntent, so the estimate
-  // runs on the whole order rather than per ticket.
   const stripeFeeCents = estimateStripeFeeCents(totalCents);
 
-  // Only an order that actually charges needs somewhere to send the money. A
-  // free event is registerable whether or not its organiser has connected
-  // Stripe, so this gate sits after pricing rather than before it.
   const isDirectCharge = isDevDirectCharge();
   if (totalCents > 0 && !isDirectCharge) {
     if (!event.organiser.stripeOnboardingComplete || !event.organiser.stripeAccountId) {
@@ -338,11 +277,6 @@ export async function resolveCheckoutOrder(
     }
   }
 
-  // Capacity guard — never sell past the event cap or a tier's quantity. The
-  // authoritative check runs again, atomically, when the registrations are
-  // written; this one just fails fast with a useful message.
-  // Tier quantities count tickets, or teams for a team tier; the event cap
-  // counts people.
   const requestedByWave = requestedUnitsByWave(
     participants.map((p, i) => ({ waveLabel: waveLabels[i], team: p.team })),
   );
@@ -375,8 +309,6 @@ export async function resolveCheckoutOrder(
 
   const userSession = await getUserSession();
 
-  // Someone this organisation has blocked (#571) is refused before a card is
-  // charged. The insert checks again under the event lock.
   if (
     await isBlockedByOrganiser(event.organiser.id, {
       userIds: [userSession?.sub],
@@ -391,14 +323,9 @@ export async function resolveCheckoutOrder(
       ? applySharedEmergencyContact(participants, sharedEmergencyContact)
       : participants;
 
-  // The first participant is always named: an individual ticket, or the
-  // first member of a team, neither of which can be left for later.
   const primary = withContact[0];
   const buyerEmail = primary.email.trim().toLowerCase();
 
-  // A member left for later becomes a placeholder: no details of their own,
-  // and the buyer's email, so the place sits with the buyer (and shows in
-  // their Activity) until someone adds the member's details.
   const selfIndex = buyersOwnTicket(participants, Boolean(userSession));
   const resolvedParticipants: CheckoutParticipant[] = withContact.map((p, i) => {
     const { waveLabel: label, team, detailsLater } = participants[i];
@@ -425,11 +352,6 @@ export async function resolveCheckoutOrder(
   };
 }
 
-/**
- * A resolved participant in the compact form the confirm step reads: as
- * stored in PaymentIntent metadata, or handed straight over on the free path.
- * A member left for later carries `pnd` so the entry is written as pending.
- */
 export function compactOrderParticipant(participant: CheckoutParticipant): CompactParticipant {
   return {
     ...compactParticipant(participant),
@@ -438,11 +360,6 @@ export function compactOrderParticipant(participant: CheckoutParticipant): Compa
   };
 }
 
-/**
- * Which ticket is the buyer's own, or null. Only a signed-in buyer has one,
- * a place left for later names nobody, and a request marking several keeps
- * the first: one person races once per event.
- */
 export function buyersOwnTicket(
   participants: Pick<CheckoutParticipant, "isSelf" | "detailsLater">[],
   signedIn: boolean,

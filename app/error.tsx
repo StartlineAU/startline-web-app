@@ -5,8 +5,6 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { reportClientError } from "@/lib/report-client-error";
 
-// Catches render errors below the root layout, so the header and fonts stay
-// and the visitor gets a way back instead of a blank page.
 export default function RouteError({
   error,
   reset,

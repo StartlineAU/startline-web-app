@@ -8,14 +8,8 @@ import { CtaButton } from './components/cta-button'
 export interface EntryNotConfirmedEmailProps {
   greeting: string
   eventTitle: string
-  /** Why the entry was refused, in the athlete's terms, e.g. "This event is full." */
   reason: string
-  /**
-   * False when the card was only authorised and the hold has been released.
-   * True when it had already been charged and is being refunded.
-   */
   charged: boolean
-  /** Formatted amount, e.g. "$54.95". */
   amount: string
   eventUrl: string
   supportUrl: string

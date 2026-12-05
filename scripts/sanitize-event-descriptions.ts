@@ -1,19 +1,3 @@
-/**
- * One-off: run every stored event description, and every pending edit's
- * description, through the same allow-list the routes now apply on write
- * (lib/sanitize-html.ts).
- *
- * Descriptions saved before the routes sanitised on write can hold arbitrary
- * HTML. Every place that renders one sanitises it too, so this is about the
- * stored data itself: exports, emails or any future renderer must not
- * inherit it.
- *
- *   npx tsx scripts/sanitize-event-descriptions.ts          # report only, writes nothing
- *   npx tsx scripts/sanitize-event-descriptions.ts --apply  # write the changes
- *
- * Point DATABASE_URL at the environment first. It prints ids only, never the
- * descriptions themselves.
- */
 import "dotenv/config";
 import prisma from "../lib/prisma";
 import { sanitizeHtml } from "../lib/sanitize-html";

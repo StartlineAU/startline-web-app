@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
-// Covers the wiring, not just the helper: the unit tests in stripe-refunds.test.ts
-// prove buildRefundParams produces the right object, and these prove the route
-// hands that object to Stripe with facts read off the real charge. A regression
-// to `stripe.refunds.create({ charge })` would pass the former and fail these.
 
 const mocks = vi.hoisted(() => ({
   getAdminSession: vi.fn(),
@@ -35,7 +31,6 @@ vi.mock("@/lib/audit", () => ({ writeAuditLog: mocks.writeAuditLog }));
 
 import { POST } from "@/app/api/admin/registrations/[id]/refund/route";
 
-// $100.00 ticket + athlete-borne fee (395 + 145 = 540) → charged 10540.
 const confirmedRegistration = {
   id: "reg-1",
   status: "REFUND_REQUESTED",
@@ -50,7 +45,6 @@ const confirmedRegistration = {
   event: { id: "event-1", title: "Apex Throwdown" },
 };
 
-/** A destination charge: money already transferred to the organiser. */
 const destinationCharge = {
   id: "ch_1",
   transfer: "tr_1",
@@ -82,7 +76,6 @@ describe("admin refund route", () => {
     });
   });
 
-  // The two money bugs, asserted at the boundary that actually moves funds.
   it("reverses the transfer and sends an explicit amount on a destination charge", async () => {
     const res = await refund();
     expect(res.status).toBe(200);
@@ -97,9 +90,6 @@ describe("admin refund route", () => {
     expect(options).toEqual({ idempotencyKey: "entry-refund-reg-1-10540" });
   });
 
-  // Checkout omits transfer_data when STRIPE_DEV_DIRECT_CHARGE is set or the
-  // organiser has no connected account. Reversing a transfer that is not there
-  // fails the whole refund, so a working refund must not become a broken one.
   it("omits both Connect flags on a charge that has neither", async () => {
     mocks.retrievePaymentIntent.mockResolvedValue({
       latest_charge: { id: "ch_2", transfer: null, application_fee: null },
@@ -114,9 +104,6 @@ describe("admin refund route", () => {
     expect(params.amount).toBe(10540);
   });
 
-  // The fee is stored on every registration, but only the athlete-pays structure
-  // actually charged it. Refunding it back under organiser-pays would hand over
-  // money the charge never collected.
   it("refunds the ticket price only when the organiser absorbed the fee", async () => {
     mocks.registration.findUnique.mockResolvedValue({
       ...confirmedRegistration,
@@ -129,7 +116,6 @@ describe("admin refund route", () => {
     expect(params.amount).toBe(10000);
   });
 
-  // The refund it sends is for this entry alone, never the whole charge.
   it("refunds only the entry, not the whole charge", async () => {
     const res = await refund();
     expect(res.status).toBe(200);
@@ -164,7 +150,6 @@ describe("admin refund route", () => {
     expect(mocks.createRefund).not.toHaveBeenCalled();
   });
 
-  // A free or externally-registered entry has no payment to reverse.
   it("flips the status without calling Stripe when there is no payment intent", async () => {
     mocks.registration.findUnique.mockResolvedValue({
       ...confirmedRegistration,
@@ -251,7 +236,6 @@ describe("admin refund route: team entries (#541)", () => {
     expect(body.teamRefunded).toEqual(["reg-3"]);
     expect(body.teamFailed.map((f: { id: string }) => f.id)).toEqual(["reg-2"]);
 
-    // The refund that went through is on record whatever happened after it.
     const logged = mocks.writeAuditLog.mock.calls.map(([entry]) => entry.targetId);
     expect(logged).toEqual(["reg-1", "reg-3"]);
   });
@@ -264,7 +248,6 @@ describe("admin refund route: team entries (#541)", () => {
     const res = await refund();
     expect(res.status).toBe(200);
 
-    // Only the teammate is refunded: the entry itself was refunded last time.
     expect(mocks.createRefund).toHaveBeenCalledTimes(1);
     expect(mocks.createRefund.mock.calls[0][1]).toEqual({
       idempotencyKey: `entry-refund-reg-2-${mocks.createRefund.mock.calls[0][0].amount}`,

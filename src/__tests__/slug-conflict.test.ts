@@ -10,7 +10,6 @@ vi.mock("@/lib/prisma", () => ({
 
 import { withUniqueSlug } from "@/lib/slugs";
 
-/** What Prisma raises when two writes claim the same event slug. */
 function slugConflict() {
   return Object.assign(new Error("Unique constraint failed"), {
     code: "P2002",
@@ -32,9 +31,6 @@ describe("withUniqueSlug", () => {
     expect(write).toHaveBeenCalledWith("sydney-harbour-10k");
   });
 
-  // uniqueSlug reads the taken slugs before writing, so two events created from
-  // the same title at the same moment both resolve to the same string. One of
-  // them used to fail the whole request with a bare 500.
   it("re-resolves and retries when a concurrent write took the slug first", async () => {
     mocks.findMany
       .mockResolvedValueOnce([])

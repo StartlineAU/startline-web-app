@@ -1,8 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { calcAge, isAtLeastYearsOld, MIN_AGE } from "@/lib/age";
 
-// A fixed "today" keeps these stable forever.
-const NOW = new Date(Date.UTC(2026, 9, 18)); // 2026-10-18
+const NOW = new Date(Date.UTC(2026, 9, 18));
 
 describe("calcAge", () => {
   it("counts a birthday today as reached", () => {

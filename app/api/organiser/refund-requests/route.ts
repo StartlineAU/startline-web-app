@@ -4,7 +4,6 @@ import prisma from "@/lib/prisma";
 import { organiserResponseDue } from "@/lib/refund-ticket-rules";
 import { entryPaidCents } from "@/lib/stripe-refunds";
 
-// GET — refund tickets raised against this organisation's events.
 export async function GET() {
   const auth = await requireOrganiser();
   if (auth.error) return auth.error;
@@ -31,9 +30,7 @@ export async function GET() {
     tickets: tickets.map(({ registration, ...t }) => ({
       ...t,
       organiserResponseDue: organiserResponseDue(t),
-      // What a full refund would return: everything the entry paid (#492).
       fullRefundCents: registration ? entryPaidCents(registration) : null,
-      // What goodwill returns: the whole ticket price, booking fee kept.
       ticketRefundCents: registration ? Math.min(registration.amountCents, entryPaidCents(registration)) : null,
       entryAthleteName: registration?.athleteName ?? null,
     })),

@@ -3,12 +3,6 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { ensureDatabaseUrl, organiserLogin } from "./helpers";
 
-// Cancelling is the new delete for an event with entries. Every athlete is
-// refunded everything they paid, booking fee included; a free entry is
-// released. The paid entries here carry fake PaymentIntent ids, so whether the
-// Stripe call succeeds depends on the environment. What must hold either way is
-// that every paid entry is flagged for a full refund and none is left behind:
-// a failed refund is recorded FAILED and retried by the lifecycle worker.
 
 ensureDatabaseUrl();
 
@@ -62,7 +56,6 @@ function registration(id: string, organiserId: string, paid: boolean) {
     waveLabel: "General",
     amountCents: paid ? 4500 : 0,
     platformFeeCents: paid ? 323 : 0,
-    // Both paid entries share one PaymentIntent, like a group booking.
     stripePaymentIntentId: paid ? "pi_e2e_event_cancel_group" : null,
     feeStructure: "athlete",
     status: "CONFIRMED" as const,
@@ -152,17 +145,14 @@ test("cancelling flags every paid entry for a full refund and releases free ones
   const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
   expect(byId[FREE].status).toBe("CANCELLED");
   for (const id of [PAID_A, PAID_B]) {
-    // Refunded in full now, or recorded for the worker to retry. Never dropped.
     expect(["DONE", "FAILED", "PENDING"]).toContain(byId[id].cancelRefundStatus);
     if (byId[id].cancelRefundStatus === "DONE") {
       expect(byId[id]).toMatchObject({ status: "REFUNDED", refundAmountCents: 4500 + 323 });
     }
   }
 
-  // The open refund ticket is settled by the cancellation.
   expect((await prisma.supportTicket.findUnique({ where: { id: ticket.id } }))?.status).toBe("REFUNDED");
 
-  // Entries of a cancelled event can no longer be changed by hand.
   const patch = await fetch(`${BASE_URL}/api/organiser/events/${EVENT_ID}/registrations`, {
     method: "PATCH",
     headers: { ...cookie("organiser"), "Content-Type": "application/json" },
@@ -170,9 +160,6 @@ test("cancelling flags every paid entry for a full refund and releases free ones
   });
   expect(patch.status).toBe(409);
 
-  // A refund request for it is answered with the automatic refund instead.
-  // Every refund request names its entry and comes from the entry's athlete,
-  // so the entry is handed to Harper and she asks for it.
   await prisma.registration.update({
     where: { id: PAID_B },
     data: { athleteEmail: "harper.jones@startline.test" },
@@ -200,8 +187,6 @@ test("an event with no entries can still be deleted", async () => {
 test("the listings menu offers Cancel, not Delete, for an event with entries", async ({ page }) => {
   await organiserLogin(page);
   await page.goto("/organiser/listings");
-  // Match the title exactly: "E2E Cancel e2e-event-cancel" is also a prefix of
-  // the empty event's title, which sorts first and offers Delete instead.
   const row = page
     .getByTestId("listing-row")
     .filter({ has: page.getByText(`E2E Cancel ${EVENT_ID}`, { exact: true }) });

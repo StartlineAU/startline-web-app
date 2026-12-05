@@ -1,12 +1,3 @@
-/**
- * Which of an organiser's contact details athletes see, and what they are.
- *
- * The organisation sets a default for each detail (Settings → Organisation)
- * and each event may override it from the listing editor. A null override
- * follows the organisation. Hidden details are dropped here, on the server, so
- * they never reach the browser: the event page and the ticket only ever
- * receive the resolved `OrganiserContact`.
- */
 
 export type ContactField = "name" | "email" | "phone";
 
@@ -19,7 +10,6 @@ export const CONTACT_FIELDS: { field: ContactField; label: string }[] = [
 export type ContactVisibility = Record<ContactField, boolean>;
 export type ContactOverride = Record<ContactField, boolean | null>;
 
-/** New organisations: name and email on, phone off, since it is often a personal mobile. */
 export const DEFAULT_CONTACT_VISIBILITY: ContactVisibility = { name: true, email: true, phone: false };
 
 export const NO_CONTACT_OVERRIDE: ContactOverride = { name: null, email: null, phone: null };
@@ -30,7 +20,6 @@ export type OrganiserContact = {
   phone: string | null;
 };
 
-/** The Prisma columns, under the names the schema gives them. */
 export type ContactDisplayColumns = {
   showContactName: boolean | null;
   showContactEmail: boolean | null;
@@ -43,7 +32,6 @@ export type OrganiserContactSource = ContactDisplayColumns & {
   phone: string | null;
 };
 
-/** Selects every column `resolveOrganiserContact` reads, for a Prisma `select`. */
 export const organiserContactSelect = {
   contactName: true,
   contactEmail: true,
@@ -75,7 +63,6 @@ export function overrideFromColumns(columns: Partial<ContactDisplayColumns>): Co
   };
 }
 
-/** The event's choice where it made one, the organisation's otherwise. */
 export function effectiveVisibility(organisation: ContactVisibility, event: ContactOverride): ContactVisibility {
   return {
     name: event.name ?? organisation.name,
@@ -89,10 +76,6 @@ function present(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
-/**
- * What athletes may see. Null when nothing is shown, so callers can leave the
- * whole section out rather than render an empty heading.
- */
 export function resolveOrganiserContact(
   organiser: OrganiserContactSource,
   event: Partial<ContactDisplayColumns> = {},
@@ -106,7 +89,6 @@ export function resolveOrganiserContact(
   return contact.name || contact.email || contact.phone ? contact : null;
 }
 
-/** `tel:` wants digits and a leading +, not the spaces people type. */
 export function telHref(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, "")}`;
 }

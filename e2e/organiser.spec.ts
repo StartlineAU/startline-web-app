@@ -10,10 +10,6 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
-// Harper Jones (the __e2e_bypass "athlete" identity) belongs to no
-// organisation, which this flow needs: everyone who has one is now sent to
-// their portal instead of being offered the form (#338). The organisation the
-// test creates is deleted afterwards, so the run repeats.
 const SETUP_EMAIL = "harper.jones@startline.test";
 
 async function deleteOrganisersCreatedBy(email: string): Promise<void> {
@@ -42,12 +38,10 @@ test.describe("organiser setup", () => {
 
     await page.getByRole("button", { name: /continue/i }).click();
 
-    // Org name alone is no longer enough — contact details are required.
     await page.getByPlaceholder(/Apex Endurance/i).fill("E2E Setup Org");
     await page.getByRole("button", { name: /create organiser profile/i }).click();
     await expect(page.getByText(/please enter a contact name/i)).toBeVisible();
 
-    // Filling the contact fields lets the form submit.
     await page.getByPlaceholder(/full name/i).fill("E2E Contact");
     await page.getByPlaceholder(/events@yourorg/i).fill("e2e@example.com");
     await page.getByPlaceholder(/\+61/i).fill("0412000000");
@@ -65,7 +59,6 @@ test.describe("organiser setup", () => {
     expect(data.error).toMatch(/contact details are required/i);
   });
 
-  // Someone who already has one never gets a second, whatever they send.
   test("setup API returns the existing organisation instead of creating another", async ({ request }) => {
     const res = await request.post("/api/organiser/setup", {
       headers: { Cookie: "__e2e_bypass=organiser" },
@@ -86,11 +79,6 @@ test.describe("organiser login", () => {
     await expectOrganiserDashboard(page);
   });
 
-  // Owners and managers never reach this page — getOrganiserSession resolves and
-  // the page redirects them to the dashboard. So it renders only for someone the
-  // portal doesn't recognise, and its two exits are sign-up and sign-in. The old
-  // "Go to Dashboard" link was unreachable for the people it was for, and
-  // clicking it bounced off middleware straight back here (issue #302).
   test("landing page offers sign-up and sign-in to an unrecognised visitor", async ({ page }) => {
     await page.goto("/organiser");
     await page.waitForLoadState("networkidle");
@@ -212,10 +200,8 @@ test.describe("organiser pages", () => {
     await expect(page.getByText("Ticket tiers")).toBeVisible();
     await expect(page.getByText("Sold / Cap").first()).toBeVisible();
 
-    // All three seeded tiers have caps, so each renders a fill gauge.
     const bars = page.getByRole("progressbar");
     await expect(bars).toHaveCount(3);
-    // Sold count is bound to the right tier cap, without pinning the exact count.
     await expect(page.getByRole("progressbar", { name: /^Early Bird: \d+ of 80 sold$/ })).toBeVisible();
     await expect(page.getByRole("progressbar", { name: /^General: \d+ of 150 sold$/ })).toBeVisible();
     await expect(page.getByRole("progressbar", { name: /^Late Entry: \d+ of 90 sold$/ })).toBeVisible();
@@ -241,8 +227,6 @@ test.describe("organiser pages", () => {
 
       const body = await response.json();
       expect(body.title).toBe(title);
-      // The email count is filled by the API; the announcement itself must not
-      // depend on it, so this is a number even without a Resend key locally.
       expect(typeof body.emailed).toBe("number");
 
       await expect(page.getByText(title)).toBeVisible();
@@ -272,10 +256,8 @@ test.describe("organiser pages", () => {
     const manage = page.getByRole("button", { name: "Manage registrations" });
     await expect(manage).toBeVisible();
     await expect(page.getByRole("button", { name: "Check-in QR" })).toBeVisible();
-    // Announcements are posted from their own card, not a top-level button.
     await expect(page.getByRole("button", { name: "New announcement" })).toHaveCount(1);
 
-    // Registrations come before announcements in reading order.
     const regs = page.getByRole("heading", { name: "Registrations" });
     const anns = page.getByRole("heading", { name: "Announcements" });
     await expect(regs).toBeVisible();
@@ -285,7 +267,6 @@ test.describe("organiser pages", () => {
     );
     expect(order).toBe(true);
 
-    // The card's New button opens the compose dialog through the URL.
     await page.getByRole("button", { name: "New announcement" }).click();
     await page.waitForURL("**panel=announce");
     const dialog = page.getByRole("dialog");
@@ -302,22 +283,16 @@ test.describe("organiser pages", () => {
     await openOrganiserSettings(page);
     await expect(page.getByText("Cover photo")).toBeVisible();
 
-    // The cover has an image in seed data, so Reposition is available.
     await page.getByRole("button", { name: "Reposition" }).first().click();
     await page.getByRole("button", { name: "Done" }).first().click();
 
-    // Done now commits the change rather than silently dropping it.
     await expect(page.getByText("Saved")).toBeVisible();
   });
 
-  // The notification rows drew switches that did nothing (#346). They are
-  // real now: each one saves, and off stays off. Following Manage payments
-  // also used to leave the modal open over the page it had loaded.
   test("settings modal notification switches save, and it closes on Manage payments", async ({ page }) => {
     await organiserLogin(page);
     await page.goto("/organiser/profile");
 
-    // The navbar has its own Notifications button and Payments link.
     const settings = await openOrganiserSettings(page);
     await settings.getByRole("button", { name: "Notifications", exact: true }).click();
     const registrations = settings.getByRole("switch", { name: "New registration" });
@@ -326,7 +301,6 @@ test.describe("organiser pages", () => {
     await expect(registrations).toHaveAttribute("aria-checked", "true");
 
     try {
-      // Nothing is sent until Save, like every other section.
       const save = settings.getByRole("button", { name: /^save$/i });
       await expect(save).toBeDisabled();
       await registrations.click();
@@ -339,7 +313,6 @@ test.describe("organiser pages", () => {
         save.click(),
       ]);
       await expect(settings.getByText("Saved")).toBeVisible();
-      // Saved, not just drawn: the server says the same after a fresh read.
       const profile = await (await page.request.get("/api/organiser/profile")).json();
       expect(profile.notifyNewRegistration).toBe(false);
       expect(profile.notifyEventApproved).toBe(true);
@@ -354,18 +327,10 @@ test.describe("organiser pages", () => {
     await expect(settings).toHaveCount(0);
   });
 
-  // Managers are told what the owner is told only while the owner allows it,
-  // and only the owner can change that (#348).
   test("only the owner can change whether managers are notified", async ({ page, browser }) => {
-    // Two settings dialogs to open (owner, then manager), each behind a dev
-    // compile and a hydration wait, plus three API round-trips.
     test.slow();
     await organiserLogin(page);
 
-    // The switch reads shared seed state, and a cleanup that lost its
-    // connection in an earlier run can leave it off — which then fails the
-    // assertion below and every retry after it. Establish the precondition
-    // instead of inheriting it.
     await expect.poll(async () => {
       try {
         return (await page.request.patch("/api/organiser/profile", { data: { notifyManagers: true } })).ok();
@@ -387,8 +352,6 @@ test.describe("organiser pages", () => {
         settings.getByRole("button", { name: /^save$/i }).click(),
       ]);
 
-      // Tom manages the same organisation: he is shown the setting, cannot
-      // change it, and no longer receives the organisation's notifications.
       const managerContext = await browser.newContext();
       const manager = await managerContext.newPage();
       await organiserMemberLogin(manager);
@@ -409,8 +372,6 @@ test.describe("organiser pages", () => {
       await expect(managerSettings.getByRole("button", { name: /^save$/i })).toHaveCount(0);
       await managerContext.close();
     } finally {
-      // Leave the seeded organisation as the other specs expect to find it.
-      // Poll so a dropped connection cannot fail the test at its last step.
       await expect.poll(async () => {
         try {
           return (await page.request.patch("/api/organiser/profile", { data: { notifyManagers: true } })).ok();
@@ -438,10 +399,6 @@ test.describe("organiser pages", () => {
     ]);
   });
 
-  // A phone used to show an account dropdown and a hamburger side by side,
-  // listing much the same things. Now the hamburger is the only menu, and it
-  // carries the same AccountMenu the desktop dropdown uses (Home, Athlete
-  // profile, the visitor's organisations, Settings, Sign Out).
   test("phone nav has one menu holding everything", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await organiserLogin(page);
@@ -450,14 +407,12 @@ test.describe("organiser pages", () => {
     const nav = page.locator("nav");
     const toggle = nav.getByRole("button", { name: "Toggle menu" });
     await expect(toggle).toBeVisible();
-    // Bell and hamburger only: the account dropdown's trigger is gone.
     await expect(nav.locator("button:visible")).toHaveCount(2);
 
     await toggle.click();
     for (const name of ["Dashboard", "Listings", "Organisation", "Members", "Payments", "Home", "Athlete profile"]) {
       await expect(nav.getByRole("link", { name, exact: true }).last()).toBeVisible();
     }
-    // The organisation switcher and the rest of the account menu came with it.
     await expect(nav.getByRole("button", { name: "Apex Endurance Events", exact: true })).toBeVisible();
     await expect(nav.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
     await expect(nav.getByRole("button", { name: "Sign Out", exact: true })).toBeVisible();
@@ -471,7 +426,6 @@ test.describe("organiser pages", () => {
     await expect(page.getByPlaceholder("12 345 678 901")).toBeVisible();
   });
 
-  // Issue #378: the native date input drew the OS calendar, not the platform's.
   test("payments date of birth uses the themed calendar", async ({ page }) => {
     await organiserLogin(page);
     await page.goto("/organiser/payments");
@@ -480,16 +434,12 @@ test.describe("organiser pages", () => {
     await expect(page.locator('input[type="date"]')).toHaveCount(0);
 
     await dob.click();
-    // The year grid sits behind the month label, as on every other birthday field.
     const header = page.getByRole("button", { name: /^[A-Z][a-z]+ \d{4}$/ });
     await expect(header).toBeVisible();
     await header.click();
     await expect(page.getByRole("button", { name: "1990", exact: true })).toBeVisible();
   });
 
-  // Issue #387: after the form is submitted, Stripe can hold the account while
-  // it verifies. The page must say so rather than send the organiser back into
-  // the onboarding they already finished.
   test("payments page waits on Stripe instead of offering setup again", async ({ page }) => {
     await page.route("**/api/organiser/profile", async (route) => {
       if (route.request().method() !== "GET") return route.continue();
@@ -535,7 +485,6 @@ test.describe("organiser pages", () => {
     await page.goto("/organiser/payments/return");
     await expect(page.getByRole("heading", { name: /stripe is reviewing/i })).toBeVisible({ timeout: 20000 });
 
-    // Dark only: the page used to render on a light grey background.
     const bg = await page.locator("main").first().evaluate((el) => getComputedStyle(el).backgroundColor);
     const [r, g, b] = (bg.match(/\d+/g) ?? []).map(Number);
     expect(r + g + b).toBeLessThan(150);
@@ -592,9 +541,6 @@ test.describe("organiser pages", () => {
   });
 });
 
-// On the dashboard the logo used to link to the dashboard, so clicking it did
-// nothing. It goes to the Startline home page, like the athlete and admin
-// logos (#338).
 test.describe("organiser header logo", () => {
   test("takes an organiser from the dashboard to the Startline home page", async ({ page }) => {
     await organiserLogin(page);
@@ -604,7 +550,6 @@ test.describe("organiser header logo", () => {
     await expect(page).toHaveURL(/localhost:\d+\/$/);
   });
 
-  // Already in the organiser portal, so its footer has no organiser login.
   test("the organiser portal footer has no organiser login button", async ({ page }) => {
     await organiserLogin(page);
     await expect(page.locator("footer").getByRole("link", { name: "Organiser Login" })).toHaveCount(0);

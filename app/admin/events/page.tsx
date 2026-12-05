@@ -108,7 +108,6 @@ function EventRow({
   const [pinning,      setPinning]      = useState(false);
   const [deleting,     setDeleting]     = useState(false);
   const [confirmDel,   setConfirmDel]   = useState(false);
-  // Set when the event has entries: it is cancelled and refunded, not deleted.
   const [cancelling,   setCancelling]   = useState(false);
   const [expanded,     setExpanded]     = useState(false);
 
@@ -184,7 +183,6 @@ function EventRow({
   return (
     <div className="border-b border-white/[0.06] last:border-0">
       <div className="flex items-start gap-3 px-5 py-4">
-        {/* Checkbox */}
         <button
           onClick={() => onToggleSelect(event.id)}
           className="mt-1 shrink-0 text-muted-dark hover:text-muted transition-colors"
@@ -194,7 +192,6 @@ function EventRow({
             : <Square className="w-4 h-4" />}
         </button>
 
-        {/* Cover thumbnail: opens the athlete-eye preview, like the title */}
         <Link
           href={previewHref}
           tabIndex={-1}
@@ -206,7 +203,6 @@ function EventRow({
             : <div className="font-mono text-[9px] text-muted-dark uppercase">{event.discipline.slice(0, 4)}</div>}
         </Link>
 
-        {/* Details */}
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-start gap-x-3 gap-y-1 mb-1">
             <Link
@@ -250,7 +246,6 @@ function EventRow({
           )}
         </div>
 
-        {/* Actions */}
         <div className="flex items-center gap-1.5 shrink-0 ml-auto pl-2 flex-wrap justify-end">
           {event.status === "PENDING" && (
             <>
@@ -293,7 +288,6 @@ function EventRow({
             </button>
           )}
 
-          {/* Preview: the listing as athletes will see it (issue #321) */}
           <Link
             href={previewHref}
             className="flex items-center gap-1.5 font-headline text-[12px] font-bold uppercase tracking-widest border border-dark-lighter text-muted px-3 py-2 rounded-md hover:border-primary/40 hover:text-light transition-colors"
@@ -301,7 +295,6 @@ function EventRow({
             <Eye className="w-3.5 h-3.5" /> Preview
           </Link>
 
-          {/* Edit */}
           <Link
             href={`/admin/events/${event.id}/edit`}
             className="flex items-center gap-1.5 font-headline text-[12px] font-bold uppercase tracking-widest border border-dark-lighter text-muted px-3 py-2 rounded-md hover:border-primary/40 hover:text-light transition-colors"
@@ -309,7 +302,6 @@ function EventRow({
             <Pencil className="w-3.5 h-3.5" /> Edit
           </Link>
 
-          {/* Cancel: refunds everyone. The way to withdraw an event with entries. */}
           {(event.status === "APPROVED" || event.status === "IN_PROGRESS" || event.status === "PENDING") && (
             <button
               onClick={() => setCancelling(true)}
@@ -325,7 +317,6 @@ function EventRow({
             onCancelled={() => { setCancelling(false); onReviewed(event.id); }}
           />
 
-          {/* Delete */}
           <button
             onClick={handleDelete}
             disabled={deleting}
@@ -350,7 +341,6 @@ function EventRow({
             </button>
           )}
 
-          {/* Expand */}
           <button
             onClick={() => setExpanded((o) => !o)}
             className="p-2 text-muted-dark hover:text-muted transition-colors"
@@ -360,7 +350,6 @@ function EventRow({
         </div>
       </div>
 
-      {/* Organiser profile incomplete — the reason approve is unavailable */}
       {event.status === "PENDING" && blocker && (
         <div className="px-5 pb-4 pl-12">
           <div className="flex items-start gap-3 bg-amber-400/[0.08] border border-amber-400/20 rounded-lg px-4 py-3">
@@ -374,7 +363,6 @@ function EventRow({
         </div>
       )}
 
-      {/* Approve error */}
       {approveError && (
         <div className="px-5 pb-4 pl-12">
           <div className="flex items-start gap-3 bg-amber-400/[0.08] border border-amber-400/20 rounded-lg px-4 py-3">
@@ -386,14 +374,12 @@ function EventRow({
         </div>
       )}
 
-      {/* Reject panel */}
       {rejectOpen && (
         <div className="px-5 pb-4 pl-12">
           <RejectPanel onConfirm={handleReject} onCancel={() => setRejectOpen(false)} loading={rejecting} />
         </div>
       )}
 
-      {/* Expanded detail */}
       {expanded && (
         <div className="px-5 pb-5 pl-12 bg-white/[0.02] border-t border-white/[0.06]">
           <div className="pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3">
@@ -461,8 +447,6 @@ function BulkActionBar({
           blocked?: { id: string; title: string; reason: string }[];
         };
         const blocked = data.blocked ?? [];
-        // Only clear what actually changed. Reporting every id as done would
-        // drop events off the queue that are still sitting in PENDING.
         const blockedIds = new Set(blocked.map((e) => e.id));
         onBulkDone(ids.filter((id) => !blockedIds.has(id)), action);
         setSkipped(blocked);
@@ -699,7 +683,6 @@ function AdminEventsContent() {
             </div>
           </div>
 
-          {/* Tabs */}
           <div className="flex gap-1 mb-6 border-b border-dark-lighter">
             {TABS.map(({ status, label }) => (
               <button
@@ -717,7 +700,6 @@ function AdminEventsContent() {
           </div>
 
           <Card className="overflow-hidden">
-            {/* Select-all header */}
             {!loading && events.length > 0 && (
               <div className="flex items-center gap-3 px-5 py-2.5 border-b border-white/[0.06] bg-white/[0.02]">
                 <button

@@ -3,9 +3,6 @@ import type Stripe from "stripe";
 import { NextRequest } from "next/server";
 import { actionRequiredFromAccount, connectStatusFromAccount, individualPrefill, isOnboardingComplete, prefillExistingAccount } from "@/lib/stripe-connect";
 
-// Issue #379: organiser accounts on Accounts v2. charges_enabled and
-// payouts_enabled are gone; onboarding is read from capability statuses, by the
-// status route and by the v2 event destination.
 
 const mocks = vi.hoisted(() => ({
   requireOrganiser: vi.fn(),
@@ -71,9 +68,6 @@ describe("individualPrefill", () => {
   });
 });
 
-// Issue #336: a new account lets Stripe ask whether the organiser is an
-// individual or a company. Only an account Stripe has already established as
-// an individual can take a person's details.
 describe("prefillExistingAccount", () => {
   const stripe = {
     v2: { core: { accounts: { retrieve: mocks.retrieveAccount, update: mocks.updateAccount } } },
@@ -119,8 +113,6 @@ describe("connectStatusFromAccount", () => {
     expect(isOnboardingComplete(status)).toBe(true);
   });
 
-  // Checkout is a destination charge, so an account that can take cards but
-  // not receive transfers still cannot be sold through.
   it("cannot charge until transfers are active", () => {
     expect(connectStatusFromAccount(account({ transfers: "pending" })).chargesEnabled).toBe(false);
     expect(connectStatusFromAccount(account({ card: "restricted" })).chargesEnabled).toBe(false);
@@ -132,13 +124,11 @@ describe("connectStatusFromAccount", () => {
     expect(isOnboardingComplete(status)).toBe(false);
   });
 
-  // An account Stripe has not yet configured, or a response without includes.
   it("treats missing configurations as not enabled", () => {
     expect(connectStatusFromAccount({ id: "acct_x" } as Stripe.V2.Core.Account))
       .toEqual({ chargesEnabled: false, payoutsEnabled: false });
   });
 
-  // v1 accounts read through v2 can report payouts on the merchant side.
   it("accepts payouts reported on the merchant configuration", () => {
     const a = account({ payouts: "pending" });
     (a.configuration!.merchant!.capabilities as Record<string, unknown>).stripe_balance =
@@ -147,9 +137,6 @@ describe("connectStatusFromAccount", () => {
   });
 });
 
-// Issue #387: once the form is submitted, Stripe can hold capabilities at
-// "pending" while it verifies. The organiser then has nothing to do, and the
-// payments page must not send them back into onboarding.
 describe("actionRequiredFromAccount", () => {
   function withEntries(entries: unknown[]): Stripe.V2.Core.Account {
     return { ...account({ payouts: "pending" }), requirements: { entries } } as unknown as Stripe.V2.Core.Account;

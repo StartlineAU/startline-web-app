@@ -1,5 +1,4 @@
 import { escapeCsvCell } from "@/lib/csv-cell";
-/** Flat results template shared by the organiser download and import flow. */
 
 export const RESULTS_TEMPLATE_HEADERS = [
   "registrationId",

@@ -10,13 +10,13 @@ describe("capacityState", () => {
 
   it("flags over-capacity when assigned exceeds the cap", () => {
     expect(capacityState(251, 250)).toBe("over");
-    expect(capacityState(1, 0)).toBe("over"); // zero-cap wave with someone in it
+    expect(capacityState(1, 0)).toBe("over");
   });
 
   it("flags near-capacity at or above 90% of a finite cap", () => {
-    expect(capacityState(225, 250)).toBe("near"); // exactly 90%
-    expect(capacityState(250, 250)).toBe("near"); // full is near, not over
-    expect(capacityState(224, 250)).toBe("normal"); // just under 90%
+    expect(capacityState(225, 250)).toBe("near");
+    expect(capacityState(250, 250)).toBe("near");
+    expect(capacityState(224, 250)).toBe("normal");
   });
 
   it("is normal well below the cap", () => {

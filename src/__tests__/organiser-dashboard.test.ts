@@ -99,8 +99,6 @@ describe("organiser-dashboard helpers", () => {
           eventId: "a",
           amountCents: 5000,
           platformFeeCents: 200,
-          // Athlete paid the booking fee on top; the organiser still absorbs
-          // Stripe's processing fee (#470).
           stripeFeeCents: 118,
           feeStructure: "athlete",
           createdAt: new Date("2026-08-08T10:00:00"),

@@ -2,8 +2,6 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { MetadataRoute } from "next";
 
-// Middleware builds a Cognito verifier at import time; these cases never reach
-// it, but the module still has to load without network access.
 const { jwtVerify } = vi.hoisted(() => ({ jwtVerify: vi.fn() }));
 
 vi.mock("jose", () => ({
@@ -38,7 +36,6 @@ function request(path: string, host: string) {
   return new NextRequest(new URL(`https://${host}${path}`), { headers: new Headers({ host }) });
 }
 
-/** Hosts that serve the whole app from one origin: staging, PR previews, dev. */
 const NON_PRODUCTION_HOSTS = [
   "main.d1xamplifyapp.com.amplifyapp.com",
   "pr-302.d1abc2def3.amplifyapp.com",
@@ -65,8 +62,6 @@ describe("non-production hosts are not indexed", () => {
   });
 
   it("marks a redirect from a non-production host too", async () => {
-    // A path the single-host router sends elsewhere still answers from staging,
-    // so the crawler has to be told to stay out before it follows the hop.
     const res = await middleware(request("/organiser/dashboard", "main.d1xamplifyapp.com.amplifyapp.com"));
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   });

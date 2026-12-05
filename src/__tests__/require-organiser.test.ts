@@ -47,8 +47,6 @@ describe("requireOrganiser", () => {
     expect(mocks.resolveOrganiserSession).not.toHaveBeenCalled();
   });
 
-  // A signed-in account with no organiser row used to be told its session had
-  // expired, halfway through publishing an event (issue #302).
   it("answers 403 for a valid session that manages no organiser", async () => {
     mocks.getServerSession.mockResolvedValue(COGNITO);
     mocks.resolveOrganiserSession.mockResolvedValue(null);
@@ -61,8 +59,6 @@ describe("requireOrganiser", () => {
     expect(body.error).toContain("organiser profile");
   });
 
-  // Collapsing this into the 403 told a working organiser their account was not
-  // an organiser whenever the database blipped, which reads as data loss.
   it("answers 503 when the lookup itself fails", async () => {
     mocks.getServerSession.mockResolvedValue(COGNITO);
     mocks.resolveOrganiserSession.mockRejectedValue(new Error("connection terminated"));

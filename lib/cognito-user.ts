@@ -3,23 +3,12 @@ import { getRequestAccessToken } from "./amplify-server";
 
 const region = process.env.NEXT_PUBLIC_AWS_REGION ?? "ap-southeast-2";
 
-/** For calls made as the signed-in user, authorised by their own access token. */
 export const cognito = new CognitoIdentityProviderClient({ region });
 
-/**
- * The signed-in user's Cognito access token. The native app sends it as a
- * bearer token; the web app stores it in Amplify's cookies. Null when there is
- * no real Cognito session, which includes the e2e bypass identities.
- */
 export async function getAccessToken(): Promise<string | null> {
   return getRequestAccessToken();
 }
 
-/**
- * Turns a Cognito rejection into something a person can act on. These used to
- * escape as a bare 500, so the settings screen could only say "something went
- * wrong" to a mistyped password or code.
- */
 export function describeCognitoError(err: unknown): { status: number; error: string } {
   const name = err instanceof Error ? err.name : "";
   switch (name) {

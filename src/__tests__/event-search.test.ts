@@ -23,10 +23,6 @@ const seedEvent = {
   eventDate: "2026-09-20",
 };
 
-/**
- * The route makes two queries: the first tallies divisions out of the Json
- * column, the second fetches matching events.
- */
 function mockQueries(
   divisionSource: Array<{ discipline: string; categories: unknown }>,
   events: unknown[] = [seedEvent],
@@ -70,7 +66,6 @@ describe("GET /api/events/search", () => {
     const where = findMany.mock.calls[1][0].where;
     expect(where.status).toEqual({ in: ["APPROVED", "IN_PROGRESS"] });
     expect(where.endsAtUtc.gt).toBeInstanceOf(Date);
-    // Mirrors the client-side filterEvents search in lib/utils.ts.
     expect(where.OR.map((c: Record<string, unknown>) => Object.keys(c)[0]))
       .toEqual(["title", "venue", "city", "organiser"]);
   });
@@ -160,7 +155,6 @@ describe("GET /api/events/search - categories and divisions", () => {
   it("counts categories only within the where field's location", async () => {
     await call("q=run&where=Albert%20Park%20Circuit");
 
-    // Both queries are scoped, so the counts match what the listing would show.
     const divisionWhere = findMany.mock.calls[0][0].where;
     expect(divisionWhere.OR.map((c: Record<string, unknown>) => Object.keys(c)[0]))
       .toEqual(["city", "state", "venue"]);

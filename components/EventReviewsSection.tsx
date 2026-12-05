@@ -27,7 +27,6 @@ function ReviewStars({ value }: { value: number }) {
   );
 }
 
-/** Display-only organiser reviews under the event gallery. */
 export default function EventReviewsSection({
   organiserId,
   organiserName,
@@ -51,9 +50,6 @@ export default function EventReviewsSection({
             rating={rating}
           />
         </div>
-        {/* Same pill the event page uses for "Back to Events" and the listing
-            panel for "Open full page", so every link that leaves the screen
-            looks like the same control (issue #309). */}
         <Link
           href={`/organisers/${organiserId}#reviews`}
           className="inline-flex flex-shrink-0 items-center gap-2 font-headline text-xs font-bold uppercase tracking-widest border border-dark-lighter text-light hover:border-primary hover:text-primary px-4 py-2 rounded-full transition-colors"

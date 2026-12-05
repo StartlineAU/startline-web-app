@@ -2,14 +2,6 @@ import prisma from "@/lib/prisma";
 import { sendReviewReportedEmails } from "@/lib/email";
 import { listAdminReviewRecipients } from "@/lib/admin-notification-recipients";
 
-/**
- * Email every platform admin that a review was reported (#374). The report is
- * already stored, so a failed send only costs the alert: the review still sits
- * in the admin portal's Reported tab.
- *
- * Recipients come from the Cognito `admins` group at send time (issue #337),
- * so an admin who has never signed in to the admin portal is still reached.
- */
 export async function notifyAdminsReviewReported(
   reviewId: string,
   reason: string,

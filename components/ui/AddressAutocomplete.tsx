@@ -89,7 +89,6 @@ export default function AddressAutocomplete({
         });
       }
     } catch {
-      // fallback: use raw selection
       const parts = label.split(",").map(s => s.trim());
       onSelect({ address: parts[0] ?? label, city: "", state: "", venue: "" });
     }

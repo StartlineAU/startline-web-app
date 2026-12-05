@@ -1,9 +1,3 @@
-/**
- * End-to-end registration payment test (Phase 2).
- * Creates checkout, confirms payment with test card, verifies Registration in DB.
- *
- * Usage: node scripts/test-registration-payment.mjs
- */
 import Stripe from "stripe";
 import { PrismaClient } from "@prisma/client";
 import { loadEnv } from "./lib/env.mjs";
@@ -57,7 +51,6 @@ async function main() {
       return_url: `${BASE}/events/${EVENT_ID}/register/confirmation`,
     });
 
-    // Checkout authorises only (#569); the webhook captures once the entry is saved.
     if (confirmed.status !== "requires_capture") {
       console.error("Payment not authorised:", confirmed.status);
       process.exit(1);

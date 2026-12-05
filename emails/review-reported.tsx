@@ -5,7 +5,6 @@ import { CtaButton } from './components/cta-button'
 
 export interface ReviewReportedEmailProps {
   tag: string
-  /** " (3 reports)" when reported more than once, otherwise empty. */
   count: string
   reviewTitle: string
   reviewerName: string

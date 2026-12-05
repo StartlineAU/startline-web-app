@@ -15,16 +15,11 @@ import {
 
 export interface PendingTeamPlace {
   id: string;
-  /** "Team member 2", until the details are in. */
   athleteName: string;
   teamName: string | null;
   eventTitle: string;
 }
 
-/**
- * Add the details of a team member the buyer left for later at checkout.
- * The same form checkout uses, posted to /api/user/registrations/[id]/details.
- */
 export default function TeamMemberDetailsDialog({
   place,
   onClose,
@@ -88,8 +83,6 @@ export default function TeamMemberDetailsDialog({
 
   return (
     <Dialog open={!!place} onOpenChange={(open) => { if (!open) { reset(); onClose(); } }}>
-      {/* The dialog box itself must not scroll: the date and gender pickers
-          render into it and would be clipped (#623). The form scrolls instead. */}
       <DialogContent className="flex max-h-[90vh] flex-col" data-testid="team-member-details-dialog">
         <DialogHeader>
           <DialogTitle>Add {place?.athleteName ?? "team member"}</DialogTitle>

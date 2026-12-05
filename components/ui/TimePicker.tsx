@@ -5,14 +5,7 @@ import { Clock, ChevronDown, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AnchoredPortal, scrollWithin, useAnchoredPanel } from "@/components/ui/anchored-panel";
 
-/* ═══════════════════════════════════════════════════════════════
-   TIME PICKER
-   Shared dark-theme time popover. The native time input renders an
-   OS-styled panel that ignores the design system, so every time
-   field on the platform uses this instead.
-   ══════════════════════════════════════════════════════════════ */
 
-/** "14:30" → "2:30 PM". Empty stays empty so callers can show a placeholder. */
 export function fmtTime12(value: string): string {
   const parsed = parse(value);
   if (!parsed) return "";
@@ -45,7 +38,6 @@ const MINUTE_STEP = 5;
 const BASE_MINUTES = Array.from({ length: 60 / MINUTE_STEP }, (_, i) => i * MINUTE_STEP);
 const PERIODS = ["AM", "PM"] as const;
 
-/** Trigger chrome per surface: the wizard's roomy fields vs tighter forms. */
 const TRIGGER_SIZE = {
   md: "rounded-md px-4 py-3 text-[15px]",
   sm: "rounded-[10px] px-[13px] py-[11px] text-[13.5px]",
@@ -79,8 +71,6 @@ export default function TimePicker({
   const parts   = parse(value);
   const display = fmtTime12(value);
 
-  // Keep an off-grid minute (e.g. 07:23 from an older listing) selectable so
-  // editing an existing event never silently rounds its start time.
   const minutes = parts && !BASE_MINUTES.includes(parts.minute)
     ? [...BASE_MINUTES, parts.minute].sort((a, b) => a - b)
     : BASE_MINUTES;
@@ -97,8 +87,6 @@ export default function TimePicker({
     setOpen(true);
   };
 
-  // Each column commits on click, defaulting the parts not chosen yet so the
-  // first tap always produces a valid time.
   const commit = (next: Partial<Parts>) => {
     const base: Parts = parts ?? { hour12: 12, minute: 0, period: "AM" };
     const merged = { ...base, ...next };
@@ -135,7 +123,6 @@ export default function TimePicker({
         <ChevronDown className={cn("w-4 h-4 text-muted-dark shrink-0 ml-2 transition-transform duration-200", open && "rotate-180")} />
       </button>
 
-      {/* Sits clear of the chevron (which ends 32px in) rather than on top of it. */}
       {value && (
         <button
           type="button"

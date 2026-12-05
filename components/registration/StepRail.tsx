@@ -11,7 +11,6 @@ export default function StepRail({
   variant = "registration",
 }: {
   current: 0 | 1 | 2;
-  /** A fully free event collects no details or payment, so it has two steps. */
   variant?: "registration" | "rsvp";
 }) {
   const steps = variant === "rsvp" ? RSVP_STEPS : REGISTRATION_STEPS;

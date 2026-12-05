@@ -5,7 +5,6 @@ import { NoteBox } from './components/note-box'
 import { CtaButton } from './components/cta-button'
 
 export interface EventSubmittedForReviewEmailProps {
-  /** "[Staging] " on staging, otherwise empty. */
   tag: string
   eventTitle: string
   organiserName: string

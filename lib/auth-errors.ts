@@ -1,7 +1,3 @@
-// Shared user-facing error mapping for the forgot-password flow. Cognito
-// rejects a reset password that matches the current/previous one with
-// InvalidPasswordException — that case must be shown as a reuse error, not the
-// generic complexity message. Used by all three reset handlers.
 export function mapResetPasswordError(msg: string): string {
   const m = msg.toLowerCase();
   if (m.includes("codemismatch")) {

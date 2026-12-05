@@ -7,18 +7,15 @@ export interface RosterAthlete {
   id: string;
   name: string;
   email: string;
-  /** The ticket tier they bought. */
   tier: string | null;
   bibNumber: string | null;
   medicalNotes: string | null;
   checkedInAt: string | null;
-  /** Team entry: the team's name. */
   teamName?: string | null;
 }
 
 const PAGE = 50;
 
-/** Race-day check-ins read as a clock time; older ones also show the date. */
 function checkInLabel(iso: string): string {
   const d = new Date(iso);
   const time = d.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" });
@@ -26,11 +23,6 @@ function checkInLabel(iso: string): string {
   return `${d.toLocaleDateString("en-AU", { day: "numeric", month: "short" })}, ${time}`;
 }
 
-/**
- * The registrations list for an event without start waves (#566): who is in,
- * what they bought, and whether they have checked in. Bibs appear only once the
- * organiser turns them on. Waves bring back the full allocation board.
- */
 export default function SimpleRoster({
   athletes,
   showBibs,
@@ -41,9 +33,7 @@ export default function SimpleRoster({
   athletes: RosterAthlete[];
   showBibs: boolean;
   onEdit: (athleteId: string) => void;
-  /** Opens Remove from event for this athlete (#571). */
   onRemove?: (athleteId: string) => void;
-  /** Buttons that sit beside the search field (export, assign bibs). */
   actions?: ReactNode;
 }) {
   const [query, setQuery] = useState("");

@@ -59,7 +59,6 @@ export default function OnboardingPage() {
 
   const u = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
 
-  // ── Animated step transition ─────────────────────────────────────────────
   const goTo = (next: number) => {
     if (animating) return;
     setDirection(next > step ? "forward" : "back");
@@ -77,7 +76,6 @@ export default function OnboardingPage() {
     setFieldErrors((prev) => ({ ...prev, [field]: err }));
   };
 
-  // ── Validation ──────────────────────────────────────────────────────────
   const validateStep = (s: number) => {
     if (s === 0) {
       if (!form.orgName.trim()) { setError("Please fill in all required fields to continue."); return false; }
@@ -98,7 +96,6 @@ export default function OnboardingPage() {
     return true;
   };
 
-  // ── Save / submit ────────────────────────────────────────────────────────
   const setupOrg = async (silent = false): Promise<boolean> => {
     const res = await fetch("/api/organiser/setup", {
       method:  "POST",
@@ -147,7 +144,6 @@ export default function OnboardingPage() {
     }
   };
 
-  // ── Slide animation classes ──────────────────────────────────────────────
   const slideClass = animating
     ? direction === "forward"
       ? "opacity-0 translate-x-8"
@@ -157,7 +153,6 @@ export default function OnboardingPage() {
   return (
     <main className="min-h-screen bg-dark-darker relative">
 
-      {/* ── Background gradient ── */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-dark/80 via-darker to-dark/60 opacity-80" />
         <div className="absolute inset-x-0 top-0    h-[30%] bg-gradient-to-b  from-darker to-transparent" />
@@ -167,16 +162,13 @@ export default function OnboardingPage() {
         <div className="absolute inset-0 scan-grid opacity-50" />
       </div>
 
-      {/* ── Logo bar ── */}
       <div className="fixed top-0 left-0 right-0 z-40 flex items-center justify-center pt-safe pb-2">
         <Image src="/images/logo-title.svg" alt="Startline" width={140} height={36} className="h-8 w-auto" />
       </div>
 
-      {/* ── Content ── */}
       <div className="relative z-10 pt-14 min-h-screen flex items-start justify-center px-6 py-12 page-in">
         <div className="w-full max-w-[600px]">
 
-          {/* ── Step indicators ── */}
           <div className="flex items-center mb-10">
             {STEPS.map((s, i) => {
               const done = i < step;
@@ -202,18 +194,15 @@ export default function OnboardingPage() {
             })}
           </div>
 
-          {/* Step label */}
           <div className="font-headline text-[11px] font-bold uppercase tracking-[0.25em] text-primary mb-4">
             Step {step + 1} of {STEPS.length}
           </div>
 
-          {/* Animated step content */}
           <div
             ref={containerRef}
             className={`transition-all duration-[260ms] ease-in-out ${slideClass}`}
           >
 
-            {/* ── Step 1: Organisation ── */}
             {step === 0 && (
               <>
                 <h1 className="font-headline text-4xl font-black italic tracking-tighter text-light mb-2">
@@ -238,7 +227,6 @@ export default function OnboardingPage() {
               </>
             )}
 
-            {/* ── Step 2: Contact ── */}
             {step === 1 && (
               <>
                 <h1 className="font-headline text-4xl font-black italic tracking-tighter text-light mb-2">
@@ -281,7 +269,6 @@ export default function OnboardingPage() {
               </>
             )}
 
-            {/* ── Step 3: Finish ── */}
             {step === 2 && (
               <>
                 <h1 className="font-headline text-4xl font-black italic tracking-tighter text-light mb-2">
@@ -293,7 +280,6 @@ export default function OnboardingPage() {
 
                 {error && <div className="mb-5 px-4 py-3 rounded-md bg-orange-500/5 border border-orange-500/30 text-orange-400 font-headline text-[13px]">{error}</div>}
 
-                {/* Community commitment */}
                 <div className="bg-dark border border-dark-lighter rounded-lg p-6 mb-4">
                   <h2 className="font-headline text-xl font-black italic tracking-tight text-light mb-3">
                     Everyone belongs at<br /><span className="text-primary">the startline.</span>
@@ -319,7 +305,6 @@ export default function OnboardingPage() {
                   </label>
                 </div>
 
-                {/* Terms of service */}
                 <label className="flex items-start gap-4 p-5 bg-dark border border-dark-lighter rounded-lg cursor-pointer hover:border-primary/40 transition-colors group">
                   <div className="relative flex-shrink-0 mt-0.5">
                     <input
@@ -344,7 +329,6 @@ export default function OnboardingPage() {
 
           </div>
 
-          {/* ── Navigation buttons ── */}
           <div className="pt-6 border-t border-dark-lighter mt-8 space-y-3">
             {step < STEPS.length - 1 ? (
               <button onClick={handleNext} disabled={animating}

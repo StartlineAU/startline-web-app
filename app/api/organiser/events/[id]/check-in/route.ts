@@ -12,8 +12,6 @@ import {
   type CheckInOpeningChoice,
 } from "@/lib/check-in-window";
 
-// "now", "default", or one of the offered lead times in minutes. Anything else
-// is refused so the dashboard and the API cannot drift apart.
 const bodySchema = z.object({
   open: z.union([
     z.literal("now"),
@@ -39,12 +37,6 @@ const EVENT_SELECT = {
   checkInLeadMinutes: true,
 } as const;
 
-/**
- * PATCH /api/organiser/events/[id]/check-in
- *
- * Lets the organiser open athlete check-in earlier than the default 60 minutes
- * before start (#543), or put it back to the default.
- */
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -67,7 +59,6 @@ export async function PATCH(
     if (!event)                            return NextResponse.json({ error: "Not found." },  { status: 404 });
     if (event.organiserId !== session.sub) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
 
-    // Only a published event that has not finished takes check-ins at all.
     const current = checkInWindow(event);
     const startsAt = checkInStartsAt(event);
     if (current.state === "closed") {

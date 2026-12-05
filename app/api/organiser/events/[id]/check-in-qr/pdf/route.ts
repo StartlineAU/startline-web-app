@@ -12,7 +12,6 @@ import {
 import prisma from "@/lib/prisma";
 import { idParams } from "@/lib/schemas";
 
-/** Download a print-ready A4 check-in poster for an event. */
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

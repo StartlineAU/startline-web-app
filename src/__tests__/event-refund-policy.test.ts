@@ -25,7 +25,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/organiser-api-auth", () => ({
   requireOrganiser: async () => ({ error: null, session: await mocks.session() }),
 }));
-// The real-place check (#530) has its own tests; here the geocoder is out of reach.
 vi.mock("@/lib/geocode", () => ({ geocodeLookup: async () => ({ status: "unavailable" }) }));
 vi.mock("@/lib/prisma", () => {
   const client: Record<string, unknown> = {
@@ -116,9 +115,6 @@ beforeEach(() => {
 });
 
 
-// #580: a listing follows its organisation's refund policy unless the
-// organiser sets one for that event. Changing an event's own policy freezes
-// the tiers already-sold entries were bought under.
 describe("PATCH /api/organiser/events/[id] — refund policy", () => {
   const ORG_TIERS = [{ daysBefore: 7, percent: 100 }];
   const OWN_TIERS = [{ daysBefore: 0, percent: 100 }];

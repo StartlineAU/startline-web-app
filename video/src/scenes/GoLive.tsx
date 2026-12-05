@@ -3,7 +3,6 @@ import { C, CLAMP } from '../lib/colors';
 import { useSceneTransition, fadeUp, scaleIn, fadeIn } from '../lib/transition';
 import { FONT_HEADLINE, FONT_BODY } from '../lib/fonts';
 
-// ── Browser chrome ────────────────────────────────────────────────────────────
 function BrowserChrome({ children }: { children: React.ReactNode }) {
   return (
     <div
@@ -14,7 +13,6 @@ function BrowserChrome({ children }: { children: React.ReactNode }) {
         boxShadow: '0 32px 80px rgba(0,0,0,0.5)',
       }}
     >
-      {/* Title bar */}
       <div
         style={{
           backgroundColor: '#1a1a1a',
@@ -61,7 +59,6 @@ function BrowserChrome({ children }: { children: React.ReactNode }) {
   );
 }
 
-// ── Event card on athlete site ────────────────────────────────────────────────
 interface EventCardProps {
   title: string;
   type: string;
@@ -78,7 +75,6 @@ interface EventCardProps {
 function EventCard({ title, type, city, state, date, price, live, frame, fps, delay }: EventCardProps) {
   const anim = scaleIn(frame, fps, delay);
 
-  // Live dot pulse: oscillates between 0.5 and 1 opacity
   const pulse = interpolate(
     (frame * 2) % 60,
     [0, 30, 60],
@@ -97,7 +93,6 @@ function EventCard({ title, type, city, state, date, price, live, frame, fps, de
         transform: `scale(${anim.scale})`,
       }}
     >
-      {/* Cover image area */}
       <div
         style={{
           aspectRatio: '16/9',
@@ -109,7 +104,6 @@ function EventCard({ title, type, city, state, date, price, live, frame, fps, de
           padding: '10px',
         }}
       >
-        {/* Type badge */}
         <span
           style={{
             fontFamily: FONT_HEADLINE,
@@ -126,7 +120,6 @@ function EventCard({ title, type, city, state, date, price, live, frame, fps, de
           {type}
         </span>
 
-        {/* Live badge */}
         {live && (
           <div
             style={{
@@ -167,7 +160,6 @@ function EventCard({ title, type, city, state, date, price, live, frame, fps, de
         )}
       </div>
 
-      {/* Card body */}
       <div style={{ padding: '14px 14px' }}>
         <div
           style={{
@@ -209,7 +201,6 @@ function EventCard({ title, type, city, state, date, price, live, frame, fps, de
           📍 {city}, {state}
         </div>
 
-        {/* Price row */}
         <div
           style={{
             marginTop: 12,
@@ -250,7 +241,6 @@ function EventCard({ title, type, city, state, date, price, live, frame, fps, de
   );
 }
 
-// ── Nav bar mock ──────────────────────────────────────────────────────────────
 function AthleteNav() {
   return (
     <div
@@ -344,7 +334,6 @@ function AthleteNav() {
   );
 }
 
-// ── Main scene ────────────────────────────────────────────────────────────────
 export const GoLiveScene: React.FC<{ durationInFrames: number }> = ({ durationInFrames }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -368,7 +357,6 @@ export const GoLiveScene: React.FC<{ durationInFrames: number }> = ({ durationIn
         overflow: 'hidden',
       }}
     >
-      {/* Glow */}
       <div
         style={{
           position: 'absolute',
@@ -392,7 +380,6 @@ export const GoLiveScene: React.FC<{ durationInFrames: number }> = ({ durationIn
           zIndex: 1,
         }}
       >
-        {/* Left — text */}
         <div>
           <div
             style={{
@@ -466,7 +453,6 @@ export const GoLiveScene: React.FC<{ durationInFrames: number }> = ({ durationIn
             athletes searching for their next race.
           </p>
 
-          {/* Discovery callouts */}
           <div style={{ marginTop: 36, display: 'flex', flexDirection: 'column', gap: 14 }}>
             {[
               { icon: '🏠', text: 'Featured on homepage'      },
@@ -519,7 +505,6 @@ export const GoLiveScene: React.FC<{ durationInFrames: number }> = ({ durationIn
           </div>
         </div>
 
-        {/* Right — browser mockup */}
         <div
           style={{
             opacity: browser.opacity,
@@ -530,7 +515,6 @@ export const GoLiveScene: React.FC<{ durationInFrames: number }> = ({ durationIn
             <div style={{ backgroundColor: '#0f0f0f' }}>
               <AthleteNav />
 
-              {/* Trending section header */}
               <div style={{ padding: '20px 28px 14px' }}>
                 <div
                   style={{
@@ -559,7 +543,6 @@ export const GoLiveScene: React.FC<{ durationInFrames: number }> = ({ durationIn
                 </div>
               </div>
 
-              {/* Event cards */}
               <div
                 style={{
                   display: 'grid',

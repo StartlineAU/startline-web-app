@@ -10,14 +10,6 @@ import {
   Skeleton, PageHeaderSkeleton, PageShellSkeleton,
 } from "@/components/ui/skeleton";
 
-/**
- * Creating an organiser profile. Reached from the "Become an organiser" link
- * and from the organiser portal's landing page.
- *
- * Only ever rendered for someone who belongs to no organisation: the page
- * around it sends existing organisers and members to their portal instead
- * (#338), so this never offers a second organisation to someone who has one.
- */
 export default function OrganiserSetupForm() {
   const router = useRouter();
   const { status } = useAuthContext();
@@ -97,10 +89,6 @@ export default function OrganiserSetupForm() {
         throw new Error(data.error ?? "Failed to create organiser profile.");
       }
 
-      // In production this page is served from the athlete site and the
-      // dashboard lives on the organiser subdomain, where a relative push lands
-      // on the waitlist instead (issue #302). Elsewhere the two share a host and
-      // the href stays relative, so client-side navigation still applies.
       const dashboard = organiserHref("/organiser/dashboard", window.location.host);
       if (dashboard.startsWith("http")) window.location.assign(dashboard);
       else router.push(dashboard);

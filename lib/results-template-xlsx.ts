@@ -5,7 +5,6 @@ import {
   type ResultsTemplateRow,
 } from "@/lib/results-template";
 
-/** Flat workbook: one header row, one athlete per row, no merged wave sections. */
 export async function buildResultsTemplateXlsx(rows: ResultsTemplateRow[]): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Startline";

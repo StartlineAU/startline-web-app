@@ -23,9 +23,7 @@ interface PayoutEvent {
   endDate: string | null;
   organiser: { id: string; orgName: string | null };
   netCents: number;
-  /** Refunds and disputes in Stripe already taken off netCents. */
   deductedCents: number;
-  /** A card dispute is open, so the payout is held. */
   onHold: boolean;
   holdReason: "dispute" | "refunds" | null;
 }
@@ -42,7 +40,6 @@ interface PayoutAttention {
   updatedAt: string;
 }
 
-/** A refund Stripe accepted, then reported failed (lib/refund-failures.ts). */
 interface FailedRefund {
   registrationId: string;
   athleteName: string;
@@ -56,7 +53,6 @@ interface FailedRefund {
   reason: string;
 }
 
-/** What an organiser still owes for one event (lib/organiser-recovery.ts). */
 interface EventRecovery {
   eventId: string;
   title: string;
@@ -125,7 +121,6 @@ export default function AdminPayoutsPage() {
   const failedRefunds = data?.failedRefunds ?? [];
   const error = loadError ?? actionError;
 
-  /** POST an admin action, then reload the page's lists. */
   const act = async (key: string, url: string, body: unknown, fallback: string) => {
     setBusyAction(key);
     setActionError("");

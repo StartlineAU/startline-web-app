@@ -3,13 +3,6 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { adminLogin, ensureDatabaseUrl } from "./helpers";
 
-// The admin side of #636 on /admin/payouts:
-// - a refund Stripe accepted and then reported failed (charge.refund.updated)
-//   is listed until an admin resolves it with a note;
-// - what an organiser owes after payout (a refund or lost dispute in Stripe)
-//   is shown per event until an admin marks it recovered.
-// The rows are seeded straight into the database: the webhook that writes them
-// is covered by unit tests, and needs a signed Stripe delivery.
 
 ensureDatabaseUrl();
 
@@ -41,7 +34,6 @@ test.beforeEach(async () => {
   expect(apex, "seeded Apex organiser should exist").toBeTruthy();
   const organiserId = apex!.id;
 
-  // Finished and paid out a week ago.
   const startsAt = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
   await prisma.event.create({
     data: {
@@ -72,7 +64,6 @@ test.beforeEach(async () => {
     },
   });
 
-  // A refund Stripe accepted, then failed because the card was closed.
   await prisma.registration.create({
     data: {
       id: FAILED_ID,
@@ -95,12 +86,9 @@ test.beforeEach(async () => {
 
   await prisma.paymentAdjustment.createMany({
     data: [
-      // Owed: a dashboard refund after payout, and a lost dispute with its fee.
       { stripeObjectId: ADJUSTMENTS.refund, kind: "REFUND", eventId: EVENT_ID, stripePaymentIntentId: "pi_e2e_a", amountCents: 4823, afterPayout: true },
       { stripeObjectId: ADJUSTMENTS.dispute, kind: "DISPUTE", disputeStatus: "LOST", eventId: EVENT_ID, stripePaymentIntentId: "pi_e2e_b", amountCents: 4823, feeCents: 2500, afterPayout: true },
-      // Not owed: taken off the payout before it ran.
       { stripeObjectId: ADJUSTMENTS.beforePayout, kind: "REFUND", eventId: EVENT_ID, stripePaymentIntentId: "pi_e2e_c", amountCents: 9999, unallocatedCents: 9999, afterPayout: false },
-      // Not owed: a refund after payout that then failed, so no money left.
       { stripeObjectId: ADJUSTMENTS.failed, kind: "REFUND", eventId: EVENT_ID, stripePaymentIntentId: "pi_e2e_d", amountCents: 7777, afterPayout: true, refundFailedAt: new Date() },
     ],
   });
@@ -121,7 +109,6 @@ test("a failed refund is listed with its reason until an admin resolves it with 
   await expect(row).toContainText("the card is expired or cancelled");
   await expect(row).toContainText(EVENT_TITLE);
 
-  // Resolving needs a note saying how the athlete was paid back.
   const resolve = row.getByRole("button", { name: "Mark resolved" });
   await expect(resolve).toBeDisabled();
   await row.getByLabel("How Failed Refund Athlete was paid back").fill("Bank transfer, ref E2E-1.");
@@ -153,8 +140,6 @@ test("the amount an organiser owes after payout shows per event and drops as it 
 
   const event = page.getByTestId("owed-event").filter({ hasText: EVENT_TITLE });
   await expect(event).toBeVisible({ timeout: 15000 });
-  // $48.23 refund + $48.23 lost dispute + $25.00 dispute fee. The refund
-  // taken off before payout, and the one that failed, are not owed.
   await expect(event).toContainText("Apex Endurance Events");
   await expect(event).toContainText("$121.46");
   await expect(event).toContainText(ADJUSTMENTS.refund);

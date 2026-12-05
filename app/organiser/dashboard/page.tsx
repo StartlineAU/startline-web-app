@@ -188,11 +188,8 @@ export default function DashboardPage() {
       <main className="pt-14">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-5 sm:py-10 pb-24 lg:pb-12 page-in">
 
-          {/* Metrics + actions */}
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6 sm:mb-10">
             <MetricStrip eyebrow="All time" items={allTimeItems} />
-            {/* On a phone the pair shares the row equally, sized down so each
-                label stays on one line; from sm up they are the usual lg buttons. */}
             <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:self-end shrink-0">
               <Button asChild size="lg" variant="outline" className={ACTION_BUTTON_CLS}>
                 <Link href="/organiser/new-listing">
@@ -207,7 +204,6 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Trend chart */}
           <DashboardTrendChart
             days={data?.trend.days ?? []}
             events={events.map((e) => ({ id: e.id, title: e.title }))}
@@ -217,7 +213,6 @@ export default function DashboardPage() {
             onRangeDaysChange={setTrendRangeDays}
           />
 
-          {/* Recent events */}
           <section className="stagger-item" style={{ animationDelay: "160ms" }}>
             <div className="flex items-center justify-between mb-3 sm:mb-4">
               <h2 className="font-headline text-lg sm:text-xl font-black italic tracking-tighter text-white">
@@ -271,7 +266,6 @@ export default function DashboardPage() {
                       key={e.id}
                       className={i < recent.length - 1 ? "border-b border-white/5" : ""}
                     >
-                      {/* Mobile card */}
                       <div
                         className="sm:hidden flex items-center gap-3 px-4 py-3.5 cursor-pointer active:bg-white/5 transition-colors"
                         onClick={() => router.push(href)}
@@ -328,7 +322,6 @@ export default function DashboardPage() {
                         <ArrowRight className="w-4 h-4 text-muted-dark shrink-0" />
                       </div>
 
-                      {/* Desktop row — inset rail (no layout shift vs hover:border-l) */}
                       <div
                         className={`hidden sm:grid grid-cols-12 gap-4 px-5 py-4 items-center cursor-pointer transition-colors
                         ${

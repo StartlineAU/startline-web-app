@@ -6,12 +6,6 @@ import { ensureDatabaseUrl } from "./helpers";
 
 ensureDatabaseUrl();
 
-// The registration flow is a 3-step design: Select ticket → Your details →
-// Review & pay, with a sticky order-summary sidebar. Step 1 uses per-tier
-// quantity steppers (mixed-tier orders allowed); step 2 shows one form per
-// ticket, as an accordion when there is more than one ticket.
-// seed-event-001 has an open tier (Late Entry) plus closed tiers (Early Bird,
-// General) relative to the test clock.
 const REG = "/events/seed-event-001/register";
 
 const MONTHS = [
@@ -19,16 +13,11 @@ const MONTHS = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-/** Click the first open tier's "+" stepper `count` times. */
 async function addTickets(page: import("@playwright/test").Page, count = 1) {
   const plus = page.getByRole("button", { name: /add one .* ticket/i }).first();
   for (let i = 0; i < count; i++) await plus.click();
 }
 
-/**
- * Date of birth uses the themed DatePicker popover (no native date input), so
- * drive it the way an athlete does: year grid → month arrows → day.
- */
 async function pickDateOfBirth(page: import("@playwright/test").Page, iso: string, field = "#p0-dob") {
   const [year, month, day] = iso.split("-").map(Number);
   await page.locator(field).click();
@@ -91,7 +80,6 @@ test.describe("registration flow", () => {
     await expect(page.getByText(/^total$/i)).toBeVisible();
     await expect(page.getByText(/2 ×/).first()).toBeVisible();
 
-    // Stepping back down to zero clears the summary again.
     const minus = page.getByRole("button", { name: /remove one .* ticket/i }).first();
     await minus.click();
     await minus.click();
@@ -100,7 +88,6 @@ test.describe("registration flow", () => {
   });
 
   test("closed ticket tiers show as closed with no quantity stepper", async ({ page }) => {
-    // Regression: closed waves used to be selectable and purchasable.
     await page.goto(REG);
     await page.waitForLoadState("networkidle");
 
@@ -117,7 +104,6 @@ test.describe("registration flow", () => {
     await addTickets(page, 1);
     await page.getByRole("button", { name: /^Continue/ }).click();
 
-    // Contact / Personal / Safety fields (anchored by id to avoid footer collisions).
     await expect(page.locator("#p0-firstName")).toBeVisible();
     await expect(page.locator("#p0-email")).toBeVisible();
     await expect(page.locator("#p0-gender")).toBeVisible();
@@ -126,8 +112,6 @@ test.describe("registration flow", () => {
   });
 
   test("details Continue explains what is missing instead of greying out", async ({ page }) => {
-    // #374: a disabled Continue gave the athlete no reason. It now stays
-    // clickable, marks the invalid fields and keeps them on the step.
     await page.goto(REG);
     await page.waitForLoadState("networkidle");
     await addTickets(page, 1);
@@ -152,8 +136,6 @@ test.describe("registration flow", () => {
   });
 
   test("an emergency phone matching the athlete's own is called out on Continue", async ({ page }) => {
-    // The exact case from #374: every field filled, nothing visibly wrong,
-    // Continue greyed out because the two phone numbers were the same.
     await page.goto(REG);
     await page.waitForLoadState("networkidle");
     await addTickets(page, 1);
@@ -178,18 +160,15 @@ test.describe("registration flow", () => {
     await addTickets(page, 2);
     await page.getByRole("button", { name: /^Continue/ }).click();
 
-    // Each ticket gets a clearly-labelled accordion card; ticket 1 opens first.
     await expect(page.getByText(/ticket 1 of 2/i)).toBeVisible();
     await expect(page.getByText(/ticket 2 of 2/i)).toBeVisible();
     await expect(page.locator("#p0-firstName")).toBeVisible();
     await expect(page.locator("#p1-firstName")).toHaveCount(0);
 
-    // Shared emergency contact is the default for multi-ticket orders.
     await expect(page.getByText(/use one emergency contact for all tickets/i)).toBeVisible();
     await expect(page.locator("#shared-ecName")).toBeVisible();
     await expect(page.locator("#p0-ecName")).toHaveCount(0);
 
-    // Opening ticket 2 collapses ticket 1.
     await page.getByText(/ticket 2 of 2/i).click();
     await expect(page.locator("#p1-firstName")).toBeVisible();
     await expect(page.locator("#p0-firstName")).toHaveCount(0);
@@ -204,7 +183,6 @@ test.describe("registration flow", () => {
     await expect(page.locator("#shared-ecName")).toBeVisible();
     await page.getByText(/use one emergency contact for all tickets/i).click();
     await expect(page.locator("#shared-ecName")).toHaveCount(0);
-    // The open ticket form now carries its own emergency contact fields.
     await expect(page.locator("#p0-ecName")).toBeVisible();
   });
 
@@ -217,15 +195,12 @@ test.describe("registration flow", () => {
     await expect(page.getByText(/ticket 1 of 2/i)).toBeVisible();
     await expect(page.getByRole("button", { name: /add another participant/i })).toHaveCount(0);
 
-    // Going Back preserves the selection for editing.
     await page.getByRole("button", { name: /^Back$/i }).click();
     await expect(page.getByText(/choose your tickets/i)).toBeVisible();
     await expect(page.getByText(/2 ×/).first()).toBeVisible();
   });
 
   test("the 'Back to event' breadcrumb clears the fixed nav", async ({ page }) => {
-    // Regression: the register page lacked top padding for the fixed 56px nav,
-    // so the breadcrumb rendered underneath the header on every step.
     await page.goto(REG);
     await page.waitForLoadState("networkidle");
 
@@ -233,15 +208,10 @@ test.describe("registration flow", () => {
     const crumb = await page.getByRole("link", { name: /back to event/i }).first().boundingBox();
     expect(nav).not.toBeNull();
     expect(crumb).not.toBeNull();
-    // The breadcrumb's top must sit at or below the nav's bottom edge.
     expect(crumb!.y).toBeGreaterThanOrEqual(nav!.y + nav!.height);
   });
 
   test("a guest goes from details straight to payment, with no email code", async ({ page }) => {
-    // Issue #387: checkout used to stop every guest, and every participant
-    // email other than the signed-in one, for a 6-digit code before payment.
-    // Like any guest checkout, the confirmation email after the order is now
-    // the only email step.
     await page.goto(REG);
     await page.waitForLoadState("networkidle");
     await addTickets(page, 1);
@@ -256,8 +226,6 @@ test.describe("registration flow", () => {
     await page.locator("#p0-ecPhone").fill("0498 111 222");
     await page.getByRole("button", { name: /^Continue/ }).click();
 
-    // Review & pay is reached directly: the payment form, its loading state,
-    // or (without Stripe keys locally) the recoverable "couldn't start" panel.
     const payStep = page
       .getByText("3 / 3")
       .or(page.getByRole("status", { name: "Loading payment" }))
@@ -269,9 +237,6 @@ test.describe("registration flow", () => {
 });
 
 test.describe("confirmation page", () => {
-  // Stripe returns the athlete here after 3-D Secure with the PaymentIntent's
-  // client secret on the URL. The card is only authorised (#569), so the page
-  // asks /api/checkout/status whether the entry was saved before saying so.
   const RETURN_URL =
     "/events/seed-event-001/register/confirmation?payment_intent=pi_e2e&payment_intent_client_secret=pi_e2e_secret_abc&redirect_status=succeeded";
 
@@ -316,8 +281,6 @@ test.describe("confirmation page", () => {
   });
 });
 
-// A free event has no ticket sale, so the athlete RSVPs as their signed-in
-// account. These fixtures are local to this spec and are removed again.
 const FREE_MULTI_ID = "e2e-free-rsvp-multi";
 const FREE_SINGLE_ID = "e2e-free-rsvp-single";
 const prisma = new PrismaClient({
@@ -463,7 +426,6 @@ test.describe("free event RSVP", () => {
     await expect(entry).toBeVisible();
     const before = Number(await registeredTab.locator("span").innerText());
 
-    // Withdrawal lives on the ticket the card opens (#552).
     await entry.getByTestId("event-card").click();
     await page.getByTestId("ticket-dialog").getByRole("button", { name: /withdraw my entry/i }).click();
     const dialog = page.getByRole("dialog");
@@ -482,8 +444,6 @@ test.describe("free event RSVP", () => {
     await expect(ticket.getByRole("button", { name: /withdraw my entry/i })).toHaveCount(0);
   });
 
-  // Issue #477: reopening the wizard used to show the review step and an
-  // enabled confirm, with only a 409 after the athlete pressed it.
   test("an athlete who already RSVP'd is sent to their entry instead of a second confirm", async ({ page }) => {
     await page.context().addCookies([
       { name: "__e2e_bypass", value: "user", domain: "localhost", path: "/", sameSite: "Lax" },

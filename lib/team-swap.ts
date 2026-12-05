@@ -7,15 +7,7 @@ import { ensureParticipantUsers, entryIdentityKey } from "@/lib/registration-con
 import { findHeldEntryFor, memberDetailsData, memberDetailsError } from "@/lib/team-members";
 import { isBlockedByOrganiser } from "@/lib/organiser-blocks";
 
-/**
- * Handing a team place to someone else. The entry, its payment and its
- * race-day state stay put; only the person holding it changes.
- *
- * Used by the organiser's team edit (a straight swap) and by Remove from event
- * when the organiser replaces the member they are removing (#571).
- */
 
-/** The new holder's details, as the organiser enters them. */
 export const replacementSchema = z.object({
   firstName: z.string().max(100),
   lastName: z.string().max(100),
@@ -39,7 +31,6 @@ export class SwapError extends Error {
   }
 }
 
-/** The holder's details a swap replaces, kept in the change log. */
 export const holderSelect = {
   id: true,
   status: true,
@@ -68,12 +59,6 @@ export interface SwapTarget {
   organiserId: string;
 }
 
-/**
- * Check a swap before anything is written: the place is still held, the new
- * person passes the checks checkout applies, is not already entered, is not
- * the current holder and is not blocked. Throws SwapError; returns the new
- * holder's details ready to write.
- */
 export async function prepareSwap(
   target: SwapTarget,
   details: ReplacementDetails,
@@ -86,8 +71,6 @@ export async function prepareSwap(
   if (!entry) throw new SwapError("That person is not on this team.", 404);
   if (!holdsTeamPlace(entry.status)) throw new SwapError(PLACE_GONE, 409);
 
-  // The same checks checkout applies to a new member, minus the waiver and
-  // finish estimate the organiser is not asked for.
   const incoming: RegistrationFormData = {
     ...createEmptyParticipant(),
     ...details,
@@ -101,7 +84,6 @@ export async function prepareSwap(
   const holderKey = entryIdentityKey(entry.athleteEmail, entry.firstName ?? "", entry.lastName ?? "", entry.dateOfBirth ?? "");
   if (incomingKey === holderKey) throw new SwapError("That is already who holds this place.", 400);
 
-  // Checkout refuses a second entry for the same person; so does a swap.
   const clash = await findHeldEntryFor(target.eventId, entry.id, incoming);
   if (clash) {
     throw new SwapError(
@@ -109,17 +91,12 @@ export async function prepareSwap(
       409,
     );
   }
-  // A swap can't hand a place to someone on the organisation's block list.
   if (await isBlockedByOrganiser(target.organiserId, { emails: [incoming.email] })) {
     throw new SwapError(BLOCKED_SWAP_MESSAGE, 409);
   }
   return incoming;
 }
 
-/**
- * The new member gets an account like any guest entrant, so the entry shows
- * on their Activity. Run before the transaction: it calls Cognito.
- */
 export function provisionReplacement(incoming: RegistrationFormData): Promise<Record<string, string>> {
   return ensureParticipantUsers([
     { participant: compactParticipant(incoming), waveLabel: null, priceCents: 0, platformFeeCents: 0 },
@@ -127,9 +104,7 @@ export function provisionReplacement(incoming: RegistrationFormData): Promise<Re
 }
 
 export interface AppliedSwap {
-  /** The place, now the incoming member's. */
   registrationId: string;
-  /** Who held the place before. */
   previous: Holder;
   email: string;
   athleteName: string;
@@ -138,11 +113,6 @@ export interface AppliedSwap {
   platformFeeCents: number;
 }
 
-/**
- * Write the swap. The caller has taken the event lock (lockEventEntries) in
- * this transaction. Everything is re-checked under it, because the place may
- * have been refunded or the person entered meanwhile.
- */
 export async function applySwap(
   tx: Prisma.TransactionClient,
   target: SwapTarget,
@@ -173,14 +143,9 @@ export async function applySwap(
     where: { id: entry.id },
     data: {
       ...after,
-      // A place bought "details later" is named now.
       detailsPending: false,
-      // The entry now belongs to the new member's account.
       userId: userIdByEmail[email] ?? null,
-      // And it is their race, not the previous holder's (#592). An account
-      // that already existed finds it by email, as with any guest entry.
       athleteUserId: userIdByEmail[email] ?? null,
-      // The previous holder's details and estimate no longer apply.
       medicalNotes: null,
       estimatedFinishMinutes: null,
     },
@@ -201,7 +166,6 @@ export async function applySwap(
     data: {
       teamId: target.teamId,
       registrationId: entry.id,
-      // Naming a place left for later is not a swap: nobody was in it.
       kind: entry.detailsPending ? "DETAILS_ADDED" : "SWAP",
       before: before as Prisma.InputJsonValue,
       after: after as Prisma.InputJsonValue,

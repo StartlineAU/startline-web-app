@@ -1,8 +1,5 @@
 import { test, expect } from "@playwright/test";
 
-// #547: robots.txt and the sitemap it names are real files, not pages. The
-// suite runs on localhost, which is not a production portal, so both tell a
-// crawler to stay out. The production contents are covered by the unit tests.
 
 test.describe("crawler files", () => {
   test("robots.txt is plain text that disallows a non-production host", async ({ request }) => {

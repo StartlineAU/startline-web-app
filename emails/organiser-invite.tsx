@@ -9,8 +9,6 @@ export interface OrganiserInviteEmailProps {
   expiresInDays: number
 }
 
-// Sent when an Owner invites someone to help run their organisation. Nothing
-// changes for the recipient unless they open the link and accept.
 export function OrganiserInviteEmail({ organisationName, inviteUrl, expiresInDays }: OrganiserInviteEmailProps) {
   return (
     <Shell preview={`You're invited to help run ${organisationName} on Startline`}>

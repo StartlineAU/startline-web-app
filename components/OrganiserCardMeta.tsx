@@ -10,22 +10,14 @@ import type { OrganiserRating as Rating } from "@/lib/reviews";
 type Props = {
   organiserId: string;
   name: string;
-  /** Organiser logo, shown as a small avatar before the name. */
   logoUrl?: string | null;
   rating?: Rating | null;
   className?: string;
-  /** Override the name text colour classes (default: text-muted hover:text-primary) */
   nameClassName?: string;
-  /** Stop card click handlers when the organiser control is used */
   stopPropagation?: boolean;
-  /**
-   * When the parent is already an <a>/<Link>, render a button-styled control
-   * instead of a nested link (invalid HTML).
-   */
   nestedInLink?: boolean;
 };
 
-/** Organiser name (linked) with optional star rating beside it. */
 export default function OrganiserCardMeta({
   organiserId,
   name,
@@ -39,16 +31,10 @@ export default function OrganiserCardMeta({
   const router = useRouter();
   const href = `/organisers/${organiserId}`;
   const nameClass = cn(
-    // chip-sm opts out of the global 44px mobile touch-target floor when this
-    // renders as a button; py/-my expands the tap area for the link case
-    // without growing the card's visual footprint.
     "chip-sm font-headline text-[10px] font-medium uppercase tracking-widest transition-colors truncate min-w-0 text-left py-[15px] -my-[15px]",
     nameClassName ?? "text-muted hover:text-primary",
   );
 
-  /* The OrganiserIdentity frame at card scale: same rounded square, same
-     dark-lighter ground, same initial fallback, just 24px instead of 40
-     (issue #309). */
   const avatar = (
     <span className="relative w-6 h-6 rounded-md overflow-hidden bg-dark-lighter shrink-0">
       {logoUrl ? (

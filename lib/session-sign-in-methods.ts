@@ -4,11 +4,6 @@ import { simulatedSignInMethods } from "@/lib/e2e-sign-in-methods";
 import type { SignInMethods } from "@/lib/sign-in-methods";
 import { enabledSocialProviders } from "@/lib/social-providers";
 
-/**
- * The signed-in account's sign-in methods. Returns null when Cognito cannot be
- * read, so callers can fail closed instead of treating an unknown state as
- * "password only".
- */
 export async function getSessionSignInMethods(
   session: ServerSession,
 ): Promise<SignInMethods | null> {

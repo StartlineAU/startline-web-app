@@ -39,7 +39,7 @@ function ForgotPasswordForm() {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "";
       if (msg.includes("UserNotFoundException") || msg.includes("NotAuthorizedException")) {
-        setStep("confirm"); // Don't reveal if email exists
+        setStep("confirm");
       } else {
         setError("Could not send reset code. Please try again.");
       }

@@ -3,12 +3,6 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { ensureDatabaseUrl } from "./helpers";
 
-// Post-event review reminders (#637): the lifecycle worker asks each athlete
-// who raced a finished event, once, the morning after; the reminder lands on
-// the organiser's review form for that event, and the review posts.
-//
-// Every test runs against its own organisation, so seed reviews (one per
-// athlete per organiser) never hide a reminder.
 
 ensureDatabaseUrl();
 
@@ -31,11 +25,6 @@ function sweep(page: Page, secret: string) {
   });
 }
 
-/**
- * Sweep until this event's reminders are handled. One sweep looks at a
- * bounded number of events, oldest first, and a fresh database's first
- * sweeps are spent closing the seed's past events.
- */
 async function sweepUntilHandled(page: Page, secret: string, eventId: string) {
   for (let i = 0; i < 10; i++) {
     const res = await sweep(page, secret);
@@ -46,10 +35,6 @@ async function sweepUntilHandled(page: Page, secret: string, eventId: string) {
   throw new Error(`Review reminders for ${eventId} were not handled after 10 sweeps`);
 }
 
-/**
- * An organisation with one finished event. It ended 36 hours ago, so its
- * morning after has come wherever the clock is, and it is inside the window.
- */
 async function finishedEvent(title: string) {
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const organiser = await prisma.organiser.create({
@@ -79,7 +64,6 @@ async function finishedEvent(title: string) {
       level: "All levels",
       categories: [],
       waves: [{ label: "General", price: "0" }],
-      // NOT NULL with no default in the database; Prisma sends null without it.
       photos: [],
     },
   });
@@ -115,7 +99,6 @@ test.afterEach(async () => {
     await prisma.registration.deleteMany({ where: { eventId: { in: eventIds } } });
   }
   if (organiserIds.length > 0) {
-    // Reviews and events go with their organisation.
     await prisma.review.deleteMany({ where: { organiserId: { in: organiserIds } } });
     await prisma.event.deleteMany({ where: { organiserId: { in: organiserIds } } });
     await prisma.organiser.deleteMany({ where: { id: { in: organiserIds } } });
@@ -130,7 +113,6 @@ test.afterAll(async () => {
 });
 
 test.describe("review reminders", () => {
-  // The worker needs the shared secret. CI without it skips these.
   test.beforeEach(() => {
     test.skip(!process.env.EVENT_LIFECYCLE_SECRET, "EVENT_LIFECYCLE_SECRET is not set");
   });
@@ -148,7 +130,6 @@ test.describe("review reminders", () => {
       athleteEmail: harper.email,
     });
 
-    // Two overlapping sweeps: one reminder.
     const [first, second] = await Promise.all([sweep(page, secret), sweep(page, secret)]);
     expect(first.ok(), await first.text()).toBe(true);
     expect(second.ok(), await second.text()).toBe(true);
@@ -163,7 +144,6 @@ test.describe("review reminders", () => {
     const stamped = await prisma.registration.findUniqueOrThrow({ where: { id: entry.id } });
     expect(stamped.reviewReminderSentAt).not.toBeNull();
 
-    // Activity: the notice, and a "Leave a review" on the entry.
     await loginAs(page, "athlete");
     await page.goto("/activity");
     await expect(page.getByText(`How was ${title}?`)).toBeVisible({ timeout: 30_000 });
@@ -174,13 +154,11 @@ test.describe("review reminders", () => {
       `/organisers/${organiser.id}?review=${event.id}#reviews`,
     );
 
-    // The notice goes to the form for that event.
     await page.getByRole("link", { name: new RegExp(`How was ${title}`) }).click();
     await expect(page).toHaveURL(new RegExp(`/organisers/${organiser.id}`), { timeout: 30_000 });
     const form = page.getByRole("heading", { name: "Write a Review" });
     await expect(form).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("combobox", { name: "Event attended" })).toContainText(title);
-    // The link is spent: a reload does not reopen the form.
     await expect(page).not.toHaveURL(/[?&]review=/);
 
     await page.getByRole("button", { name: "5 stars" }).first().click();
@@ -197,7 +175,6 @@ test.describe("review reminders", () => {
     expect(review.eventId).toBe(event.id);
     expect(review.isVerified).toBe(true);
 
-    // Reviewed: the race no longer asks.
     await page.goto("/activity");
     await expect(page.getByText(`How was ${title}?`)).toBeVisible({ timeout: 30_000 });
     await expect(prompt).toHaveCount(0);
@@ -208,7 +185,6 @@ test.describe("review reminders", () => {
     const harper = await prisma.user.findUniqueOrThrow({ where: { email: HARPER_EMAIL } });
     const sarah = await prisma.user.findUniqueOrThrow({ where: { email: "sarah.mitchell@startline.test" } });
     const { event } = await finishedEvent(`E2E Reminder Group ${Date.now()}`);
-    // Sarah bought a place for Harper under Harper's email. Sarah did not race.
     await enter(event, { userId: sarah.id, athleteName: "Harper Jones", athleteEmail: HARPER_EMAIL.toUpperCase() });
 
     await sweepUntilHandled(page, secret, event.id);
@@ -225,7 +201,6 @@ test.describe("review reminders", () => {
     await enter(event, { userId: harper.id, athleteUserId: harper.id, athleteName: "Harper Jones", athleteEmail: harper.email });
     await enter(event, { userId: jade.id, athleteUserId: jade.id, athleteName: "Jade Nguyen", athleteEmail: jade.email, status: "REFUNDED" });
 
-    // Harper turns reminders off in Settings -> Alerts.
     await loginAs(page, "athlete");
     await page.goto("/?settings=alerts");
     const settings = page.getByRole("dialog", { name: "Settings" });
@@ -240,15 +215,12 @@ test.describe("review reminders", () => {
     await sweepUntilHandled(page, secret, event.id);
 
     expect(await prisma.userNotification.count({ where: { eventId: event.id, type: "REVIEW_REMINDER" } })).toBe(0);
-    // Handled: later sweeps stop looking at the event.
     const closed = await prisma.event.findUniqueOrThrow({ where: { id: event.id } });
     expect(closed.reviewRemindersSentAt).not.toBeNull();
-    // The refunded entry was never claimed either.
     expect(await prisma.registration.count({ where: { eventId: event.id, reviewReminderSentAt: { not: null } } })).toBe(0);
   });
 });
 
-// No worker involved, so this runs without the secret.
 test.describe("review links", () => {
   test("a signed-out athlete is asked to sign in and lands back on the form", async ({ page }) => {
     const harper = await prisma.user.findUniqueOrThrow({ where: { email: HARPER_EMAIL } });
@@ -256,16 +228,13 @@ test.describe("review links", () => {
     const { organiser, event } = await finishedEvent(title);
     await enter(event, { userId: harper.id, athleteUserId: harper.id, athleteName: "Harper Jones", athleteEmail: harper.email });
 
-    // The email's link, opened signed out.
     const link = `/organisers/${organiser.id}?review=${event.id}#reviews`;
     await page.goto(link);
     const signIn = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Sign In", exact: true }) });
     await expect(signIn).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("heading", { name: "Write a Review" })).toHaveCount(0);
-    // Kept while signed out, because Google and Apple return to this URL.
     await expect(page).toHaveURL(/[?&]review=/);
 
-    // Coming back signed in, as a provider sign-in does, opens the form.
     await loginAs(page, "athlete");
     await page.reload();
     await expect(page.getByRole("heading", { name: "Write a Review" })).toBeVisible({ timeout: 30_000 });

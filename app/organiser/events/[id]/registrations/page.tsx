@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 
-/** Legacy URL — race management now lives on the event dashboard. */
 export default async function RegistrationsPage({
   params,
 }: {

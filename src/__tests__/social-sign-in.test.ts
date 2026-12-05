@@ -11,7 +11,6 @@ import {
   takeSocialReturnTo,
 } from "@/lib/social-sign-in";
 
-// Node has no sessionStorage; a Map-backed stand-in is enough.
 const store = new Map<string, string>();
 vi.stubGlobal("sessionStorage", {
   getItem: (k: string) => store.get(k) ?? null,
@@ -59,7 +58,6 @@ describe("planSocialCallback", () => {
     store.set("startline_social_provider", "google");
 
     expect(planSocialCallback(null)).toEqual({ kind: "signed-in", returnTo: "/events/abc?tab=1" });
-    // Consumed, so a later sign-in does not inherit this one's state.
     expect(store.size).toBe(0);
   });
 

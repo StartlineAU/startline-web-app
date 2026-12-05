@@ -16,7 +16,6 @@ import OrganiserContactDetails from "@/components/OrganiserContactDetails";
 import { useApiResource } from "@/hooks/useApiResource";
 import { CheckInAction, withdrawnCopy, type RegMeta } from "@/components/activity/registration-meta";
 
-// Dates arrive as ISO strings over JSON.
 type Json<T> = { [K in keyof T]: T[K] extends Date ? string : T[K] extends Date | null ? string | null : T[K] };
 type TicketJson = Omit<AthleteTicket, "entries" | "announcements"> & {
   entries: Json<TicketEntry>[];
@@ -28,12 +27,6 @@ type State =
   | { status: "error"; message: string }
   | { status: "ready"; ticket: TicketJson };
 
-/**
- * The athlete's ticket, over Activity (#552): the event at a glance, each
- * entry's wave and bib, check-in and withdrawal, and the organiser's latest
- * announcements. One screen, no navigation; the full event page is a link at
- * the foot.
- */
 export default function TicketDialog({
   eventId,
   eventTitle,
@@ -43,27 +36,17 @@ export default function TicketDialog({
   onWithdraw,
   onAddDetails,
 }: {
-  /** The event whose ticket is open, or null when closed. */
   eventId: string | null;
-  /** Shown while the ticket loads. */
   eventTitle: string;
-  /**
-   * Activity's own view of these entries. It already carries the check-in
-   * window and what was paid, and it updates the moment an entry is withdrawn.
-   */
   metas: RegMeta[];
   now: Date;
   onClose: () => void;
-  /** Free entries withdraw in place; Activity asks to confirm first. */
   onWithdraw: (meta: RegMeta) => void;
-  /** A team place left for later; Activity opens the details form. */
   onAddDetails: (meta: RegMeta) => void;
 }) {
   const load = useCallback(async (signal: AbortSignal) => {
     const res = await fetch(`/api/user/tickets/${encodeURIComponent(eventId ?? "")}`, { signal });
     if (!res.ok) {
-      // The confirmation email now lands here, so a link opened as the wrong
-      // account must say why rather than look like a broken page.
       if (res.status === 404) {
         throw new Error(
           "This entry isn't on this Startline account. It may have been withdrawn, or it belongs to a different account.",
@@ -76,8 +59,6 @@ export default function TicketDialog({
   }, [eventId]);
 
   const { data, error } = useApiResource<TicketJson>(load, { key: eventId, enabled: !!eventId });
-  // The hook keeps the last event's ticket until the next reply lands, so a
-  // ticket for any other event counts as still loading.
   const ticket = data && data.event.id === eventId ? data : null;
   const state: State = ticket
     ? { status: "ready", ticket }
@@ -140,7 +121,6 @@ export default function TicketDialog({
 
         {ticket && (
           <div className="flex items-center justify-between gap-3 border-t border-dark-lighter px-5 py-3">
-            {/* Same identity block as the event page's Organiser section. */}
             <OrganiserIdentity
               organiserId={ticket.event.organiser.id}
               name={ticket.event.organiser.orgName ?? "Organiser"}
@@ -152,8 +132,6 @@ export default function TicketDialog({
             <Link
               href={`/events/${ticket.event.id}`}
               data-testid="ticket-event-link"
-              // Same pill as "Back to Events" on the event page (#309), so every
-              // link that leaves the screen looks like the same control.
               className="inline-flex shrink-0 items-center gap-2 font-headline text-xs font-bold uppercase tracking-widest border border-dark-lighter text-light hover:border-primary hover:text-primary px-4 py-2 rounded-full transition-colors"
             >
               Event page <ArrowRight className="w-3.5 h-3.5" />
@@ -202,7 +180,6 @@ function EntryRow({
   onAddDetails,
 }: {
   entry: Json<TicketEntry>;
-  /** The organiser shares start waves / bibs with athletes (#566). */
   showsWaves: boolean;
   showsBibs: boolean;
   meta: RegMeta | null;
@@ -210,7 +187,6 @@ function EntryRow({
   onWithdraw: (meta: RegMeta) => void;
   onAddDetails: (meta: RegMeta) => void;
 }) {
-  // Activity's copy wins: it changes as soon as the athlete withdraws.
   const withdrawn = (meta?.status ?? entry.status) !== "CONFIRMED";
   const label = "font-headline text-[9.5px] font-bold uppercase tracking-widest text-muted-dark";
 
@@ -231,8 +207,6 @@ function EntryRow({
     );
   }
 
-  // Nobody is named on this place yet, so there is no wave, bib or check-in
-  // to show: only the step that names them.
   if (meta?.detailsPending) {
     return (
       <li data-testid="ticket-entry-pending" className="flex items-center justify-between gap-3 px-5 py-4">
@@ -255,7 +229,6 @@ function EntryRow({
     );
   }
 
-  // The tier bought and what it cost, e.g. "General · $45.00" or "General · Free".
   const price = meta ? (meta.paidCents === 0 ? "Free" : `$${(meta.paidCents / 100).toFixed(2)}`) : null;
   const tier = [entry.ticketLabel, price].filter(Boolean).join(" · ");
 
@@ -270,8 +243,6 @@ function EntryRow({
         )}
       </p>
 
-      {/* Only what the organiser shares (#566): no placeholder for a wave or
-          bib this event will never hand out. */}
       {(showsWaves || showsBibs) && (
         <div className="mt-3 flex items-end justify-between gap-4">
           {showsWaves ? (
@@ -313,8 +284,6 @@ function EntryRow({
       {meta && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <CheckInAction meta={meta} now={now} />
-          {/* A free entry withdraws here; a paid one opens the refund form with this entry chosen.
-              The athlete or the buyer who paid for the place can ask, until the event is over. */}
           {meta.paidCents === 0 ? (
             <button
               type="button"
@@ -337,7 +306,6 @@ function EntryRow({
   );
 }
 
-/** Only what the organiser chose to show; nothing at all when they show none. */
 function ContactSection({ ticket }: { ticket: TicketJson }) {
   const contact = ticket.event.organiser.contact;
   if (!contact) return null;
@@ -382,7 +350,6 @@ function Announcements({ ticket }: { ticket: TicketJson }) {
                   })}
                 </time>
               </div>
-              {/* Sanitised server-side in lib/athlete-ticket.ts. */}
               <div
                 className="mt-1 text-[12.5px] text-muted leading-relaxed line-clamp-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:text-light"
                 dangerouslySetInnerHTML={{ __html: a.bodyHtml }}

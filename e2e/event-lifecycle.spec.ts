@@ -99,8 +99,6 @@ async function publicEventIds(
   const res = await request.get(`/api/events${query ? `?${query}` : ""}`);
   expect(res.ok()).toBeTruthy();
   const body = await res.json();
-  // The listing moved to a paginated envelope; tolerate the old array shape so
-  // this spec keeps testing lifecycle filtering rather than the envelope.
   const events = Array.isArray(body) ? body : body.events;
   return (events as { id: string }[]).map((event) => event.id);
 }
@@ -110,7 +108,6 @@ test.describe("event lifecycle reads", () => {
     expect(await publicEventIds(request, "q=E2E%20Expired%20Approved%20Event"))
       .not.toContain(EXPIRED_ID);
 
-    // A read does not write the row. The scheduled worker owns that transition.
     const row = await prisma.event.findUnique({
       where: { id: EXPIRED_ID },
       select: { status: true },

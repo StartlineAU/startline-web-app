@@ -3,9 +3,6 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { organiserLogin, adminLogin, ensureDatabaseUrl, openDetail } from "./helpers";
 
-// Editing a published event (#490): every edit is logged, and changing the
-// date, time, location or type of an event emails the athletes already entered.
-// There is no automatic refund: a refund is raised through Support.
 
 ensureDatabaseUrl();
 
@@ -67,8 +64,6 @@ async function resetFixture() {
     },
   });
 
-  // Two paid entrants before any change. No payment intent, so a refund here
-  // takes the route's no-charge path and never reaches Stripe.
   const entrant = (id: string, name: string, email: string) => ({
     id,
     eventId: EVENT_ID,
@@ -97,13 +92,11 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-/** Open the listing editor on the fixture, once its details have loaded. */
 async function openEditor(page: Page) {
   await page.goto(`/organiser/new-listing?id=${EVENT_ID}&from=${encodeURIComponent(`/organiser/events/${EVENT_ID}`)}`);
   await expect(page.getByRole("textbox", { name: "Event title" })).not.toHaveValue("", { timeout: 30000 });
 }
 
-/** A live event saves its changes straight away; it agreed to the terms when published. */
 async function saveChanges(page: Page) {
   await page.getByRole("button", { name: /Save changes/ }).first().click();
 }
@@ -119,13 +112,10 @@ test.describe("editing a published event", () => {
     expect((await res.json()).status).toBe("APPROVED");
 
     const changes = await prisma.eventChange.findMany({ where: { eventId: EVENT_ID }, orderBy: { kind: "asc" } });
-    // A baseline of the original details, then the edit.
     expect(changes.map((c) => c.kind)).toEqual(["BASELINE", "EDIT"]);
     expect(changes[1].material).toBe(false);
   });
 
-  // #586: the organiser chooses which part of the cover the crop keeps, and
-  // the public banner crops to the same spot.
   test("repositioning the cover saves and shows on the public page", async ({ page }) => {
     test.slow();
     await organiserLogin(page);
@@ -134,8 +124,6 @@ test.describe("editing a published event", () => {
     await page.getByRole("button", { name: "Reposition" }).click();
     const surface = page.getByTestId("cover-reposition-surface");
     await expect(surface).toBeVisible();
-    // Arrow keys are the deterministic path: each press moves 2%, and Up
-    // shows more of the bottom, as dragging the photo up would.
     await surface.focus();
     for (let i = 0; i < 5; i++) await surface.press("ArrowUp");
     await page.getByRole("button", { name: "Done" }).click();
@@ -176,7 +164,6 @@ test.describe("editing a published event", () => {
     await openDetail(page, "location");
     await expect(page.getByPlaceholder("Sydney Olympic Park")).toHaveValue("Albert Park");
 
-    // The entrant warning lives on the dashboard now, not inside the editor.
     await expect(page.getByTestId("change-notice")).toHaveCount(0);
     await page.getByPlaceholder("Sydney Olympic Park").fill("Princes Park");
     await saveChanges(page);
@@ -194,9 +181,6 @@ test.describe("editing a published event", () => {
   });
 
   test("a paid entry has no refund button and opens the refund form for its event", async ({ page, context }) => {
-    // On CI's dev server this is often the first visit to /activity, the
-    // refund-request route and /refunds, and each compiles on demand. That
-    // alone has run past the default 45s.
     test.slow();
     await organiserLogin(page);
     const res = await page.request.patch(`/api/organiser/events/${EVENT_ID}`, {
@@ -208,7 +192,6 @@ test.describe("editing a published event", () => {
     await context.addCookies([{ name: "__e2e_bypass", value: "athlete", url: "http://localhost:3000" }]);
     await page.goto("/activity");
 
-    // Refunds live on the ticket the card opens (#552).
     await page
       .locator(`[data-testid="registration-entry"][data-event-id="${EVENT_ID}"]`)
       .getByTestId("event-card")
@@ -217,12 +200,10 @@ test.describe("editing a published event", () => {
     await expect(ticket.getByRole("link", { name: "Request a refund" })).toHaveAttribute("href", `/refunds?registration=${HARPER_ID}`);
     await expect(ticket.getByRole("button", { name: /Withdraw/ })).toHaveCount(0);
 
-    // The old route refuses a paid entry.
     const refused = await page.request.post(`/api/user/registrations/${HARPER_ID}/refund-request`);
     expect(refused.status()).toBe(409);
     expect((await prisma.registration.findUnique({ where: { id: HARPER_ID } }))?.status).toBe("CONFIRMED");
 
-    // The link opens the refund form with this entry already chosen.
     await ticket.getByRole("link", { name: "Request a refund" }).click();
     await expect(page).toHaveURL(/\/refunds/, { timeout: 30_000 });
     await expect(page.getByRole("combobox", { name: "Entry" })).toContainText("E2E Edit Refunds 10K");
@@ -233,8 +214,6 @@ test.describe("editing a published event", () => {
     const now = Date.now();
     await prisma.event.update({
       where: { id: EVENT_ID },
-      // The route re-derives the status from the local dates, so they must say
-      // "underway" too, not just the stored UTC instants.
       data: {
         status: "IN_PROGRESS",
         eventDate: isoDate(-1),

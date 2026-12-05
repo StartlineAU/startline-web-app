@@ -18,7 +18,6 @@ const bodySchema = z.object({
   reason: z.string().max(1000).optional(),
 });
 
-// GET — the edit waiting on a published event, for the admin preview.
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -30,7 +29,6 @@ export async function GET(
   return NextResponse.json({ revision: await pendingRevision(parsedParams.data.id) });
 }
 
-// POST — approve applies the queued edit. Reject leaves the live listing as it is.
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

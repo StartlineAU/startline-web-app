@@ -10,26 +10,6 @@ import {
   organiserNotificationRecipients,
 } from "@/lib/organiser-notification-recipients";
 
-/**
- * Cancelling an event (the replacement for deleting one that has entries).
- *
- * The rule is absolute: when an event is cancelled, every athlete gets back
- * everything they paid at checkout, the ticket price and the Startline booking
- * fee (Terms 3.5, 5.6, 8.2). There is no policy tier, cut-off or review step in
- * the way, and no state in which a paid entry is left unrefunded:
- *
- * - The event flips to CANCELLED under the same per-event lock checkout
- *   confirmations take, so a payment either landed before (and is flagged here)
- *   or lands after and is refused and refunded in full by the Stripe webhook.
- * - Each paid entry is flagged PENDING in the same transaction, then refunded:
- *   the first CANCEL_REFUNDS_PER_RUN straight away, the rest by the lifecycle
- *   worker's one-minute sweep (`app/api/internal/events/lifecycle`). A refund
- *   that fails is recorded FAILED with its reason and retried every
- *   CANCEL_REFUND_RETRY_GAP_MS until it succeeds.
- * - Startline returns its booking fee (refund_application_fee), so the
- *   organiser's transfer is reversed in full and it is not left paying a fee on
- *   sales it had to give back.
- */
 
 export type CancelActor = { role: "organiser" | "admin"; id: string };
 
@@ -44,45 +24,28 @@ export class CancelError extends Error {
   }
 }
 
-/** Statuses an event can be cancelled from. A finished event already happened. */
 export const CANCELLABLE_EVENT_STATUSES = ["DRAFT", "PENDING", "APPROVED", "IN_PROGRESS"] as const;
 
 export function canCancelEventStatus(status: string): boolean {
   return (CANCELLABLE_EVENT_STATUSES as readonly string[]).includes(status);
 }
 
-/** Entry statuses that still hold money or a place when the event is called off. */
 const HELD_STATUSES = ["CONFIRMED", "REFUND_REQUESTED"] as const;
 
 const CANCEL_REFUND_OPEN = ["PENDING", "FAILED"];
 
-/**
- * A failed refund waits this long before the sweep (every minute) tries it
- * again, so an entry that keeps failing is not sent to Stripe 60 times an hour.
- */
 export const CANCEL_REFUND_RETRY_GAP_MS = 15 * 60 * 1000;
 
-/**
- * Refunds attempted in one request. The cancel itself runs inside an HTTP
- * request with a platform timeout; whatever is past the cap stays PENDING
- * and the one-minute sweep carries on with it.
- */
 export const CANCEL_REFUNDS_PER_RUN = 10;
 
 export interface CancellationSummary {
-  /** Entries refunded in this run. */
   refunded: number;
-  /** Entries whose refund failed this run; the worker retries them. */
   failed: number;
-  /** Free or external entries released (nothing to refund). */
   released: number;
-  /** Cents refunded in this run. */
   refundedCents: number;
-  /** Entries still waiting for their refund after this run. */
   outstanding: number;
 }
 
-/** Rows a run may attempt now: never tried, or failed long enough ago. */
 function dueForRefund(eventId: string | undefined, now: Date, includeRecentFailures: boolean) {
   return {
     ...(eventId ? { eventId } : {}),
@@ -113,10 +76,6 @@ const owedSelect = {
   userId: true,
 } as const;
 
-/**
- * Cancel an event and refund everyone. Idempotent: cancelling an event that is
- * already cancelled just retries whatever refunds are still outstanding.
- */
 export async function cancelEvent(opts: {
   eventId: string;
   actor: CancelActor;
@@ -129,7 +88,6 @@ export async function cancelEvent(opts: {
   if (!event) throw new CancelError("Event not found.", 404, "NOT_FOUND");
 
   if (event.status === "CANCELLED") {
-    // Asked for by a person ("Retry now"), so failures go again straight away.
     const retry = await processCancellationRefunds(event.id, { includeRecentFailures: true });
     return { ...retry, released: 0, alreadyCancelled: true };
   }
@@ -145,8 +103,6 @@ export async function cancelEvent(opts: {
 
   const reason = opts.reason?.trim() || null;
 
-  // Who is owed what, worked out at the moment of cancelling, before any
-  // refund moves the rows. Used for the emails below.
   const owedByEntry = new Map<string, { email: string; userId: string | null; cents: number }>();
 
   const released = await prisma.$transaction(async (tx) => {
@@ -166,8 +122,6 @@ export async function cancelEvent(opts: {
       throw new CancelError("This event changed a moment ago. Refresh and try again.", 409, "STALE");
     }
 
-    // A paid entry is owed whatever it has not had back. That includes one
-    // already partly refunded under the change-of-mind policy.
     const paidEntries = await tx.registration.findMany({
       where: {
         eventId: event.id,
@@ -188,7 +142,6 @@ export async function cancelEvent(opts: {
       });
     }
 
-    // Free and external entries have nothing to refund. Their places go.
     const freeEntries = await tx.registration.findMany({
       where: { eventId: event.id, stripePaymentIntentId: null, status: { in: [...HELD_STATUSES] } },
       select: { id: true, athleteEmail: true, userId: true },
@@ -201,13 +154,10 @@ export async function cancelEvent(opts: {
       });
     }
 
-    // Refund tickets for this event are settled by the cancellation.
     await tx.supportTicket.updateMany({
       where: { eventId: event.id, requestType: "refund", status: { in: ["OPEN", "APPROVED"] } },
       data: {
         status: "REFUNDED",
-        // The amount is the cancellation refund's, issued per entry below, so
-        // refundCents stays empty rather than claiming a number not yet sent.
         refundType: "FULL",
         adminNote: "Event cancelled. Everything paid is refunded in full, booking fee included.",
       },
@@ -235,16 +185,9 @@ export async function cancelEvent(opts: {
   return { ...summary, released, alreadyCancelled: false };
 }
 
-/**
- * Refund every entry of a cancelled event that is still owed. Safe to run
- * any number of times, concurrently or not: each refund carries an
- * idempotency key and metadata naming the entry, and the row only moves once.
- * Never throws for a single entry; its failure is recorded for the next run.
- */
 export async function processCancellationRefunds(
   eventId: string,
   opts: {
-    /** Retry failures now, ignoring the retry gap. "Retry now" sets this. */
     includeRecentFailures?: boolean;
     limit?: number;
     now?: Date;
@@ -254,7 +197,6 @@ export async function processCancellationRefunds(
   const entries = await prisma.registration.findMany({
     where: dueForRefund(eventId, now, opts.includeRecentFailures ?? false),
     select: { ...owedSelect, cancelRefundStatus: true },
-    // Never-tried rows first, then the longest-waiting failures.
     orderBy: [{ cancelRefundAttemptAt: { sort: "asc", nulls: "first" } }, { createdAt: "asc" }],
     take: opts.limit ?? CANCEL_REFUNDS_PER_RUN,
   });
@@ -278,8 +220,6 @@ export async function processCancellationRefunds(
         (await refundEntryCharge({
           paymentIntentId: entry.stripePaymentIntentId,
           amountCents: owed,
-          // Distinct from the reviewed refund's key, so a top-up after a policy
-          // refund is not mistaken for that refund.
           idempotencyKey: `event-cancel-refund-${entry.id}`,
           refundApplicationFee: true,
           metadata: { registrationId: entry.id, reason: "event_cancelled" },
@@ -317,12 +257,6 @@ export async function processCancellationRefunds(
   return summary;
 }
 
-/**
- * A refund this entry already got for the cancellation, if one exists. Stripe
- * forgets an idempotency key after 24 hours, so a refund that succeeded at
- * Stripe but was never recorded here (the process died in between) would be
- * made a second time by a later retry. The metadata finds it instead.
- */
 async function findCancellationRefund(paymentIntentId: string, registrationId: string): Promise<string | null> {
   const refunds = await getStripe().refunds.list({ payment_intent: paymentIntentId, limit: 100 });
   const match = refunds.data.find(
@@ -335,11 +269,6 @@ async function findCancellationRefund(paymentIntentId: string, registrationId: s
   return match?.id ?? null;
 }
 
-/**
- * Cancelled events with a refund due now, for the worker's one-minute sweep.
- * A failure inside its retry gap does not count, so a stuck refund is retried
- * every CANCEL_REFUND_RETRY_GAP_MS, not every minute.
- */
 export async function eventsOwingCancellationRefunds(limit = 5, now: Date = new Date()): Promise<string[]> {
   const rows = await prisma.registration.findMany({
     where: dueForRefund(undefined, now, false),
@@ -350,12 +279,6 @@ export async function eventsOwingCancellationRefunds(limit = 5, now: Date = new 
   return rows.map((r) => r.eventId);
 }
 
-/**
- * What an admin's cancellation means for the organiser's entries and money,
- * for the email that tells them (#636). A cancellation refunds every athlete
- * everything they paid: the organiser's share comes back off their Stripe
- * balance, Startline returns its booking fee, and nothing is paid out.
- */
 export function organiserCancellationEffect(owed: { cents: number }[]): string {
   const paid = owed.filter((o) => o.cents > 0).length;
   const free = owed.length - paid;
@@ -372,10 +295,6 @@ export function organiserCancellationEffect(owed: { cents: number }[]): string {
   );
 }
 
-/**
- * Email the organisation that Startline cancelled its event. A required
- * notice: wantsNotification does not apply, unlike the optional ones.
- */
 async function emailOrganiserOfAdminCancel(input: {
   eventId: string;
   eventTitle: string;
@@ -411,7 +330,6 @@ async function notifyCancellation(input: {
   cancelledBy: "organiser" | "admin";
   owed: { email: string; userId: string | null; cents: number }[];
 }) {
-  // One email per address: a group booking's rows often share the buyer's.
   const byEmail = new Map<string, { to: string; cents: number }>();
   const byUser = new Map<string, number>();
   for (const o of input.owed) {
@@ -439,7 +357,6 @@ async function notifyCancellation(input: {
     });
   }
 
-  // A free event's entries are released, not refunded. A mixed event says both.
   const anyPaid = input.owed.some((o) => o.cents > 0);
   const anyFree = input.owed.some((o) => o.cents === 0);
   const effect = anyPaid
@@ -462,7 +379,6 @@ async function notifyCancellation(input: {
   });
 
   if (input.cancelledBy === "admin") {
-    // Caught on its own: a failure here must not stop the athletes' emails.
     await emailOrganiserOfAdminCancel(input).catch((err) =>
       console.error("Admin cancellation email to the organiser failed:", err),
     );
@@ -483,7 +399,6 @@ async function notifyCancellation(input: {
   );
 }
 
-/** What a cancellation would refund, for the confirm dialog. */
 export async function cancellationPreview(eventId: string): Promise<{ entries: number; paidEntries: number; refundCents: number }> {
   const rows = await prisma.registration.findMany({
     where: { eventId, status: { in: [...HELD_STATUSES, "REFUNDED"] } },

@@ -3,9 +3,6 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { ensureDatabaseUrl, organiserLogin } from "./helpers";
 
-// Start waves and bib numbers are opt-in per event (#566). A dedicated event
-// keeps these tests away from the seeded Apex Throwdown board, which the
-// race-management spec relies on having both features shared.
 ensureDatabaseUrl();
 
 const prisma = new PrismaClient({
@@ -17,7 +14,6 @@ const MANAGE = `/organiser/events/${EVENT_ID}/dashboard?panel=manage`;
 const TOM_EMAIL = "tom.whitfield@startline.test";
 const TOM_REG = "e2e-race-features-tom";
 
-// Sorted by name: Alice, Bea (already holds bib 2), Cara, Tom Whitfield.
 const ATHLETES = [
   { id: "e2e-race-features-alice", name: "Alice Archer", email: "alice.archer@example.com", bib: null },
   { id: "e2e-race-features-bea", name: "Bea Brennan", email: "bea.brennan@example.com", bib: "2" },
@@ -29,7 +25,6 @@ async function setModes(waveMode: "OFF" | "PRIVATE" | "SHARED", bibMode: "OFF" |
   await prisma.event.update({ where: { id: EVENT_ID }, data: { waveMode, bibMode } });
 }
 
-/** Tom's own bib, as the athlete activity API returns it to him. */
 async function tomsBibAsAthlete(request: APIRequestContext): Promise<string | null> {
   const res = await request.get("/api/user/registrations", {
     headers: { Cookie: "__e2e_bypass=member" },
@@ -41,11 +36,6 @@ async function tomsBibAsAthlete(request: APIRequestContext): Promise<string | nu
   return mine.bibNumber;
 }
 
-/**
- * Registrations hold their event with onDelete: Restrict, so the event can
- * only go once its entrants have. Deleting it alone failed silently, left the
- * row behind, and the retry's create then hit a duplicate key.
- */
 async function removeEvent() {
   await prisma.registration.deleteMany({ where: { eventId: EVENT_ID } });
   await prisma.event.deleteMany({ where: { id: EVENT_ID } });
@@ -122,21 +112,17 @@ test("an event without waves or bibs opens on the simple registrations list", as
   await organiserLogin(page);
   await page.goto(MANAGE);
 
-  // The first spec to open this dashboard pays for its cold compile.
   await expect(page.getByTestId("simple-roster")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Alice Archer")).toBeVisible();
   await expect(page.getByTestId("race-feature-card-waves")).toBeVisible();
   await expect(page.getByTestId("race-feature-card-bibs")).toBeVisible();
-  // "Confirmed N" was noise above a list that already shows everyone.
   await expect(page.getByText(/^confirmed \d+$/i)).toHaveCount(0);
 
-  // None of the race-day machinery shows until it is asked for.
   await expect(page.getByRole("button", { name: /manage waves/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /assign bibs/i })).toHaveCount(0);
   await expect(page.getByText(/needs a wave/i)).toHaveCount(0);
   await expect(page.getByText(/^Bibs$/)).toHaveCount(0);
 
-  // The event is free: nothing was paid, so there is nothing to refund.
   await expect(page.getByRole("button", { name: /^before race$/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /^refunds/i })).toHaveCount(0);
 });
@@ -151,7 +137,6 @@ test("set up bibs, then number the whole field in one go", async ({ page }) => {
 
   await page.getByRole("button", { name: /assign bibs/i }).click();
   const dialog = page.getByRole("dialog");
-  // Bea keeps #2, so the other three take 1, 3 and 4.
   await expect(dialog.getByTestId("assign-bibs-preview")).toHaveText("3 athletes will get bibs #1–#4.");
   await dialog.getByRole("button", { name: /^assign$/i }).click();
   await expect(dialog).toBeHidden();
@@ -214,13 +199,11 @@ test("turning bibs off hides them and keeps every number", async ({ page }) => {
   const tom = await prisma.registration.findUnique({ where: { id: TOM_REG }, select: { bibNumber: true } });
   expect(tom?.bibNumber).toBe("9");
 
-  // And the server refuses a bib write while the feature is off.
   const res = await page.request.patch(`/api/organiser/events/${EVENT_ID}/registrations`, {
     data: { registrations: [{ registrationId: TOM_REG, bibNumber: "10" }] },
   });
   expect(res.status()).toBe(409);
 
-  // Turning it back on brings the number straight back.
   await page.getByRole("button", { name: /set up bib numbers/i }).click();
   await expect(page.getByTestId("simple-roster").getByText("#9")).toBeVisible();
 });
@@ -242,11 +225,9 @@ test("once the event has started, Enter results is the main action and opens Aft
   await organiserLogin(page);
   await page.goto(`/organiser/events/${EVENT_ID}/dashboard`);
 
-  // The primary action comes first in the header.
   const header = page.getByRole("button", { name: /^(enter results|manage registrations)$/i });
   await expect(header.first()).toHaveText(/enter results/i);
 
-  // Manage registrations also opens on After race while the event is running.
   await page.goto(`/organiser/events/${EVENT_ID}/dashboard?panel=manage`);
   await expect(page.getByText(/^results/i).first()).toBeVisible();
   await expect(page.getByTestId("simple-roster")).toHaveCount(0);
@@ -265,7 +246,6 @@ test("an organiser can add a division the event was missing while entering a res
   await row.getByRole("button", { name: /add result|edit result/i }).click();
 
   const dialog = page.getByRole("dialog");
-  // The entry starts on its ticket name, which isn't one of the event's divisions.
   await expect(dialog.getByRole("button", { name: "Division", exact: true })).toHaveText(/General \(not an event division\)/);
   await dialog.getByRole("button", { name: "Division", exact: true }).click();
   await dialog.getByRole("option", { name: "+ Add a division" }).click();

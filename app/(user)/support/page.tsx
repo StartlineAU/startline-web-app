@@ -1,10 +1,5 @@
 import { redirect } from "next/navigation";
 
-/**
- * The old Support address. Refunds are the only thing it ever handled, so it
- * now lives at `/refunds`; links in emails already sent still land here, with
- * the entry or event they were for.
- */
 export default async function SupportRedirect({
   searchParams,
 }: {

@@ -13,7 +13,6 @@ vi.mock("@/lib/organiser-api-auth", () => ({
   requireOrganiser: async () => ({ error: null, session: await mocks.session() }),
 }));
 vi.mock("@/lib/amplify-server", () => ({ getServerSession: vi.fn() }));
-// The real-place check (#530) has its own tests; here the geocoder is out of reach.
 vi.mock("@/lib/geocode", () => ({ geocodeLookup: async () => ({ status: "unavailable" }) }));
 vi.mock("@/lib/prisma", () => {
   const client: Record<string, unknown> = {
@@ -37,12 +36,8 @@ import { POST } from "@/app/api/organiser/events/route";
 
 const ABN = "51824753556";
 
-// Relative to today: the route persists the status the event should have right
-// now (lib/event-lifecycle.ts), so a fixed date eventually falls into the past
-// and every APPROVED assertion turns into ARCHIVED.
 const upcoming = () => format(addDays(new Date(), 30), "yyyy-MM-dd");
 
-// A payload complete enough to pass the submit-time required-field check.
 const payload = (over: Record<string, unknown> = {}) => ({
   title: "Trail Half", discipline: "running", eventDate: upcoming(),
   startTime: "07:00", address: "Aughtie Dr, Albert Park", city: "Melbourne", state: "VIC",
@@ -70,8 +65,6 @@ beforeEach(() => {
 });
 
 describe("POST /api/organiser/events — submitting without an ABN", () => {
-  // The whole point of the change: the organiser reaches the end of the wizard
-  // and their work is saved, instead of being refused after five steps.
   it("saves the event instead of rejecting the submission", async () => {
     mocks.organiserFindUnique.mockResolvedValue({ abn: null });
 
@@ -90,8 +83,6 @@ describe("POST /api/organiser/events — submitting without an ABN", () => {
     expect(body.notice).toContain("ABN");
   });
 
-  // Without this a verified organiser would publish a paid listing with no ABN
-  // and no admin would ever see it, which is the outcome the rule prevents.
   it("withholds auto-approval from a verified organiser", async () => {
     mocks.organiserFindUnique.mockResolvedValue({ abn: null });
 
@@ -115,8 +106,6 @@ describe("POST /api/organiser/events — submitting without an ABN", () => {
     expect(statusOf()).toBe("PENDING");
   });
 
-  // External registration takes no money through Startline, so no ABN is needed
-  // and the organiser's verified status alone decides.
   it("ignores a missing ABN for externally-registered events", async () => {
     mocks.organiserFindUnique.mockResolvedValue({ abn: null });
 
@@ -127,8 +116,6 @@ describe("POST /api/organiser/events — submitting without an ABN", () => {
 
     expect(statusOf()).toBe("APPROVED");
     expect((await res.json()).abnRequired).toBeUndefined();
-    // The route looks the organiser up again to notify followers, so assert on
-    // the ABN read specifically rather than on the mock being untouched.
     expect(mocks.organiserFindUnique).not.toHaveBeenCalledWith(
       expect.objectContaining({ select: { abn: true } }),
     );

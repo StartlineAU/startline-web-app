@@ -21,9 +21,6 @@ const reportSchema = z
     message: "Tell us what is wrong with this review.",
   });
 
-// POST /api/public/review/[id]/report — flag a review for moderation. Reported
-// reviews are not auto-hidden; they surface in the admin Reported tab and every
-// admin is emailed.
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

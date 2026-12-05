@@ -5,11 +5,6 @@ import { rateLimit } from "@/lib/rate-limit";
 import { idParams } from "@/lib/schemas";
 import { entryPaidCents } from "@/lib/stripe-refunds";
 
-// POST — cancel a FREE entry from the athlete's own account.
-//
-// A paid entry is not refunded from here. Refunds are raised through Support
-// (`/refunds`), decided by the organiser and issued by Startline.
-// Idempotent, so a double click (or a jumpy connection) never errors.
 export async function POST(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -39,7 +34,6 @@ export async function POST(
     },
   });
 
-  // Scope strictly to the caller's own entry — by user link or matching email.
   const isOwner =
     !!registration &&
     (registration.userId === session.sub ||
@@ -58,7 +52,6 @@ export async function POST(
     );
   }
 
-  // A paid entry goes through Support. Only a free entry is cancelled here.
   const paidCents = entryPaidCents(registration);
   if (paidCents > 0) {
     return NextResponse.json(
@@ -67,7 +60,6 @@ export async function POST(
     );
   }
 
-  // Once the race has been run there is nothing to cancel — the spot was used.
   const today = new Date().toISOString().slice(0, 10);
   if (registration.event.eventDate < today) {
     return NextResponse.json(
@@ -76,8 +68,6 @@ export async function POST(
     );
   }
 
-  // Conditional on the status read above: an admin refund that lands between
-  // the read and this write must not be overwritten.
   const claimed = await prisma.registration.updateMany({
     where: { id, status: "CONFIRMED" },
     data: {
@@ -95,8 +85,6 @@ export async function POST(
     );
   }
 
-  // Tell every member of the organiser in-app. Best-effort: the cancellation flag
-  // is what matters, so a notification failure must never fail the request.
   try {
     const memberIds = await prisma.organiserMember.findMany({
       where: { organiserId: registration.event.organiser.id },
@@ -114,7 +102,6 @@ export async function POST(
       })),
     });
   } catch {
-    // Swallowed on purpose — see above.
   }
 
   return NextResponse.json({ status: "REFUND_REQUESTED", refundPercent: 0, refundAmountCents: 0 });

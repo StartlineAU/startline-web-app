@@ -3,9 +3,6 @@ import prisma from "@/lib/prisma";
 import { getUserSession } from "@/lib/amplify-server";
 import { organiserIdParams } from "@/lib/schemas";
 
-// GET /api/public/reviews/[organiserId]/mine — the current user's own review of
-// this organiser (if any), so the client can offer "edit" instead of a second
-// create. Returns { review: null } when signed out or no review exists.
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ organiserId: string }> },

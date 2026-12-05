@@ -12,7 +12,6 @@ import FormSelect from "@/components/ui/FormSelect";
 import { formatFinishMinutes } from "@/lib/registration-form";
 import { capacityState, previewMove } from "@/lib/wave-capacity";
 
-/** Wave start times: HH:MM AM/PM (zero-padded), matching the design playbook. */
 function formatWaveStartTime(timeString: string): string {
   const [hours, minutes = "00"] = timeString.split(":");
   const hour = parseInt(hours, 10);
@@ -22,7 +21,6 @@ function formatWaveStartTime(timeString: string): string {
   return `${String(hour12).padStart(2, "0")}:${minutes.slice(0, 2)} ${ampm}`;
 }
 
-/** Wave rule chips for the header; separate so they wrap cleanly on small screens. */
 function waveRuleParts(w: BoardWave): string[] {
   const parts: string[] = [];
   if (w.finishMin != null || w.finishMax != null) {
@@ -62,28 +60,20 @@ export interface BoardAthlete {
   waveId: string | null;
   bibNumber: string | null;
   medicalNotes: string | null;
-  /** Set when the athlete has checked themselves in. */
   checkedInAt: string | null;
-  /** Estimated finish as "h:mm", when known. */
   finishLabel?: string | null;
   gender?: string | null;
   age?: number | null;
-  /** Why auto-sort left them out of every wave (unassigned only). */
   unassignedReason?: string | null;
-  /** Team entry: the team's name. The team moves between waves together. */
   teamName?: string | null;
 }
 
 interface Props {
   waves: BoardWave[];
-  /** Confirmed athletes only; waves are for paid, registered athletes. */
   athletes: BoardAthlete[];
-  /** False while bib numbers are turned off for the event (#566). */
   showBibs?: boolean;
-  /** Buttons that sit beside the search field (manage waves, assign bibs, export). */
   actions?: ReactNode;
   onEdit: (athleteId: string) => void;
-  /** Opens Remove from event for this athlete (#571). */
   onRemove?: (athleteId: string) => void;
   onMove: (
     ids: string[],
@@ -93,9 +83,7 @@ interface Props {
 
 const UNASSIGNED = "__unassigned__";
 const PAGE = 25;
-/** How close to the viewport edge a drag must get before the page scrolls. */
 const EDGE_PX = 84;
-/** Peak auto-scroll speed, in px per animation frame, right at the edge. */
 const EDGE_SPEED = 20;
 
 const CAP_STYLE = {
@@ -116,9 +104,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
 
-  // ── Drag and drop ──────────────────────────────────────────────────────────
-  // Grab a row (or a checked group) and drop it onto a wave. Pointer events drive
-  // the mechanics; anime.js drives the motion (lift, settle, spring-back, pulse).
   const waveRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const chipRefs = useRef<Map<string, HTMLElement>>(new Map());
   const ghostRef = useRef<HTMLDivElement>(null);
@@ -126,8 +111,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
   const pointerRef = useRef({ x: 0, y: 0 });
   const [ghost, setGhost] = useState<{ ids: string[]; label: string } | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  // Keyboard equivalent of the drag: pick an athlete up, arrow between waves,
-  // Enter to drop. A pointer-only handle would be unusable without a mouse.
   const [keyMove, setKeyMove] = useState<{ ids: string[]; label: string; index: number } | null>(null);
 
   const placeGhost = (x: number, y: number) => {
@@ -137,7 +120,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
     el.style.transform = `translate3d(${x + 14}px, ${y + 8}px, 0)`;
   };
 
-  // Athletes grouped by wave id (UNASSIGNED bucket for those with no wave).
   const byWave = useMemo(() => {
     const map = new Map<string, BoardAthlete[]>();
     map.set(UNASSIGNED, []);
@@ -154,8 +136,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
 
   const assignedCount = (waveId: string) => byWave.get(waveId)?.length ?? 0;
 
-  // Flat search results across every wave; allocation is the job, so search must
-  // find an athlete wherever they currently sit.
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return null;
@@ -195,8 +175,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
       return next;
     });
 
-  // Over-capacity preview for the chosen destination, excluding any selected
-  // athletes already in it (they don't add to the count).
   const movePreview = useMemo(() => {
     if (!dest || dest === UNASSIGNED) return null;
     const wave = waves.find((w) => w.id === dest);
@@ -207,7 +185,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
     return { wave, ...previewMove({ destCapacity: wave.capacity, destAssignedNow: alreadyIn, movingCount: movingIn }) };
   }, [dest, selected, athletes, waves]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Shared optimistic move (via the parent), with a friendly result message.
   const applyMove = async (ids: string[], destWaveId: string | null, clearSel: boolean) => {
     setError("");
     setMsg("");
@@ -236,7 +213,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
   const showMore = (waveId: string) =>
     setShown((s) => ({ ...s, [waveId]: (s[waveId] ?? PAGE) + PAGE }));
 
-  // Which wave container (or the Unassigned bucket) sits under the pointer.
   const hitTest = (x: number, y: number): string | null => {
     for (const [id, el] of waveRefs.current) {
       const r = el.getBoundingClientRect();
@@ -250,9 +226,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
     if (chip) animate(chip, { scale: [1, 1.35, 1], duration: 500, ease: "outElastic(1, .6)" });
   };
 
-  // Begin a drag from a row handle. Drags the checked group if the row is part of
-  // the selection, otherwise just that one athlete. Ghost is portaled to body so
-  // page-level transforms (e.g. .page-in) don't trap position:fixed.
   const startDrag = (e: React.PointerEvent, athleteId: string) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -268,10 +241,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
       if (t !== dropTargetRef.current) { dropTargetRef.current = t; setDropTarget(t); }
     };
 
-    // The board is taller than the viewport as soon as an event has a few waves,
-    // so without edge auto-scroll the waves below the fold simply cannot be
-    // dropped into — the pointer runs out of screen and the athlete lands in
-    // whichever wave happened to be at the bottom edge.
     let raf: number | null = null;
     const stopEdgeScroll = () => {
       if (raf != null) { cancelAnimationFrame(raf); raf = null; }
@@ -322,8 +291,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
         target !== null &&
         athletes.filter((a) => ids.includes(a.id)).some((a) => a.waveId !== destWaveId);
 
-      // Remove the ghost on a timer so cleanup never depends on an animation
-      // callback firing (it isn't always reliable in headless/background tabs).
       const removeGhost = () => setGhost(null);
       if (willChange && el) {
         const r = waveRefs.current.get(target)!.getBoundingClientRect();
@@ -346,8 +313,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
     window.addEventListener("pointerup", up);
   };
 
-  // Every drop zone in board order, so arrow keys walk the same path the pointer
-  // would. Unassigned sits first, matching the rendered layout.
   const groupOrder = useMemo(() => [UNASSIGNED, ...waves.map((w) => w.id)], [waves]);
   const groupLabel = (groupId: string) =>
     groupId === UNASSIGNED ? "Unassigned" : waves.find((w) => w.id === groupId)?.label ?? "Unknown";
@@ -518,7 +483,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
     );
   };
 
-  // A single wave (or the Unassigned bucket) as a disclosure row.
   const renderWaveGroup = (
     waveId: string,
     label: string,
@@ -536,8 +500,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
     const state = waveId === UNASSIGNED ? "normal" : capacityState(list.length, capacity ?? null);
     const isDropTarget =
       dropTarget === waveId || (!!keyMove && groupOrder[keyMove.index] === waveId);
-    // Athletes with no wave need the organiser's attention, so the bucket takes
-    // the amber "needs action" treatment until it is empty.
     const needsAction = waveId === UNASSIGNED && list.length > 0;
     const headerParts = [
       label,
@@ -687,7 +649,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
         <p className={`text-[13px] ${error ? "text-red-300" : "text-muted-light"}`}>{error || msg}</p>
       )}
 
-      {/* Keyboard move: spoken to screen readers, and shown for sighted keyboard users. */}
       <p aria-live="assertive" className="sr-only">
         {keyMove
           ? `Moving ${keyMove.label}. Target wave ${groupLabel(groupOrder[keyMove.index])}. Press Enter to drop, Escape to cancel.`
@@ -724,7 +685,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
         </div>
       )}
 
-      {/* Bulk action bar */}
       {selected.size > 0 && (
         <div className="sticky bottom-4 z-10 flex flex-col sm:flex-row sm:items-center gap-3 bg-dark-light border border-primary/30 rounded-xl px-4 py-3 shadow-machined">
           <span className="font-headline text-[12px] font-bold uppercase tracking-widest text-light shrink-0">
@@ -761,9 +721,6 @@ export default function WaveAllocationBoard({ waves, athletes, showBibs = true, 
         </div>
       )}
 
-      {/* Drag ghost on document.body — avoids .page-in transform trapping fixed pos.
-          A ghost only exists once a pointer drag has started, so this never runs
-          during SSR and needs no mounted guard. */}
       {ghost && createPortal(
         <div
           ref={(el) => {

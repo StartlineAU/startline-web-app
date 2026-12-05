@@ -16,7 +16,6 @@ interface OrderSummaryProps {
   lines: OrderLine[];
   feeLine?: OrderLine | null;
   totalLabel: string | null;
-  /** A free RSVP never goes near Stripe, so it must not promise a payment. */
   free?: boolean;
 }
 

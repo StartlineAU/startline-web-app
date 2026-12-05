@@ -17,9 +17,6 @@ import { useDragPosition } from "@/hooks/useDragPosition";
 const linkBtnCls = "font-headline text-[11px] font-bold uppercase tracking-widest text-muted hover:text-light flex items-center gap-1 transition-colors disabled:opacity-40";
 const Dot = () => <span className="text-white/20 text-xs">·</span>;
 
-// ── ImageEditor ─────────────────────────────────────────────────────────────
-// The cover and the logo are the same control at two shapes: pick a file, then
-// optionally drag the picture to choose which part shows (useDragPosition).
 
 function ImageEditor({
   shape, imageUrl, position, placeholder, uploading, hint,
@@ -101,7 +98,6 @@ function ImageEditor({
     : <div className="flex items-start gap-4">{frame}{actions}</div>;
 }
 
-// ── Organisation profile form ───────────────────────────────────────────────
 
 interface ProfileForm {
   orgName: string; bio: string; contactName: string;
@@ -133,14 +129,11 @@ export default function OrganisationSection() {
   const [saved,     setSaved]     = useState(false);
   const [error,     setError]     = useState("");
   const [uploading, setUploading] = useState<"logo" | "cover" | null>(null);
-  // Only an owner can change the contact email; the server enforces it too.
   const [isOwner,   setIsOwner]   = useState(false);
   const logoRef  = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    // A late reply must not land on top of what has been typed since: in
-    // development the effect runs twice, and the second fetch did exactly that.
     let cancelled = false;
     fetch("/api/organiser/profile")
       .then(r => r.ok ? r.json() : null)
@@ -177,8 +170,6 @@ export default function OrganisationSection() {
     setTimeout(() => setSaved(false), 2500);
   };
 
-  // Images save on their own, the moment they change, and leave the text
-  // fields alone until Save is pressed.
   const saveImage = async (fields: Partial<ImageFields>, failure: string) => {
     setError("");
     try {
@@ -261,7 +252,6 @@ export default function OrganisationSection() {
     >
       <div className="space-y-8">
 
-        {/* Photos */}
         <div>
           <GroupHeading>Photos</GroupHeading>
           <div className="mb-5">
@@ -298,7 +288,6 @@ export default function OrganisationSection() {
           </div>
         </div>
 
-        {/* Organisation */}
         <div>
           <GroupHeading>Organisation</GroupHeading>
           <div className="space-y-4">
@@ -316,7 +305,6 @@ export default function OrganisationSection() {
           </div>
         </div>
 
-        {/* Contact */}
         <div>
           <GroupHeading>Contact</GroupHeading>
           <div className="space-y-4">
@@ -349,8 +337,6 @@ export default function OrganisationSection() {
             </div>
           </div>
 
-          {/* Organisers asked to choose what athletes see. Phone starts off: it
-              is often someone's own mobile. Saved with the fields above. */}
           <div className="mt-5 border border-dark-lighter rounded-lg p-4" data-testid="contact-visibility">
             <div className="font-headline text-[12px] font-bold uppercase tracking-widest text-muted-light">Shown to athletes</div>
             <p className="text-[11px] text-muted-dark mt-0.5 mb-2">

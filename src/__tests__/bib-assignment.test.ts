@@ -70,7 +70,6 @@ describe("assignSequentialBibs", () => {
       onlyWithoutBib: false,
       taken: new Set(),
     });
-    // Mia's old bib 5 is still in occupied from candidates, but she gets a new one
     expect(result.map((r) => r.registrationId)).toEqual(["a", "c"]);
     expect(result[0].bibNumber).toBe("10");
     expect(result[1].bibNumber).toBe("11");

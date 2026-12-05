@@ -37,8 +37,6 @@ export default function PersonalDetailsSection() {
   const [error,  setError]  = useState("");
 
   useEffect(() => {
-    // A late reply must not land on top of what has been typed since: in
-    // development the effect runs twice, and the second fetch did exactly that.
     let cancelled = false;
     fetch("/api/user/profile")
       .then(r => (r.ok ? r.json() : null))
@@ -65,7 +63,6 @@ export default function PersonalDetailsSection() {
     setSaving(true);
     setError("");
     try {
-      // Only these fields are sent, so the public profile is left as it is.
       const res = await fetch("/api/user/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -83,8 +80,6 @@ export default function PersonalDetailsSection() {
         setError(data.error || "Could not save your details.");
         return;
       }
-      // Server-rendered pages show the name too (the profile header falls
-      // back to it), so re-render them as the profile section does.
       router.refresh();
       notifyProfileSaved();
       setSaved(true);

@@ -2,16 +2,10 @@
 
 export type ClientErrorVia = "boundary" | "global-boundary" | "window-error" | "unhandled-rejection";
 
-/** Per page load, so a render loop cannot send hundreds of reports. */
 const MAX_REPORTS_PER_PAGE = 5;
 let sent = 0;
 const seen = new Set<string>();
 
-/**
- * Send a browser error to /api/client-errors. Never throws: reporting an error
- * must not become a second one. keepalive lets the request finish while the
- * page navigates away.
- */
 export function reportClientError(error: unknown, via: ClientErrorVia): void {
   try {
     if (typeof window === "undefined" || sent >= MAX_REPORTS_PER_PAGE) return;
@@ -40,6 +34,5 @@ export function reportClientError(error: unknown, via: ClientErrorVia): void {
       keepalive: true,
     }).catch(() => {});
   } catch {
-    /* reporting is best-effort */
   }
 }

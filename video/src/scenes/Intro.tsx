@@ -31,7 +31,6 @@ export const IntroScene: React.FC<{ durationInFrames: number }> = ({ durationInF
         overflow: 'hidden',
       }}
     >
-      {/* Radial lime glow */}
       <div
         style={{
           position: 'absolute',
@@ -41,7 +40,6 @@ export const IntroScene: React.FC<{ durationInFrames: number }> = ({ durationInF
         }}
       />
 
-      {/* Scan-grid overlay */}
       <div
         style={{
           position: 'absolute',
@@ -55,7 +53,6 @@ export const IntroScene: React.FC<{ durationInFrames: number }> = ({ durationInF
         }}
       />
 
-      {/* Content */}
       <div
         style={{
           display: 'flex',
@@ -67,7 +64,6 @@ export const IntroScene: React.FC<{ durationInFrames: number }> = ({ durationInF
           zIndex: 1,
         }}
       >
-        {/* Logo mark + wordmark */}
         <div
           style={{
             display: 'flex',
@@ -78,7 +74,6 @@ export const IntroScene: React.FC<{ durationInFrames: number }> = ({ durationInF
             opacity: logo.opacity,
           }}
         >
-          {/* Geometric mark */}
           <div
             style={{
               width: 52,
@@ -119,7 +114,6 @@ export const IntroScene: React.FC<{ durationInFrames: number }> = ({ durationInF
           </span>
         </div>
 
-        {/* Tag label */}
         <div
           style={{
             fontFamily: FONT_HEADLINE,
@@ -135,7 +129,6 @@ export const IntroScene: React.FC<{ durationInFrames: number }> = ({ durationInF
           Australia&apos;s Competitive Fitness Calendar
         </div>
 
-        {/* Headline */}
         <div
           style={{
             fontFamily: FONT_HEADLINE,
@@ -168,7 +161,6 @@ export const IntroScene: React.FC<{ durationInFrames: number }> = ({ durationInF
           </div>
         </div>
 
-        {/* Subtitle */}
         <p
           style={{
             fontFamily: FONT_BODY,
@@ -186,7 +178,6 @@ export const IntroScene: React.FC<{ durationInFrames: number }> = ({ durationInF
           everything from one organiser portal.
         </p>
 
-        {/* Discipline pills */}
         <div style={{ display: 'flex', gap: 12 }}>
           {[
             { label: 'CrossFit',  delay: pill1 },

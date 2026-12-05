@@ -1,9 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// Issue #321: admins asked to be emailed, personally, whenever an organiser
-// lists an event that needs review, and to land on a preview of it.
-// Issue #337: recipients are resolved from the Cognito admins group, so an
-// admin who has never signed in to the admin portal is still reached.
 
 const mocks = vi.hoisted(() => ({
   event: { findUnique: vi.fn() },

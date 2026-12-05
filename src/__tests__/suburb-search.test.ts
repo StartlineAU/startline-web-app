@@ -17,7 +17,6 @@ const resolve = resolvePlace as ReturnType<typeof vi.fn>;
 const call = (q: string, extra = "") =>
   GET(new NextRequest(`http://localhost:3000/api/events/suburbs?q=${encodeURIComponent(q)}${extra}`));
 
-// Sydney hosts three, Newcastle one (~115 km north), Perth one (a continent away).
 const EVENTS = [
   { city: "Sydney", state: "nsw", venue: "Bondi Beach", latitude: -33.8688, longitude: 151.2093 },
   { city: "Sydney", state: "nsw", venue: "Mrs Macquaries Chair", latitude: -33.8688, longitude: 151.2093 },
@@ -58,7 +57,6 @@ describe("GET /api/events/suburbs", () => {
   });
 
   it("falls back to the nearest hosting suburbs when nothing matches by name", async () => {
-    // Parramatta hosts no events but sits ~23 km west of Sydney.
     resolve.mockResolvedValue({ result: { latitude: -33.815, longitude: 151.0, city: "Parramatta" }, choices: [] });
 
     const body = await (await call("parramatta")).json();
@@ -67,7 +65,6 @@ describe("GET /api/events/suburbs", () => {
     expect(body.searched).toBe("Parramatta");
     expect(body.results[0].city).toBe("Sydney");
     expect(body.results[0].distanceKm).toBeLessThan(40);
-    // Perth is thousands of km away and must not be offered as "nearby".
     expect(body.results.map((r: { city: string }) => r.city)).not.toContain("Perth");
   });
 
@@ -104,8 +101,6 @@ describe("GET /api/events/suburbs", () => {
   });
 
   it("matches a suburb held in the venue, not just the city", async () => {
-    // Events record a metro city plus a venue; the suburb usually lives in the
-    // venue, so "bondi" must find the Sydney events at Bondi Beach.
     const body = await (await call("bondi")).json();
 
     expect(body.nearby).toBe(false);
@@ -118,7 +113,6 @@ describe("GET /api/events/suburbs", () => {
   it("lists city matches ahead of venue matches", async () => {
     const body = await (await call("newcastle")).json();
 
-    // The city row carries no venue; the venue row names the venue it matched.
     expect(body.results[0]).toEqual({ city: "Newcastle", state: "nsw", eventCount: 1 });
     expect(body.results.slice(1).every((r: { venue?: string }) => r.venue)).toBe(true);
   });
@@ -130,8 +124,6 @@ describe("GET /api/events/suburbs", () => {
   });
 
   it("counts only events matching the event field's discipline", async () => {
-    // Sydney hosts three, but only the running one should be counted or offered
-    // once the event field is filtered to running.
     findMany.mockResolvedValue([
       { city: "Sydney", state: "nsw", venue: "Bondi Beach", categories: ["10K"], latitude: -33.8, longitude: 151.2 },
     ]);
@@ -153,8 +145,6 @@ describe("GET /api/events/suburbs", () => {
   });
 
   it("stops offering a suburb whose only events the event filter excludes", async () => {
-    // The reported case: a cycling-only venue must not be offered, nor counted,
-    // while the event field is set to a running division.
     findMany.mockResolvedValue([
       { city: "Melbourne", state: "vic", venue: "Albert Park Circuit", categories: ["100K"], latitude: -37.8, longitude: 144.9 },
     ]);

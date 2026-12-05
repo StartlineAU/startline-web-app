@@ -26,13 +26,6 @@ function cognitoName(error: unknown): string {
   return error instanceof Error ? error.name : "";
 }
 
-/**
- * Turns the authenticator app off after the person proves the password and
- * spends a recovery code. The password is checked by Cognito (the same
- * ADMIN_USER_PASSWORD_AUTH flow as the Settings step-up); the code is checked
- * here, because Cognito has no API for a recovery code. Both are needed: the
- * password alone is what the second factor exists to protect.
- */
 export async function resetAuthenticatorWithRecoveryCode({
   email,
   password,
@@ -60,8 +53,6 @@ export async function resetAuthenticatorWithRecoveryCode({
     throw error;
   }
 
-  // Not an authenticator challenge means TOTP is not what is blocking this
-  // account, so there is nothing to recover and nothing to reveal.
   if (challenge.ChallengeName !== "SOFTWARE_TOKEN_MFA") {
     return { kind: "bad-credentials" };
   }
@@ -83,7 +74,6 @@ export async function resetAuthenticatorWithRecoveryCode({
   const match = user.recoveryCodeRows.find((row) => row.codeHash === matchedHash);
   if (!match) return { kind: "bad-code" };
 
-  // One use only. A second request with the same code finds usedAt set.
   const spent = await prisma.recoveryCode.updateMany({
     where: { id: match.id, usedAt: null },
     data: { usedAt: new Date() },
@@ -103,7 +93,6 @@ export async function resetAuthenticatorWithRecoveryCode({
   return { kind: "reset" };
 }
 
-/** Replaces any earlier codes, so only the newest sheet works. */
 export async function issueRecoveryCodes(userId: string): Promise<string[]> {
   const codes = generateRecoveryCodes();
   await prisma.$transaction([

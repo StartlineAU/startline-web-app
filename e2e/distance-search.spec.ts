@@ -32,7 +32,6 @@ async function stubResolveChoices(page: Page, choices: Array<{ label: string; ci
   });
 }
 
-/** Make the browser's location request fail with one GeolocationPositionError code. */
 async function stubGeolocationFailure(page: Page, code: 1 | 2 | 3) {
   await page.addInitScript((errorCode) => {
     Object.defineProperty(navigator, "geolocation", {
@@ -67,11 +66,8 @@ test.describe("distance-based search", () => {
 
     await searchWhere(page, "Sydney");
 
-    // Distance badges appear once geocoding succeeds.
     await expect(page.locator('[data-testid="event-distance"]').first()).toBeVisible({ timeout: 10000 });
 
-    // Sydney events are all near the origin — badges read like "0km away".
-    // Poll the settled list instead of snapshotting allTextContents mid-render.
     await expect
       .poll(async () => {
         const texts = await page.locator('[data-testid="event-distance"]').allTextContents();
@@ -98,7 +94,6 @@ test.describe("distance-based search", () => {
 
     await searchWhere(page, "Sydney");
 
-    // No distance badges (geocode returned nothing), but substring filtering still applies.
     await expect(page.locator('[data-testid="event-distance"]').first()).toHaveCount(0);
     await expect(page.getByText(/Sydney Harbour 10K/).first()).toBeVisible();
   });
@@ -111,7 +106,6 @@ test.describe("distance-based search", () => {
     await searchWhere(page, "zzz-no-such-place");
 
     await expect(page.getByText("No events matched your search.").first()).toBeVisible({ timeout: 10000 });
-    // A dead end is no use: the empty state falls back to the whole listing.
     await expect(page.getByText("All events").first()).toBeVisible({ timeout: 10000 });
     await expect(page.locator('a[href^="/events/"]').first()).toBeVisible();
   });
@@ -124,14 +118,10 @@ test.describe("distance-based search", () => {
 
     await searchWhere(page, "Perth");
 
-    // The radius cap is dropped for geocoded search — events still appear,
-    // sorted closest-first, with a "closest events" heading.
     await expect(page.locator('[data-testid="event-distance"]').first()).toBeVisible({ timeout: 10000 });
     await expect(page.getByText(/closest event/i).first()).toBeVisible();
   });
 
-  // #352: a suburb with no events of its own still produces the closest events,
-  // ordered by distance, once the visitor has chosen the right state.
   test("a no-event suburb with an explicit state sorts events by distance", async ({ page }) => {
     const ST_KILDA = { latitude: -37.8679, longitude: 144.9811 };
     await stubResolve(page, ST_KILDA);
@@ -146,8 +136,6 @@ test.describe("distance-based search", () => {
     await expect(page.getByText(/closest events to St Kilda/i).first()).toBeVisible({ timeout: 10000 });
     await expect
       .poll(async () => {
-        // The map tab keeps a hidden copy of the card list mounted, so only the
-        // visible list is in distance order.
         const texts = await page
           .locator('[data-testid="event-distance"]')
           .filter({ visible: true })
@@ -159,8 +147,6 @@ test.describe("distance-based search", () => {
       .toBe(true);
   });
 
-  // #352: "St Kilda" exists in QLD, SA and Victoria. Picking the first result
-  // sent Melbourne searches to Queensland.
   test("an ambiguous suburb asks for a state before running the search", async ({ page }) => {
     const choices = [
       { label: "St Kilda, QLD 4671, Australia", city: "St Kilda", stateCode: "qld", stateName: "Queensland" },
@@ -168,8 +154,6 @@ test.describe("distance-based search", () => {
       { label: "St Kilda, Melbourne, VIC 3182, Australia", city: "Melbourne", stateCode: "vic", stateName: "Victoria" },
     ];
     await stubResolveChoices(page, choices);
-    // Keep the parent's Enter path deterministic: the typeahead has not loaded
-    // by the time Enter is pressed, so the listing itself must ask for a choice.
     await page.route("**/api/events/suburbs**", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       await route.fulfill({ json: { nearby: false, results: [], choices } });
@@ -205,7 +189,6 @@ test.describe("distance-based search", () => {
     const vic = page.getByTestId("place-choice").filter({ hasText: "Melbourne, VIC 3182" });
     await expect(vic).toBeVisible({ timeout: 10000 });
 
-    // Enter with the choice list open must not silently pick one.
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("where-choices")).toHaveCount(0);
     await expect(page.locator('[data-testid="event-distance"]')).toHaveCount(0);
@@ -260,7 +243,6 @@ test.describe("distance-based search", () => {
     await searchWhere(page, "Sydney");
     await expect(page.locator('[data-testid="event-distance"]').first()).toBeVisible({ timeout: 10000 });
 
-    // Clear the input via the X button.
     await page.getByRole("button", { name: "Clear where" }).first().click();
     await expect(page.locator('[data-testid="event-distance"]').first()).toHaveCount(0);
     await expect(page.getByText(/events found/i).first()).toBeVisible();
@@ -275,13 +257,9 @@ test.describe("distance-based search", () => {
 
     await page.getByRole("button", { name: "Use my current location" }).first().click();
 
-    // GPS resolves to the device position — distance badges appear.
     await expect(page.locator('[data-testid="event-distance"]').first()).toBeVisible({ timeout: 10000 });
   });
 
-  // #352: a failed locate from the home page used to blank the Where field with
-  // no explanation. The home button hands off to the listing, so testing the
-  // handoff also covers the auto-search path that page uses.
   const locationFailures = [
     { code: 1 as const, message: /location access was denied/i },
     { code: 2 as const, message: /location is unavailable/i },
@@ -303,7 +281,6 @@ test.describe("distance-based search", () => {
       const alert = page.getByTestId("location-error");
       await expect(alert).toBeVisible();
       await expect(alert).toContainText(failure.message);
-      // The request failed, but the search text is not silently erased.
       await expect(page.getByPlaceholder("State, city, or suburb").first()).toHaveValue("Current location");
     });
   }

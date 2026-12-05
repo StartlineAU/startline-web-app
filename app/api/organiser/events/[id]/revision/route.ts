@@ -4,7 +4,6 @@ import prisma from "@/lib/prisma";
 import { idParams } from "@/lib/schemas";
 import { discardPendingRevision, pendingRevision } from "@/lib/event-revision";
 
-// GET — the edit waiting on this published event, if the organiser has one.
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -27,7 +26,6 @@ export async function GET(
   return NextResponse.json({ revision: await pendingRevision(id) });
 }
 
-// DELETE — drop the queued edit. The live listing was never changed.
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

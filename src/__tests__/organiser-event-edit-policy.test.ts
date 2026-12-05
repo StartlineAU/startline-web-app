@@ -24,7 +24,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/organiser-api-auth", () => ({
   requireOrganiser: async () => ({ error: null, session: await mocks.session() }),
 }));
-// The real-place check (#530) has its own tests; here the geocoder is out of reach.
 vi.mock("@/lib/geocode", () => ({ geocodeLookup: async () => ({ status: "unavailable" }) }));
 vi.mock("@/lib/prisma", () => {
   const client: Record<string, unknown> = {
@@ -136,7 +135,6 @@ describe("PATCH /api/organiser/events/[id] — edit policy", () => {
 
     expect(res.status).toBe(200);
     expect(mocks.eventUpdate.mock.calls[0][0].data.status).toBe("APPROVED");
-    // Followers heard about it when it was published, not again on an edit.
     expect(mocks.notifyFollowers).not.toHaveBeenCalled();
     expect(mocks.notifyAdmins).not.toHaveBeenCalled();
   });
@@ -145,8 +143,6 @@ describe("PATCH /api/organiser/events/[id] — edit policy", () => {
     mocks.eventFindUnique.mockResolvedValue({
       ...baseEvent,
       status: "IN_PROGRESS",
-      // Days either side, not one: the dates are formatted in the runner's
-      // timezone but judged in the event's (VIC), which can be a day ahead.
       eventDate: format(addDays(new Date(), -2), "yyyy-MM-dd"),
       endDate: format(addDays(new Date(), 2), "yyyy-MM-dd"),
     });
@@ -257,7 +253,6 @@ describe("PATCH /api/organiser/events/[id] — change log and full-refund handsh
     expect(logged.changes).toEqual([
       expect.objectContaining({ field: "eventDate", from: liveEvent.eventDate, to: laterDate }),
     ]);
-    // No entitlement is written to the entries.
     expect(mocks.registrationUpdateMany).not.toHaveBeenCalled();
     expect(mocks.notifyEventChange).toHaveBeenCalledWith(expect.objectContaining({ eventId: "evt-1" }));
   });

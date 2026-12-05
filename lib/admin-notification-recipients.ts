@@ -8,12 +8,8 @@ const client = new CognitoIdentityProviderClient({ region });
 
 const ADMIN_GROUP = "admins";
 
-// RFC 2606 / 6761 names that can never receive mail. The seed creates its
-// admins on @startline.test, and staging's database holds them, so sending to
-// every admin in the group there would bounce and hurt the sender's reputation.
 const UNDELIVERABLE_TLDS = [".test", ".example", ".invalid", ".localhost"];
 
-/** Deliverable, de-duplicated admin addresses. */
 export function adminReviewRecipients(emails: (string | null | undefined)[]): string[] {
   const seen = new Set<string>();
   for (const raw of emails) {
@@ -30,12 +26,6 @@ type AdminGroupUser = {
   Attributes?: { Name?: string; Value?: string }[];
 };
 
-/**
- * Email addresses of the current members of the Cognito `admins` group
- * (issue #337). Group membership is the source of truth, so a new admin gets
- * review alerts before their first admin-portal sign-in has created an Admin
- * row. Disabled accounts are skipped.
- */
 export async function listAdminReviewRecipients(): Promise<string[]> {
   const userPoolId = process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID ?? "";
   if (!userPoolId) {
@@ -67,7 +57,6 @@ export async function listAdminReviewRecipients(): Promise<string[]> {
 
     return adminReviewRecipients(emails);
   } catch (err) {
-    // The event still saves or the review still reports; only this alert is lost.
     console.error("Cognito admin recipient lookup failed:", err);
     return [];
   }

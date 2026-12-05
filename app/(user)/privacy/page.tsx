@@ -22,7 +22,6 @@ export const metadata: Metadata = {
   },
 };
 
-/** The services that handle personal information for us, and where. */
 const PROVIDERS: { name: string; does: string; where: string }[] = [
   { name: "Amazon Web Services", does: "Hosting, sign-in (Amazon Cognito), uploaded images, address and place search (Amazon Location Service), scheduled event updates and error logs", where: "Sydney, Australia" },
   { name: "Neon", does: "Our database", where: "Sydney, Australia" },

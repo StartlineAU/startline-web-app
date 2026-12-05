@@ -78,8 +78,6 @@ export default function DashboardTrendChart({
     () => trendAxisTicks(Math.max(0, ...chartData.map((d) => d.value))),
     [chartData],
   );
-  // Only as wide as the longest label needs, so the axis sits against the
-  // card edge instead of floating in a fixed gutter.
   const axisWidth =
     Math.max(...axisTicks.map((t) => formatAxisValue(t).length)) * 7 + 10;
 
@@ -108,7 +106,6 @@ export default function DashboardTrendChart({
   const handleMetricChange = (v: string) => {
     const next = v as Metric;
     setMetric(next);
-    // Followers are organiser-wide, not per-event.
     if (next === "followers" && eventId) onEventChange("");
   };
 

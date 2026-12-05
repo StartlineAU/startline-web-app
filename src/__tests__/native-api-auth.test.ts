@@ -72,8 +72,6 @@ describe("native API authentication claims", () => {
   });
 
   it("marks an unverified password-user email as untrusted", () => {
-    // No `identities` claim: a native Cognito user. An admin-created user can
-    // carry an address nobody has confirmed, so it must not adopt a row.
     const session = nativeSessionFromClaims(access(), id({ email_verified: "false" }), CLIENT_ID);
     expect(session?.emailTrusted).toBe(false);
     expect(nativeSessionFromClaims(access(), id({ email_verified: undefined }), CLIENT_ID)?.emailTrusted).toBe(false);

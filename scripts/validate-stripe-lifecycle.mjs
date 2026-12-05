@@ -1,36 +1,3 @@
-/**
- * End-to-end validation of the full Stripe payment lifecycle (issue #253).
- *
- * Runs against Stripe TEST mode only — refuses to run with a live key. For
- * each feeStructure variant ("athlete" and "organiser") it:
- *   1. Creates a PaymentIntent mirroring the checkout route (Connect:
- *      application_fee_amount + transfer_data.destination) and asserts the
- *      amount / fee / destination fields
- *   2. Confirms the payment with a Stripe test card and asserts status
- *      "succeeded"
- *   3. Forges a real signed payment_intent.succeeded webhook payload and POSTs
- *      it to the running /api/stripe/webhook route, then asserts the CONFIRMED
- *      Registration rows carry the correct amountCents / platformFeeCents /
- *      feeStructure
- *   4. Exercises the refund path: athlete refund-request → admin refund →
- *      Stripe refund created + registration REFUNDED
- *   5. Exercises the payout path: admin-triggered payout against the connected
- *      Express account, asserts payoutTriggered / payoutAmountCents /
- *      payoutAt, simulates losing the result write, and asserts the resume path
- *      reuses the idempotency key with no double-pay
- *
- * Prerequisites:
- *   - STRIPE_SECRET_KEY + STRIPE_WEBHOOK_SECRET in .env.local (test mode)
- *   - A running dev server (`pnpm dev`) — the webhook / refund / payout steps
- *     hit real HTTP routes with the __e2e_bypass cookies
- *
- * Usage: node scripts/validate-stripe-lifecycle.mjs
- *
- * Gated assertions (flip on once the fixes land):
- *   - EXPECT_ORGANISER_NET=1 → hard-assert the organiser payout net equals
- *     Σ(amountCents − platformFeeCents) instead of the current over-pay (issue
- *     #251)
- */
 import {
   loadStripeEnv,
   assertTestKey,
@@ -44,7 +11,7 @@ loadStripeEnv();
 
 const ORGANISER_EMAIL = "sarah.mitchell@startline.test";
 const BASE = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-const PRICE_CENTS = 13500; // $135.00 General ticket on the fixture events
+const PRICE_CENTS = 13500;
 const FEE_PERCENT = 0.0395;
 const FEE_FIXED_CENTS = 145;
 
@@ -56,8 +23,6 @@ const ATHLETE_PAYOUT_EVENT = "test-stripe-athlete-payout";
 const ORGANISER_PAYOUT_EVENT = "test-stripe-organiser-payout";
 
 const platformFee = (priceCents) => Math.round(priceCents * FEE_PERCENT) + FEE_FIXED_CENTS;
-// Stripe's domestic rate on the whole charge; the organiser absorbs it through
-// the application fee (#470). Mirrors lib/platform-fee.ts.
 const STRIPE_FEE_PERCENT = 0.0175;
 const STRIPE_FEE_FIXED_CENTS = 30;
 const stripeFee = (chargedCents) => Math.round(chargedCents * STRIPE_FEE_PERCENT) + STRIPE_FEE_FIXED_CENTS;
@@ -205,7 +170,6 @@ function buildPaymentIntentArgs({ feeStructure, accountId, organiserId, eventId,
   };
 }
 
-/** POST /api/stripe/webhook with a real signed payload (no Stripe CLI needed). */
 async function deliverSignedWebhook(stripe, webhookSecret, paymentIntent) {
   const payload = JSON.stringify({
     id: `evt_test_${Date.now()}`,
@@ -261,10 +225,6 @@ async function waitForConnectedBalance(stripe, accountId, minCents, timeoutMs = 
   throw new Error(`Connected account balance never reached ${minCents} cents in ${timeoutMs}ms`);
 }
 
-/**
- * Checkout → confirm → webhook → CONFIRMED registration. Returns the
- * registration, paymentIntent, and the expected cents.
- */
 async function runChargeFlow({ stripe, prisma, webhookSecret, feeStructure, eventId, accountId, organiserId, athleteEmail, athleteName }) {
   const fee = platformFee(PRICE_CENTS);
   const expectedTotal = feeStructure === "athlete" ? PRICE_CENTS + fee : PRICE_CENTS;
@@ -353,7 +313,6 @@ async function runPayoutFlow({ stripe, prisma, eventId, feeStructure, accountId,
 
   const fee = platformFee(PRICE_CENTS);
   const charged = feeStructure === "athlete" ? PRICE_CENTS + fee : PRICE_CENTS;
-  // #251-correct net, less the Stripe fee the organiser absorbs (#470).
   const expectedNet = (feeStructure === "athlete" ? PRICE_CENTS : PRICE_CENTS - fee) - stripeFee(charged);
 
   if (!runPayout) {
@@ -391,9 +350,6 @@ async function runPayoutFlow({ stripe, prisma, eventId, feeStructure, accountId,
 
   const payoutsAfterFirst = await stripe.payouts.list({ limit: 100 }, { stripeAccount: accountId });
 
-  // Simulate the process dying after Stripe created the payout but before the
-  // result transaction committed. The next request must resume the same attempt
-  // with the same key, not create a second payout.
   if (operation && firstAttempt) {
     await prisma.payoutOperation.update({
       where: { id: operation.id },
@@ -436,7 +392,6 @@ async function runPayoutFlow({ stripe, prisma, eventId, feeStructure, accountId,
     `got ${recovered?.payoutAmountCents}`
   );
 
-  // A completed payout is returned from the record rather than sent again.
   const completedRetry = await postWithBypass("/api/admin/payouts", "admin", { eventId });
   const completedRetryBody = await completedRetry.json().catch(() => ({}));
   check(
@@ -483,7 +438,6 @@ async function main() {
       });
       if (refundFlow) {
         await runRefundFlow({ stripe, registration: refundFlow.registration });
-        // Reset so the payout loop's charge flow starts clean.
         await resetFixtures(prisma);
       }
 

@@ -9,17 +9,11 @@ export interface RemovedFromEventEmailProps {
   greeting: string
   eventTitle: string
   organiserName: string
-  /** Human label of the organiser's reason, e.g. "Code of conduct". */
   reasonLabel: string
-  /** The organiser's own words, only when they chose to share them. */
   note?: string | null
-  /** Formatted refund amount, e.g. "$54.95", or null when nothing is refunded. */
   refundAmount: string | null
-  /** True for a paid entry the organiser removed without a refund. */
   noRefund: boolean
-  /** Whether the organisation has also blocked future entries. */
   blocked: boolean
-  /** The team whose place was given to someone else, when it was. */
   replacedOnTeam?: string | null
   activityUrl: string
   supportUrl: string

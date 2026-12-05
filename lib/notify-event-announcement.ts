@@ -7,10 +7,6 @@ export interface AnnouncementRecipient {
   name: string | null;
 }
 
-/**
- * One email per address, even when a family entered several athletes on it.
- * Addresses are compared case-insensitively and blanks are skipped.
- */
 export function announcementRecipients(
   entrants: { athleteEmail: string | null; athleteName: string | null }[],
 ): AnnouncementRecipient[] {
@@ -27,12 +23,6 @@ export function announcementRecipients(
   return recipients;
 }
 
-/**
- * The accounts that see an entry in Activity, and so should see its
- * announcement flagged there: the buyer, the athlete's linked account, and any
- * account whose email matches the athlete's (Activity lists those too). Each
- * account once, however many entries it holds.
- */
 export function announcementNotificationUserIds(
   entrants: { userId: string | null; athleteUserId: string | null; athleteEmail: string | null }[],
   accountsByEmail: { id: string; email: string }[],
@@ -50,25 +40,13 @@ export function announcementNotificationUserIds(
 
 export interface NotifyEventAnnouncementInput {
   eventId: string;
-  /** Ties each account's update to the announcement, so deleting it clears them. */
   announcementId: string;
   eventTitle: string;
   organiserName: string;
   announcementTitle: string;
-  /** The sanitised rich text exactly as stored on the announcement. */
   announcementBody: string;
 }
 
-/**
- * Tell everyone holding a confirmed entry that the organiser posted an
- * announcement: an email, and an unread update on their account that flags the
- * event's card in Activity. Releases and refunds are left out: those entries no
- * longer hold a place in the event.
- *
- * Best effort. The announcement is already saved, so a failure here must not
- * turn the post into an error; the announcement still shows on every ticket.
- * Returns how many messages Resend accepted.
- */
 export async function notifyEventAnnouncement(input: NotifyEventAnnouncementInput): Promise<number> {
   try {
     const entrants = await prisma.registration.findMany({
@@ -101,7 +79,6 @@ export async function notifyEventAnnouncement(input: NotifyEventAnnouncementInpu
   }
 }
 
-/** The on-site half: one unread update per account. Logs and never throws. */
 async function flagAnnouncementInActivity(
   input: NotifyEventAnnouncementInput,
   entrants: { userId: string | null; athleteUserId: string | null; athleteEmail: string | null }[],

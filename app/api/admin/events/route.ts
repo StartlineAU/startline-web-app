@@ -42,7 +42,6 @@ const EVENT_SELECT = {
   rejectionReason: true,
   reviewedAt:      true,
   registrationType: true,
-  // With registrationType, decides whether the event takes payments at all.
   waves:           true,
   organiser: {
     select: {
@@ -50,8 +49,6 @@ const EVENT_SELECT = {
       orgName:     true,
       contactName: true,
       email:       true,
-      // Drives the "profile incomplete" warning on the review queue, so an
-      // admin sees why an event cannot be approved before clicking approve.
       abn:                      true,
       stripeOnboardingComplete: true,
     },
@@ -69,9 +66,6 @@ export async function GET(req: NextRequest) {
   const skip = (page - 1) * limit;
   const now = new Date();
 
-  // The status tab must agree with the effective lifecycle, not wait for the
-  // worker. Approved means "has not started"; an event whose start has passed is
-  // in progress, and one whose end has passed is archived.
   const where: Prisma.EventWhereInput =
     status === "APPROVED"
       ? { status, OR: [{ startsAtUtc: null }, { startsAtUtc: { gt: now } }] }
@@ -117,8 +111,6 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST /api/admin/events — create an event on behalf of an organiser.
-// Body: { organiserId, ...event fields, submit }
 export async function POST(req: NextRequest) {
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
@@ -130,7 +122,6 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
-  // The format follows the tickets (#541).
   const body = withTicketFormat(parsed.data);
   const { submit, organiserId } = body;
 
@@ -161,7 +152,6 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // A real place, not spaces or symbols (#530).
   const locationError = await checkEventLocation(body, { submit });
   if (locationError) return NextResponse.json({ error: locationError }, { status: 400 });
 
@@ -177,8 +167,6 @@ export async function POST(req: NextRequest) {
 
   try {
     const event = await withUniqueSlug(body.title ?? "", (slug) =>
-      // The event and its baseline change-log row commit together, so an event
-      // published at creation has its original details on record from the start.
       prisma.$transaction(async (tx) => {
       const created = await tx.event.create({
       data: {
@@ -240,9 +228,6 @@ export async function POST(req: NextRequest) {
       }),
     );
 
-    // Published at creation, so followers hear now; the review route only
-    // tells them about events that went through the queue. Awaited: Amplify
-    // freezes the container once the response is sent.
     if (event.status === "APPROVED") {
       await notifyOrganiserFollowers({
         organiserId,

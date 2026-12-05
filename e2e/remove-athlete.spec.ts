@@ -4,8 +4,6 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { ensureDatabaseUrl, organiserLogin } from "./helpers";
 
-// #571: an organiser removes an athlete from an event, the athlete is told,
-// a paid entry is refunded, and a block stops them entering again.
 
 ensureDatabaseUrl();
 
@@ -67,7 +65,6 @@ function harperEntry(id: string, extra: Record<string, unknown> = {}) {
   };
 }
 
-// The replacement in the remove-and-replace test gets an account; removed again.
 const REPLACEMENT_EMAIL = "e2e-remove-replacement@example.com";
 
 async function cleanup() {
@@ -109,8 +106,6 @@ async function removeFromBoard(page: Page, opts: { reason: RegExp; block?: boole
   await page.getByRole("option", { name: opts.reason }).click();
   if (opts.block) await dialog.getByLabel(/also block from entering again/i).check();
   await dialog.getByRole("button", { name: /^remove from event$/i }).click();
-  // Longer than the default: when this spec runs early in a shard the first
-  // removal compiles the route cold, which took 15.3s on a CI dev server.
   await expect(page.getByTestId("remove-message")).toContainText("Harper Jones was removed and emailed.", {
     timeout: 45_000,
   });
@@ -141,7 +136,6 @@ test("an organiser removes an athlete, who is told and loses their bib", async (
   });
   expect(notice?.body).toContain("No-show to a required briefing");
 
-  // Off the board for good: a removed entry holds no place.
   await page.reload();
   await page.getByLabel("Search athletes").fill("Harper Jones");
   await expect(page.getByRole("button", { name: /remove harper jones from event/i })).toHaveCount(0);
@@ -160,7 +154,6 @@ test("a blocked athlete cannot enter again until the owner lifts the block", asy
   });
   expect(block.userId).toBe(harperId);
 
-  // Harper is told up front, and the server refuses the RSVP regardless.
   const athlete = await browser.newContext();
   await athlete.addCookies([
     { name: "__e2e_bypass", value: "athlete", domain: "localhost", path: "/", sameSite: "Lax" },
@@ -172,16 +165,13 @@ test("a blocked athlete cannot enter again until the owner lifts the block", asy
     data: { eventId: EVENT_ID, waveLabel: "General", acceptedTerms: true },
   });
   if (rsvp.status() !== 400) {
-    // 400 only when Turnstile is configured and wants a real token.
     expect(rsvp.status()).toBe(409);
     expect((await rsvp.json()).reason).toBe("blocked");
   }
 
-  // Harper's Activity says what happened rather than dropping the entry.
   await harper.goto("/activity");
   await expect(harper.getByText("Removed from event").first()).toBeVisible({ timeout: 20000 });
 
-  // The owner sees the block in Settings and lifts it.
   await page.goto("/organiser/dashboard?settings=blocked");
   const settings = page.getByRole("dialog", { name: "Settings" });
   const list = settings.getByTestId("block-list");
@@ -210,7 +200,6 @@ test("an owner can block someone directly from Settings", async ({ page }) => {
   const block = await prisma.organiserBlock.findUniqueOrThrow({
     where: { organiserId_email: { organiserId: apexId, email: HARPER } },
   });
-  // Added by address, but linked to the account so signed-in entries are caught.
   expect(block.userId).toBe(harperId);
 });
 
@@ -276,7 +265,6 @@ test("a removed team member's place can be handed to someone else", async ({ pag
   await dialog.getByRole("button", { name: /^remove and replace$/i }).click();
   await expect(page.getByTestId("remove-message")).toContainText("Remy Stand-In now holds their place.");
 
-  // The same place, still confirmed and on the team, now held by the replacement.
   const row = await prisma.registration.findUniqueOrThrow({ where: { id: FREE_REG } });
   expect(row).toMatchObject({ status: "CONFIRMED", athleteEmail: REPLACEMENT_EMAIL, teamId: team.id });
   expect(row.userId).not.toBe(harperId);
@@ -291,7 +279,6 @@ test("a removed team member's place can be handed to someone else", async ({ pag
   });
   expect(await prisma.teamMemberChange.count({ where: { registrationId: FREE_REG, kind: "SWAP" } })).toBe(1);
 
-  // Harper is told; the team stays full.
   const notice = await prisma.userNotification.findFirst({
     where: { userId: harperId, eventId: EVENT_ID, type: "REMOVED_FROM_EVENT" },
   });
@@ -305,7 +292,6 @@ test.describe("paid removal (real test-mode Stripe)", () => {
 
   test("removing a paid entry refunds everything the athlete paid", async ({ page }) => {
     const stripe = new Stripe(secret!);
-    // A direct platform charge: $45 ticket plus the $3.00 booking fee.
     const pi = await stripe.paymentIntents.create({
       amount: 4800,
       currency: "aud",
@@ -325,7 +311,6 @@ test.describe("paid removal (real test-mode Stripe)", () => {
     const dialog = page.getByTestId("remove-athlete-dialog");
     await dialog.getByLabel(/^reason$/i).click();
     await page.getByRole("option", { name: /ineligible/i }).click();
-    // No reason but code of conduct may keep the fee.
     await expect(dialog.getByTestId("remove-refund")).toContainText("A full refund of $48.00");
     await expect(dialog.getByRole("radio", { name: /no refund/i })).toHaveCount(0);
     await dialog.getByRole("button", { name: /^remove from event$/i }).click();

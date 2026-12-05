@@ -11,9 +11,6 @@ const addSchema = z.object({
   note: z.string().trim().max(500).optional(),
 }).strict();
 
-// GET /api/organiser/blocked-athletes
-// The active organisation's block list (#571). Owners and managers can read
-// it; only an owner can change it.
 export async function GET() {
   const auth = await requireOrganiser();
   if (auth.error) return auth.error;
@@ -49,9 +46,6 @@ export async function GET() {
   }
 }
 
-// POST /api/organiser/blocked-athletes
-// Body: { email, name?, note? }. Owner only. Adding an address already on the
-// list keeps the one entry.
 export async function POST(req: NextRequest) {
   const auth = await requireOrganiser();
   if (auth.error) return auth.error;

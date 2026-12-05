@@ -60,7 +60,6 @@ describe("sitemap.xml (#547)", () => {
       `${SITE}/events/sydney-harbour-10k`, `${SITE}/events/evt-2`,
     ]));
     expect(entries.find((e) => e.url.endsWith("/sydney-harbour-10k"))?.lastModified).toBe(updatedAt);
-    // Only what discovery shows: published, not finished, approved organiser.
     expect(eventFindMany.mock.calls[0][0].where).toMatchObject({
       status: { in: ["APPROVED", "IN_PROGRESS"] },
       organiser: { status: "APPROVED" },

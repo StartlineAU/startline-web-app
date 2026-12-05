@@ -9,8 +9,6 @@ import { claimEntry, unclaimEntry } from "@/lib/claim-entries";
 import { signEntryClaim } from "@/lib/entry-claim-token";
 import { createEmptyParticipant, type CompactParticipant } from "@/lib/registration-form";
 
-// One event listed once per ticket the buyer paid for (#592), and race
-// history that only the athlete can add to (#598).
 
 const entry = (participant: Partial<CompactParticipant>) => ({
   participant: { fn: "A", ln: "B", dob: "", em: "", mob: "", ecn: "", ecp: "", ...participant },

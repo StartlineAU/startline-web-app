@@ -9,9 +9,6 @@ export async function GET(req: NextRequest) {
   const { q } = geocodeQuery.parse(Object.fromEntries(req.nextUrl.searchParams));
   if (!q) return NextResponse.json({ result: null });
 
-  // Public event search needs this route, so it cannot require a session. It
-  // is limited per caller and by the shared billable-lookup budget instead.
-  // The limiter is checked before AWS, so an over-limit request never spends.
   const blocked = await rateLimitPaid(req, {
     prefix: "places-geocode",
     limit: 30,

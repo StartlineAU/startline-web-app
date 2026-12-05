@@ -2,19 +2,7 @@
 
 import { animate, splitText, stagger } from "animejs";
 
-/**
- * The listing editor's motion, in one place (anime.js v4, as the FAQ uses it).
- * Every helper is a no-op for visitors who ask for reduced motion, and leaves
- * the element exactly as React rendered it once it finishes.
- *
- * That last part matters: anime leaves its end values inline, and even an
- * identity `translateY(0px)` or `scale(1)` makes the element its own stacking
- * context. A date or time picker opened inside one then paints underneath the
- * field after it (#528), and a fixed overlay inside one is positioned against
- * it instead of the screen. So every animation clears what it set.
- */
 
-/** Drop the inline styles an animation left behind. */
 function clear(els: HTMLElement[], props: string[]) {
   for (const el of els) for (const p of props) el.style.removeProperty(p);
 }
@@ -24,7 +12,6 @@ export function reducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** A panel opening: height from nothing, its children rising in turn. */
 export function revealPanel(el: HTMLElement | null) {
   if (!el || reducedMotion()) return;
   const height = el.scrollHeight;
@@ -45,12 +32,6 @@ export function revealPanel(el: HTMLElement | null) {
   }
 }
 
-/**
- * The same panel closing: its children fade first, then the height folds
- * away. `done` runs once it has gone (straight away for reduced motion), so
- * the caller can unmount it. Returns a stop function that cancels the
- * animation and clears what it set, for a panel reopened mid-close.
- */
 export function collapsePanel(el: HTMLElement | null, done: () => void): () => void {
   if (!el || reducedMotion()) { done(); return () => {}; }
   const children = Array.from(el.children) as HTMLElement[];
@@ -74,11 +55,6 @@ export function collapsePanel(el: HTMLElement | null, done: () => void): () => v
   };
 }
 
-/**
- * Scroll just enough that `el`, at its current (full) size, is on screen,
- * moving with it as it opens rather than leaving it hanging off the bottom.
- * The top stays clear of the sticky header, the bottom of the phone save bar.
- */
 export function keepInView(el: HTMLElement | null) {
   if (!el) return;
   const rect = el.getBoundingClientRect();
@@ -86,13 +62,11 @@ export function keepInView(el: HTMLElement | null) {
   const bottom = window.innerHeight - (window.innerWidth < 1024 ? 96 : 24);
   let delta = 0;
   if (rect.bottom > bottom) delta = rect.bottom - bottom;
-  // A row taller than the space shows its top, not its bottom.
   if (rect.top - delta < top) delta = rect.top - top;
   if (Math.abs(delta) < 2) return;
   window.scrollBy({ top: delta, behavior: reducedMotion() ? "instant" : "smooth" });
 }
 
-/** A value that has just been filled in, settling into place. */
 export function settleIn(el: HTMLElement | null) {
   if (!el || reducedMotion()) return;
   animate(el, {
@@ -101,7 +75,6 @@ export function settleIn(el: HTMLElement | null) {
   });
 }
 
-/** Rows of a list arriving one after another. */
 export function staggerIn(els: Iterable<Element>) {
   const list = Array.from(els) as HTMLElement[];
   if (!list.length || reducedMotion()) return;
@@ -111,7 +84,6 @@ export function staggerIn(els: Iterable<Element>) {
   });
 }
 
-/** A small surface (toast, chip, dialog) appearing. */
 export function popIn(el: HTMLElement | null, from = 0.94) {
   if (!el || reducedMotion()) return;
   animate(el, {
@@ -120,11 +92,6 @@ export function popIn(el: HTMLElement | null, from = 0.94) {
   });
 }
 
-/**
- * An info bubble rising out of its icon. `below` when it opens under the icon,
- * so it grows downwards instead. Returns the animation so a quick close can
- * cancel it.
- */
 export function bubbleIn(el: HTMLElement | null, below: boolean) {
   if (!el || reducedMotion()) return null;
   el.style.transformOrigin = below ? "top center" : "bottom center";
@@ -135,7 +102,6 @@ export function bubbleIn(el: HTMLElement | null, below: boolean) {
   });
 }
 
-/** The same bubble going away. `done` runs once it has (straight away for reduced motion). */
 export function bubbleOut(el: HTMLElement | null, below: boolean, done: () => void) {
   if (!el || reducedMotion()) { done(); return null; }
   return animate(el, {
@@ -145,11 +111,6 @@ export function bubbleOut(el: HTMLElement | null, below: boolean, done: () => vo
   });
 }
 
-/**
- * "You are here": a brief signal-green ring around the field the organiser
- * was just sent to, fading out. Uses a pseudo-ring via box-shadow so layout
- * never moves.
- */
 export function spotlight(el: HTMLElement | null) {
   if (!el || reducedMotion()) return;
   const radius = getComputedStyle(el).borderRadius;
@@ -162,11 +123,6 @@ export function spotlight(el: HTMLElement | null) {
   });
 }
 
-/**
- * Write `text` into `el` and reveal it word by word with splitText. React
- * must not own the element's children: render it empty and let this fill it.
- * Returns a cleanup that restores the plain text.
- */
 export function revealWords(el: HTMLElement | null, text: string): () => void {
   if (!el) return () => {};
   el.textContent = text;
@@ -182,8 +138,8 @@ export function revealWords(el: HTMLElement | null, text: string): () => void {
     delay: stagger(40, { start: 80 }),
   });
   return () => {
-    try { animation.pause(); } catch { /* ignore */ }
-    try { split.revert(); } catch { /* ignore */ }
+    try { animation.pause(); } catch { }
+    try { split.revert(); } catch { }
     el.textContent = text;
   };
 }

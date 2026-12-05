@@ -23,12 +23,8 @@ interface SignInModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
-  // Which tab the modal opens on. "signup" lets a SIGN UP button in the navbar
-  // land straight on the create-account form instead of the sign-in one.
   initialView?: "signin" | "signup";
-  // Email to fill in when the modal opens, e.g. after a password reset.
   initialEmail?: string;
-  // A confirmation shown above the sign-in form, e.g. "Password updated".
   notice?: string;
 }
 
@@ -41,7 +37,6 @@ function totpUri(details: unknown): string | null {
 }
 
 export default function SignInModal({ isOpen, onClose, onSuccess, initialView = "signin", initialEmail = "", notice }: SignInModalProps) {
-  // The modal also opens on the organiser portal, where /contact does not exist.
   const portalHost  = usePortalHost();
   const contactHref = customerHref("/contact", portalHost);
   const termsHref   = customerHref("/terms", portalHost);
@@ -51,8 +46,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
 
   const [view,            setView]            = useState<View>("signin");
   const [email,           setEmail]           = useState("");
-  // Recovery lives on the customer portal, so the link is absolute when the
-  // portals are split.
   const recoveryHref = customerHref(
     `/auth/recovery${email ? `?email=${encodeURIComponent(email)}` : ""}`,
     portalHost,
@@ -77,12 +70,9 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
   const [checkingEmail,   setCheckingEmail]   = useState(false);
   const [userExists,      setUserExists]      = useState<boolean | null>(null);
   const [userStatus,      setUserStatus]      = useState<string | null>(null);
-  // Cognito's username for a password sign-in. Usually the email; a Google or
-  // Apple profile keeps its provider-generated username after a password is set.
   const [signInUsername,  setSignInUsername]  = useState("");
   const [newPassword,     setNewPassword]     = useState("");
   const [newPwConfirm,    setNewPwConfirm]    = useState("");
-  // When signIn returned CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED
   const [challengeFlow,   setChallengeFlow]   = useState(false);
   const [mfaStep,         setMfaStep]         = useState<"none" | "select" | "setup" | "challenge">("none");
   const [totpCode,        setTotpCode]        = useState("");
@@ -99,8 +89,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
     /* eslint-disable react-hooks/set-state-in-effect */
     if (isOpen) {
       document.body.style.overflow = "hidden";
-      // Opening always starts on the requested tab, so closing on the signup
-      // form and reopening with SIGN IN does not show the signup form again.
       setView(initialView);
       if (initialEmail) setEmail(initialEmail);
     } else {
@@ -121,7 +109,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
     return () => { document.body.style.overflow = ""; };
   }, [isOpen, initialView, initialEmail]);
 
-  // Username validation — format + profanity checked client-side.
   const usernameStatus_ = useMemo(() => {
     const val = username.trim().toLowerCase();
     if (!val) return { status: "idle" as const, error: "" };
@@ -172,7 +159,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
     }
   };
 
-  // ── Sign in ────────────────────────────────────────────────────────────────
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -248,7 +234,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
     }
   };
 
-  // ── MFA confirm ──────────────────────────────────────────────────────────────
   const handleMfaConfirm = async () => {
     setError("");
     if (totpCode.length < 6) { setError("Please enter the full code."); return; }
@@ -271,7 +256,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
     }
   };
 
-  // ── MFA setup confirm ──────────────────────────────────────────────────────
   const handleMfaSetupConfirm = async () => {
     setError("");
     if (totpCode.length < 6) { setError("Please enter the full code."); return; }
@@ -295,7 +279,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
     }
   };
 
-  // ── Handle MFA selection ───────────────────────────────────────────────────
   const handleMfaSelect = async (type: string) => {
     setError("");
     setLoading(true);
@@ -322,7 +305,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
     }
   };
 
-  // ── Handle new‑password challenge from sign-in ──────────────────────────────
   const handleConfirmNewPassword = async () => {
     setError("");
     if (!isPasswordValid(newPassword)) { setError("Password must be " + PASSWORD_POLICY_SUMMARY); return; }
@@ -347,13 +329,9 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
     }
   };
 
-  // ── Sign up step 1 ─────────────────────────────────────────────────────────
   const handleSignUp = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    // The checklist under the field already lists every rule and the submit
-    // button stays disabled until they all pass, so this is a backstop rather
-    // than the user's first sight of the requirements.
     if (!isPasswordValid(password)) { setError("Password must be " + PASSWORD_POLICY_SUMMARY); return; }
     if (password !== confirm) { setError("Passwords do not match."); return; }
     setFirstName(""); setLastName(""); setDobDay(""); setDobMonth(""); setDobYear("");
@@ -361,7 +339,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
     setView("onboarding");
   };
 
-  // ── Onboarding step 2 → creates Cognito account ───────────────────────────
   const handleContinueOnboarding = async () => {
     setError("");
     if (!firstName.trim()) { setError("Please enter your first name."); return; }
@@ -414,11 +391,8 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
       if (msg.includes("UsernameExistsException")) {
         setError("An account with that email already exists.");
       } else if (msg.includes("STARTLINE_FEDERATED_ACCOUNT")) {
-        // Refused by the pre sign-up trigger in startline-infra.
         setError("This email already signs in with Google or Apple. Use that button on the Sign In tab.");
       } else if (msg.includes("STARTLINE_LOOKUP_FAILED")) {
-        // The trigger could not check for an existing account, so it refused
-        // rather than risk creating a second one.
         setError("We couldn't check your account just now. Please try again in a moment.");
       } else if (msg.includes("InvalidPasswordException")) {
         setError("Password must be " + PASSWORD_POLICY_SUMMARY);
@@ -430,7 +404,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
     }
   };
 
-  // ── Username step → store handle and redirect to verify ────────────────────
   const handleContinueUsername = (skip = false) => {
     if (!skip && (usernameStatus === "invalid" || usernameStatus === "checking")) return;
     if (!skip && username.trim()) {
@@ -479,7 +452,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
 
       <div className="relative z-10 w-full max-w-[440px] bg-dark-darker border border-dark-lighter rounded-2xl p-6 shadow-2xl animate-fade-in max-h-[90vh] overflow-y-auto">
 
-        {/* Header */}
         {view !== "onboarding" && view !== "username" ? (
           <div className="flex items-center gap-2 mb-6">
             <div className="flex flex-1 gap-1 p-1 bg-dark rounded-lg">
@@ -505,7 +477,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
           </button>
         )}
 
-        {/* ── Sign In – Email step ── */}
         {view === "signin" && userExists === null && !challengeFlow && (
           <>
             <div className="mb-6">
@@ -555,7 +526,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
           </>
         )}
 
-        {/* ── Sign In – No account found ── */}
         {view === "signin" && userExists === false && (
           <>
             <div className="mb-6">
@@ -579,7 +549,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
           </>
         )}
 
-        {/* ── Sign In – Password step ── */}
         {view === "signin" && userExists === true && userStatus === "CONFIRMED" && !challengeFlow && (
           <>
             <div className="mb-6">
@@ -632,7 +601,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
           </>
         )}
 
-        {/* ── Sign In – New password challenge (CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED) ── */}
         {view === "signin" && challengeFlow && (
           <>
             <div className="mb-6">
@@ -691,7 +659,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
           </>
         )}
 
-        {/* ── MFA ── */}
         {view === "mfa" && (
           <>
             <div className="mb-6">
@@ -770,8 +737,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
                 <button type="submit" disabled={loading || totpCode.length < 6} className={btnCls}>
                   {loading ? <><span className="w-2 h-2 bg-dark rounded-full animate-pulse-dot" /> Verifying…</> : <>Verify & sign in <ArrowRight className="w-4 h-4" /></>}
                 </button>
-                {/* Nothing can be resent here: the code only exists in the app
-                    (issue #320). Someone without it needs a person to help. */}
                 <p className="text-muted text-[13px] leading-relaxed text-center">
                   Lost access to your authenticator app?{" "}
                   <Link href={recoveryHref} onClick={onClose} className="text-primary hover:underline">
@@ -784,7 +749,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
           </>
         )}
 
-        {/* ── Sign Up ── */}
         {view === "signup" && (
           <>
             <div className="mb-4">
@@ -840,7 +804,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
           </>
         )}
 
-        {/* ── Onboarding ── */}
         {view === "onboarding" && (
           <>
             <div className="mb-5 pt-2">
@@ -854,7 +817,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
             {error && <div className={errCls}>{error}</div>}
 
             <div className="space-y-3">
-              {/* First / Last name */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label htmlFor="onboarding-first-name" className={labelCls}>First Name</label>
@@ -872,7 +834,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
                 </div>
               </div>
 
-              {/* Date of birth — three text inputs */}
               <div>
                 <label id="onboarding-dob-label" className={labelCls}>Date of Birth</label>
                 <div className="grid grid-cols-3 gap-2" role="group" aria-labelledby="onboarding-dob-label">
@@ -927,7 +888,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
               </div>
 
               
-              {/* T&C */}
               <div className="pt-1 space-y-2">
                 <label className="flex items-start gap-3 cursor-pointer group">
                   <div className="relative flex-shrink-0 mt-0.5">
@@ -965,7 +925,6 @@ export default function SignInModal({ isOpen, onClose, onSuccess, initialView = 
           </>
         )}
 
-        {/* ── Username ── */}
         {view === "username" && (
           <>
             <div className="mb-6 pt-2">

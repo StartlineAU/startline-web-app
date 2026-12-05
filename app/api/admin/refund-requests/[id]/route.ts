@@ -19,26 +19,12 @@ import {
 } from "@/lib/refund-ticket-outcome";
 
 const bodySchema = z.object({
-  // `issue` retries the Stripe refund on an approved ticket whose refund failed.
-  // `match_stripe` records that an unmatched Stripe dashboard refund on the
-  // payment was this request's money, so nothing more is sent.
   action: z.enum(["approve", "decline", "refunded", "issue", "match_stripe"]),
   note: z.string().max(2000).optional(),
-  /**
-   * How much an approval returns: the policy quote (default) or everything the
-   * entry paid. Only read on approve.
-   */
   refundType: z.enum(["POLICY", "FULL"]).optional(),
-  /** Decide over the organiser's head. Needs a note; audited; the organiser is told. */
   override: z.boolean().optional(),
 });
 
-// PATCH — Startline acting on a refund ticket. The organiser's decision stands
-// (#570): `refunded` records that Startline issued the money for an approved
-// request; approve/decline is allowed only once the organiser's window has
-// passed, or as an explicit override (lib/refund-ticket-rules.ts). On a ticket
-// raised from an entry, approving issues the refund and declining gives the
-// athlete their entry back (lib/refund-ticket-outcome.ts, #492).
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -109,9 +95,6 @@ export async function PATCH(
 
   const action = parsed.data.action;
 
-  // A ticket linked to an entry is refunded by approving it, and closes itself
-  // once Stripe has the money. Marking it refunded by hand would close it with
-  // nothing sent and leave the entry waiting forever. Retry the refund instead.
   if (action === "refunded" && ticket.registrationId) {
     return NextResponse.json(
       { error: "This request is refunded automatically. Use Retry refund if it failed." },
@@ -119,8 +102,6 @@ export async function PATCH(
     );
   }
 
-  // Once any of an approved refund has gone back, it cannot be declined: the
-  // athlete would be told their entry stands when it does not. Finish it.
   if (action === "decline" && ticket.status === "APPROVED" && ticket.registration?.status === "REFUNDED") {
     return NextResponse.json(
       { error: "Part of this refund has already been issued, so it cannot be declined. Retry the refund to finish it." },
@@ -139,8 +120,6 @@ export async function PATCH(
     if (blocker) return NextResponse.json({ error: blocker }, { status: 409 });
   }
 
-  // Conditional on the status read above, so an organiser decision that lands
-  // in between is not silently overwritten.
   const written = await prisma.supportTicket.updateMany({
     where: { id, status: ticket.status },
     data: verdict.kind
@@ -150,7 +129,6 @@ export async function PATCH(
           adminDecidedById: session.sub,
           adminDecidedAt: new Date(),
           adminNote: verdict.note,
-          // A decision replaces the refund type; an override to decline clears it.
           refundType,
         }
       : { status: verdict.status },

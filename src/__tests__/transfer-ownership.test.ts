@@ -14,10 +14,6 @@ vi.mock("@/lib/amplify-server", () => ({
   getUserSession: mocks.getUserSession,
 }));
 
-// The route reaches the organiser session through requireOrganiser, which
-// separates "signed out" (401) from "signed in but manages no organiser" (403).
-// These tests are about ownership transfer, so the guard just hands back
-// whatever session getOrganiserSession is set to return.
 vi.mock("@/lib/organiser-api-auth", () => ({
   requireOrganiser: async () => ({ error: null, session: await mocks.getOrganiserSession() }),
 }));
@@ -54,7 +50,7 @@ beforeEach(() => {
 describe("POST /api/organiser/members/[id]/transfer-ownership", () => {
   it("demotes the caller's own membership, not the oldest owner", async () => {
     mocks.memberFindFirst.mockImplementation(async ({ where }) => {
-      if (where.role === "OWNER") return null; // old buggy query must not run
+      if (where.role === "OWNER") return null;
       if (where.userId) return { id: "caller-membership", role: "OWNER" };
       return { id: "member-target", role: "MANAGER" };
     });

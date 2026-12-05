@@ -10,9 +10,6 @@ const securityQuery = z.object({
 
 export const dynamic = "force-dynamic";
 
-// GET /api/admin/security?type=all|bot_check_failed|review_reported&limit=N
-// Security incidents for the admin moderation view: failed bot checks and
-// reported reviews, newest first.
 export async function GET(req: NextRequest) {
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
@@ -38,8 +35,6 @@ export async function GET(req: NextRequest) {
           createdAt: true,
         },
       }),
-      // Reported reviews are always surfaced alongside the event feed so admins
-      // can act on the underlying content even when only the report exists.
       prisma.reviewReport.findMany({
         orderBy: { createdAt: "desc" },
         take: limit,

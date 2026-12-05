@@ -8,8 +8,6 @@ export const dynamic = "force-dynamic";
 
 const ACTIVE_ORG_COOKIE = "startline_active_org";
 
-// GET /api/organiser/memberships
-// Returns all organisers the current user manages + the active one (cookie).
 export async function GET() {
   const session = await getServerSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });

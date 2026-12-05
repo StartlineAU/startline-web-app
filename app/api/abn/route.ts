@@ -7,8 +7,6 @@ import { z } from "zod";
 const abnQuery = z.object({ abn: z.string().trim().min(1).max(20) });
 
 export async function GET(req: NextRequest) {
-  // The ABN is only collected after someone signs in to set up an organiser.
-  // Requiring a session keeps an anonymous caller from spending the ABR quota.
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in to check an ABN." }, { status: 401 });

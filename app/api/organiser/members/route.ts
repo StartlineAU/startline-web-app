@@ -17,8 +17,6 @@ const addMemberSchema = z.object({ email: z.string().trim().max(254).email() });
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-// GET /api/organiser/members
-// Lists all members of the active organiser.
 export async function GET() {
   const auth = await requireOrganiser();
   if (auth.error) return auth.error;
@@ -44,8 +42,6 @@ export async function GET() {
         })
       : null;
 
-    // Invitations still waiting for an answer. Accepted and expired ones are
-    // history, not roster.
     const invites = await prisma.organiserInvite.findMany({
       where: { organiserId: session.sub, acceptedAt: null, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: "asc" },
@@ -63,15 +59,6 @@ export async function GET() {
   }
 }
 
-// POST /api/organiser/members
-// Body: { email }. Owner only. Sends an invitation to join as a MANAGER; the
-// person becomes a member only when they accept it, signed in with that
-// address (POST /api/organiser/invites/accept).
-//
-// The answer is the same whether or not the address has an account, so this
-// cannot be used to find out who is on Startline. The invite link comes back
-// too, so the Owner can pass it on themselves: it is useless to anyone who is
-// not signed in as the invited address.
 export async function POST(req: NextRequest) {
   const auth = await requireOrganiser();
   if (auth.error) return auth.error;
@@ -79,8 +66,6 @@ export async function POST(req: NextRequest) {
   if (session.role !== "OWNER") {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
-  // "No account found for that email" answers whether an address is
-  // registered, so cap how many addresses one owner can try.
   const limited = await rateLimit(req, { prefix: "add-member", limit: 20, windowSeconds: 3600, identifier: session.sub });
   if (limited) return limited;
 
@@ -90,8 +75,6 @@ export async function POST(req: NextRequest) {
   }
   const email = normaliseInviteEmail(parsed.data.email);
 
-  // Each invitation sends an email from Startline, so the organisation's rate
-  // is capped as well as the caller's.
   const blocked = await rateLimit(req, {
     prefix: "organiser-invite",
     limit: 30,
@@ -117,8 +100,6 @@ export async function POST(req: NextRequest) {
     });
     const { token, tokenHash } = newInviteToken();
 
-    // A new invitation replaces any earlier one for the same address, so only
-    // the latest link works.
     const invite = await prisma.$transaction(async (tx) => {
       await tx.organiserInvite.deleteMany({
         where: { organiserId: session.sub, email, acceptedAt: null },

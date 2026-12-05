@@ -4,22 +4,11 @@ import { useRef } from "react";
 
 export const CENTRED = "50% 50%";
 
-/** Splits a CSS object-position ("37.5% 62.0%") into numbers, centring anything unreadable. */
 export function parsePosition(position: string | null | undefined): [number, number] {
   const [x, y] = (position ?? "").split(" ").map(v => parseFloat(v));
   return [Number.isFinite(x) ? x : 50, Number.isFinite(y) ? y : 50];
 }
 
-/**
- * Drag a cropped picture to choose which part of it shows. Spread the returned
- * handlers on the element the picture fills; its size turns pointer travel into
- * object-position percentages. Dragging right moves the picture right, which
- * shows more of its left side, so the percentage moves the other way. Pointer
- * events cover mouse, touch and pen alike.
- *
- * Shared by the organisation's cover and logo (settings) and the event cover
- * in the event editor (issue #586).
- */
 export function useDragPosition({ enabled, position, onChange }: {
   enabled: boolean;
   position: string;
@@ -46,8 +35,6 @@ export function useDragPosition({ enabled, position, onChange }: {
   };
   const endDrag = () => { dragStart.current = null; };
 
-  // Arrow keys nudge the picture the way a drag in that direction would, for
-  // anyone not using a pointer. Only reaches an element that can take focus.
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!enabled) return;
     const step = e.shiftKey ? 10 : 2;

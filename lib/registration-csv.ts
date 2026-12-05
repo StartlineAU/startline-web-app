@@ -1,13 +1,4 @@
-/** CSV helpers for organiser results import. Export lives in registration-export.ts. */
 
-/**
- * Split delimited text into rows and cells.
- *
- * Spreadsheet copy/paste is tab-separated, while exported files are usually
- * comma-separated, so the delimiter is inferred from the first non-empty line.
- * Quoted CSV fields are handled too, because a results file from another system
- * may put a comma inside a name or note.
- */
 export function parseDelimitedRows(text: string): string[][] {
   const source = text.replace(/^\uFEFF/, "");
   const firstLine = source.split(/\r?\n/).find((line) => line.trim()) ?? "";
@@ -60,7 +51,6 @@ export function parseDelimitedRows(text: string): string[][] {
   return rows.filter((cells) => cells.some((value) => value.trim().length > 0));
 }
 
-/** Legacy table shape used by the bulk-results paste flow. */
 export function parseCsvTable(text: string): { header: string[]; rows: string[][] } {
   const table = parseDelimitedRows(text);
   if (table.length === 0) return { header: [], rows: [] };

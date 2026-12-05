@@ -12,9 +12,6 @@ import { calcAge, MIN_AGE } from "@/lib/age";
 import { validateUsername } from "@/lib/username-validation";
 import { safeReturnPath } from "@/lib/safe-return-path";
 
-// First sign-in through Google or Apple lands here. The modal's sign-up flow
-// asks for these before it creates the account; a provider sign-up never saw
-// that step, so without this the age gate and terms are simply skipped.
 
 function safeReturnTo(value: string | null): string {
   return safeReturnPath(value, { blockedPrefixes: ["/auth/"] });
@@ -39,8 +36,6 @@ function OnboardingForm() {
   const [signedOut, setSignedOut] = useState(false);
   const [error,   setError]   = useState("");
 
-  // Prefill what the provider did give us: Apple sends a name only on the very
-  // first consent, so it is often missing.
   useEffect(() => {
     let cancelled = false;
     fetch("/api/user/profile")
@@ -100,7 +95,6 @@ function OnboardingForm() {
         return;
       }
       await refresh();
-      // Full load so the server sees the updated account on the next page.
       window.location.replace(returnTo);
     } catch {
       setError("Could not save your details. Please try again.");

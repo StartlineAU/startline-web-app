@@ -5,7 +5,6 @@ import { ChevronDown } from "lucide-react";
 
 export type FormSelectOption = { value: string; label: string };
 
-/** Dark-themed select so open menus match the UI (native <select> uses OS chrome). */
 export default function FormSelect({
   id,
   value,
@@ -21,10 +20,8 @@ export default function FormSelect({
   onChange: (value: string) => void;
   options: FormSelectOption[];
   "aria-label"?: string;
-  /** Open the menu above the trigger (e.g. sticky bottom bars). */
   placement?: "bottom" | "top";
   className?: string;
-  /** Extra classes merged onto the trigger button. */
   triggerClassName?: string;
 }) {
   const [open, setOpen] = useState(false);

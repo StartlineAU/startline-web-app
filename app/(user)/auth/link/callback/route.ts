@@ -40,9 +40,6 @@ function success(req: NextRequest, returnTo: string, provider: SocialProvider) {
   return clearLinkCookies(NextResponse.redirect(target));
 }
 
-// Cognito hands the provider authorization back here, separately from
-// /auth/callback, so linking never becomes a sign-in as the provider's own
-// Cognito user.
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const store = await cookies();
@@ -70,8 +67,6 @@ export async function GET(req: NextRequest) {
   if (!session?.username) return failure(req, returnTo, "unavailable");
 
   try {
-    // Only linked with the grant that the proof in /api/user/sign-in-methods
-    // issued, and only for this state and person.
     if (!verifyLinkGrant(store.get(LINK_COOKIES.grant)?.value, {
       state,
       sub: session.sub,

@@ -1,9 +1,5 @@
 import { test, expect } from "@playwright/test";
 
-// First sign-in through Google or Apple lands on /auth/onboarding, which the
-// suite cannot reach (it never completes a provider round trip). These cover the
-// page itself: it does not run without a session, and it enforces the same age
-// gate as the sign-up modal.
 
 async function signInAsAthlete(page: import("@playwright/test").Page) {
   await page.context().addCookies([
@@ -36,7 +32,6 @@ test.describe("/auth/onboarding", () => {
     await page.getByRole("button", { name: /continue/i }).click();
 
     await expect(page.locator('p[role="alert"]')).toContainText("18 or older");
-    // Still on the page: nothing was written for a rejected age.
     await expect(page).toHaveURL(/\/auth\/onboarding/);
   });
 });

@@ -12,20 +12,11 @@ type Props = {
   name: string;
   logoUrl?: string | null;
   rating?: Rating | null;
-  /** Optional trailing hint beside the rating, e.g. "View profile". */
   action?: string;
   className?: string;
-  /**
-   * When the parent is already an <a>/<Link>, render a button-styled control
-   * instead of a nested link (invalid HTML).
-   */
   nestedInLink?: boolean;
 };
 
-/**
- * Organiser logo + name + rating, linked to the organiser profile.
- * Shared so event pages and race-history cards present an organiser identically.
- */
 export default function OrganiserIdentity({
   organiserId,
   name,
@@ -59,8 +50,6 @@ export default function OrganiserIdentity({
         </span>
         {(rating || action) && (
           <span className="flex items-center gap-2 mt-0.5">
-            {/* Roomy enough to say what the number counts, unlike the card
-                bubble (issue #309). */}
             <OrganiserRating rating={rating} size="md" />
             {action && (
               <span className="font-headline text-[10px] font-medium uppercase tracking-widest text-muted">

@@ -18,7 +18,6 @@ export type ProfileRaceHistory = {
     id: string;
     resultTime: string | null;
     resultPlacement: string | null;
-    /** Where the event is in its lifecycle, decided on the server. */
     phase: EventPhase;
     event: {
       id: string;
@@ -39,14 +38,11 @@ export type ProfileRaceHistory = {
 };
 
 export type UserProfileViewProps = {
-  /** Heading beside the avatar: the handle, or the owner's fallback name. */
   displayName: string;
   bio: string | null;
   profilePicUrl: string | null;
   history: ProfileRaceHistory | null;
-  /** Optional actions rendered beside stats (e.g. Edit Profile). */
   headerActions?: ReactNode;
-  /** Owner-only controls under one race card. The card is a link, so they sit outside it. */
   cardFooter?: (reg: HistoryRegistration) => ReactNode;
   loading?: boolean;
 };
@@ -74,8 +70,6 @@ function RaceHistoryCard({ reg }: { reg: HistoryRegistration }) {
   const [day, month] = formatShortDate(reg.event.eventDate).split(" ");
   const location = formatEventArea(reg.event.city, STATE_LABELS[reg.event.state as AustralianState]);
   const hasResult = Boolean(reg.resultPlacement || reg.resultTime);
-  // A finished race opens the athlete's own summary; the event page is a
-  // closed registration form by then (#561).
   const href = reg.phase === "ended" ? `/races/${reg.id}` : `/events/${reg.event.id}`;
 
   return (
@@ -235,9 +229,6 @@ export default function UserProfileView({
     </div>
   );
   const initial = displayName[0]?.toUpperCase() ?? "A";
-  // Race history is races that have happened. Entries still to come (or
-  // underway today) sit above it, soonest first, so they are never shown as
-  // finished (#561).
   const registrations = history?.registrations ?? [];
   const raced = registrations.filter((r) => r.phase === "ended");
   const upcoming = registrations

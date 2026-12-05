@@ -3,13 +3,10 @@ import { Hero } from './components/hero'
 import { Prose } from './components/prose'
 
 export interface AccountSecurityNoticeEmailProps {
-  /** What changed, as a sentence: "Your sign-in email was changed to j***@example.com." */
   change: string
   supportEmail: string
 }
 
-// Sent to the account when something that controls access to it changes, so a
-// change made with a stolen session does not go unnoticed by the owner.
 export function AccountSecurityNoticeEmail({ change, supportEmail }: AccountSecurityNoticeEmailProps) {
   return (
     <Shell preview="A security change was made to your Startline account">

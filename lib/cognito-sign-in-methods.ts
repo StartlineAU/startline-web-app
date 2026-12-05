@@ -63,12 +63,6 @@ export async function getCognitoUserSnapshot(username: string): Promise<CognitoU
 
 const STEP_UP_REFUSED = "That password or code didn't match. Check both and try again.";
 
-/**
- * Checks the password and a code from the account's authenticator app, the way a
- * sign-in does. Google and Apple can't be asked for the code, so the app asks for
- * it before linking or unlinking an account that has TOTP on. Cognito's tokens
- * from this check are not kept.
- */
 export async function verifyAuthenticatorStepUp({
   username,
   password,
@@ -117,11 +111,6 @@ export async function verifyAuthenticatorStepUp({
   }
 }
 
-/**
- * Checks the password alone, for an account without an authenticator app. An
- * account that answers with an MFA challenge has one, and must use
- * verifyAuthenticatorStepUp instead.
- */
 export async function verifyPasswordStepUp({
   username,
   password,
@@ -162,11 +151,6 @@ export async function getSignInMethods(
   return signInMethodsFromCognito(snapshot, enabledProviders);
 }
 
-/**
- * Add a permanent password to the existing Cognito profile. A provider-only
- * user moves from EXTERNAL_PROVIDER to CONFIRMED but keeps the same subject
- * and provider-generated username.
- */
 export async function setPassword(username: string, password: string): Promise<void> {
   if (!userPoolId) {
     throw new SignInMethodError("unavailable", 503, "Sign-in methods cannot be managed in this environment.");
@@ -229,9 +213,6 @@ export type LinkCompletion = {
   currentSub: string;
   provider: SocialProvider;
   providerSubject: string;
-  // The Cognito user the provider authorization produced. When Cognito had not
-  // seen this identity before it made a fresh external-provider profile; that
-  // has to be removed before it can be linked to the signed-in account.
   resultUsername: string;
   resultSub: string;
   resultEmail?: string;
@@ -251,15 +232,9 @@ export async function completeProviderLink(completion: LinkCompletion): Promise<
     if (already.subject === providerSubject) {
       return signInMethodsFromCognito(current, enabledProviders);
     }
-    // One account per provider. Connecting a second Google account would
-    // silently swap which identity gets in, so refuse it instead.
     throw new SignInMethodError("already-linked", 409, "That provider is already connected to this account.");
   }
 
-  // The pre sign-up trigger already linked this identity to the signed-in user,
-  // usually because both addresses match. Re-read rather than assuming: the
-  // claim can lag, and reporting success without a link would leave the card
-  // showing nothing.
   if (resultSub === currentSub) {
     const updated = await getCognitoUserSnapshot(currentUsername);
     if (identityFor(identitiesFromSnapshot(updated), provider)?.subject === providerSubject) {
@@ -269,8 +244,6 @@ export async function completeProviderLink(completion: LinkCompletion): Promise<
   }
 
   const result = await getCognitoUserSnapshot(resultUsername);
-  // A local account, or an external profile already linked to one, is somebody
-  // else's account. Never pull its identity across.
   if (result.userStatus !== "EXTERNAL_PROVIDER") {
     throw new SignInMethodError("already-linked", 409, "That account is already connected to a different Startline account.");
   }
@@ -289,9 +262,6 @@ export async function completeProviderLink(completion: LinkCompletion): Promise<
   }
 
   try {
-    // Cognito will not merge a federated profile that has already signed up.
-    // Deleting the throwaway external profile leaves the provider identity free
-    // to be linked to the signed-in account instead.
     await client.send(new AdminDeleteUserCommand({
       UserPoolId: userPoolId,
       Username: resultUsername,

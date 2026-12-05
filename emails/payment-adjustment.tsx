@@ -6,7 +6,6 @@ import type { Tone } from './components/tokens'
 
 export interface PaymentAdjustmentEmailProps {
   tag: string
-  /** "Refund issued in Stripe", "Card dispute opened", … */
   heading: string
   tone: Tone
   title: string
@@ -17,7 +16,6 @@ export interface PaymentAdjustmentEmailProps {
   payoutsUrl: string
 }
 
-/** Admin alert for a refund or dispute that happened in Stripe (#550). */
 export function PaymentAdjustmentEmail({
   tag,
   heading,

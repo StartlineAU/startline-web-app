@@ -36,8 +36,6 @@ const ACCOUNT_ITEMS: Item[] = [
   { id: "security", label: "Login & security", icon: Lock   },
 ];
 
-// Cookies are set by the site whichever portal you are in, so they sit apart
-// from both the athlete account and the organisation.
 const PRIVACY_ITEMS: Item[] = [
   { id: "cookies", label: "Cookies", icon: Cookie },
 ];
@@ -56,7 +54,6 @@ type Organisations = { memberships: Membership[]; activeId: string | null };
 
 const groupLabelCls = "px-4 pt-4 pb-1.5 font-headline text-[10px] font-bold uppercase tracking-widest text-muted-dark";
 
-// ── Small sections ──────────────────────────────────────────────────────────
 
 function CookiesSection() {
   const { close } = useSettings();
@@ -70,7 +67,6 @@ function CookiesSection() {
           <div id="cookies-essential-label" className="font-headline text-[12px] font-bold uppercase tracking-widest text-muted-light">Essential cookies</div>
           <div className="text-[11px] text-muted-dark mt-0.5">Required for the platform to function. Always on.</div>
         </div>
-        {/* Locked on: without these there is no sign-in to speak of. */}
         <Switch checked onChange={() => {}} disabled labelledBy="cookies-essential-label" />
       </div>
       <Link href="/cookies" onClick={close}
@@ -97,7 +93,6 @@ function SectionContent({ section }: { section: SettingsSection }) {
   }
 }
 
-// ── Sidebar ─────────────────────────────────────────────────────────────────
 
 function RoleBadge({ role }: { role: string }) {
   return role === "OWNER"
@@ -115,7 +110,6 @@ function NavItems({ items, active }: { items: Item[]; active: SettingsSection })
           <button key={id} type="button" onClick={() => setSection(id)} aria-current={current ? "page" : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-4 py-3 sm:py-2.5 text-left transition-colors border-r-2 border-r-transparent text-muted hover:text-light hover:bg-white/5",
-              // On a phone the list is its own screen, so nothing in it is highlighted.
               current && "sm:bg-dark-light sm:text-white sm:border-r-primary",
             )}>
             <Icon className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden />
@@ -128,7 +122,6 @@ function NavItems({ items, active }: { items: Item[]; active: SettingsSection })
   );
 }
 
-// ── Modal ───────────────────────────────────────────────────────────────────
 
 export default function SettingsModal({ portal }: { portal: "athlete" | "organiser" }) {
   const router   = useRouter();
@@ -136,14 +129,9 @@ export default function SettingsModal({ portal }: { portal: "athlete" | "organis
   const { status, user } = useAuthContext();
   const { isOpen, section, menuOpen, open, close, showMenu } = useSettings();
 
-  // null while loading. An athlete with no organisation gets an empty list,
-  // and with it no organisation group at all.
   const [orgs,      setOrgs]      = useState<Organisations | null>(null);
   const [switching, setSwitching] = useState(false);
 
-  // ?settings=<section> opens the menu on that section. /settings/security
-  // redirects here, and an organisation switch uses it to come back after the
-  // reload. The flag is stripped once read so a refresh does not reopen it.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const requested = params.get("settings");
@@ -180,10 +168,6 @@ export default function SettingsModal({ portal }: { portal: "athlete" | "organis
       });
     } catch {}
     if (portal === "organiser") {
-      // Every organiser page under the modal is showing the old organisation,
-      // so reload it, and come back to this section.
-      // A full load on purpose: a client-side navigation would keep the pages'
-      // already-fetched data for the previous organisation.
       const url = new URL(window.location.href);
       url.searchParams.set("settings", section);
       window.location.replace(url.toString());
@@ -197,8 +181,6 @@ export default function SettingsModal({ portal }: { portal: "athlete" | "organis
 
   const activeOrg = orgs?.memberships.find(m => m.organiserId === orgs.activeId) ?? orgs?.memberships[0] ?? null;
   const orgsLoading = orgs === null;
-  // Someone with no organisation who lands on an organisation section, say
-  // from a stale link, gets their own profile instead of an empty pane.
   const active: SettingsSection = isOrganisationSection(section) && !orgsLoading && !activeOrg ? "profile" : section;
 
   return (
@@ -207,12 +189,9 @@ export default function SettingsModal({ portal }: { portal: "athlete" | "organis
         <DialogOverlay className="z-80 flex items-stretch sm:items-center justify-center sm:p-4">
           <DialogPrimitive.Content
             aria-describedby={undefined}
-            // Focus the dialog itself. The default lands on the first button,
-            // which drew a focus ring on Close every time the menu opened.
             onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}
             className="relative w-full sm:max-w-220 h-full sm:h-[min(88vh,720px)] bg-dark sm:border sm:border-dark-lighter sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden focus-visible:outline-none! pt-safe"
           >
-            {/* Header */}
             <div className="shrink-0 flex items-center justify-between gap-3 h-14 px-3 sm:px-5 border-b border-dark-lighter">
               <div className="flex items-center min-w-0">
                 {!menuOpen && (
@@ -232,7 +211,6 @@ export default function SettingsModal({ portal }: { portal: "athlete" | "organis
             </div>
 
             <div className="flex-1 min-h-0 flex">
-              {/* Section list */}
               <nav aria-label="Settings sections"
                 className={cn(
                   "w-full sm:w-60 shrink-0 sm:border-r border-dark-lighter bg-dark-darker overflow-y-auto scroll-slim pb-4 sm:block",
@@ -288,7 +266,6 @@ export default function SettingsModal({ portal }: { portal: "athlete" | "organis
                 )}
               </nav>
 
-              {/* Section */}
               <div className={cn("flex-1 min-w-0 flex-col sm:flex", menuOpen ? "hidden" : "flex")}>
                 {isOrganisationSection(active) && orgsLoading ? (
                   <div className="px-5 sm:px-6 py-5 space-y-5" role="status" aria-label="Loading settings">
@@ -297,7 +274,6 @@ export default function SettingsModal({ portal }: { portal: "athlete" | "organis
                     <Skeleton className="h-11 w-full rounded-lg" />
                   </div>
                 ) : (
-                  // Keyed on the organisation so a switch reloads its sections.
                   <SectionContent key={`${active}:${isOrganisationSection(active) ? activeOrg?.organiserId : ""}`} section={active} />
                 )}
               </div>

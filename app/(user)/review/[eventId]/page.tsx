@@ -9,14 +9,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-/** Event ids are uuids; the seed's are readable slugs. Anything else is not one. */
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 
-/**
- * /review/<eventId>: the review form for an event, on its organiser's page
- * (#637). The feed notice only knows the event, so it links here and this
- * finds the organiser. The organiser page handles signing in.
- */
 export default async function ReviewEventRedirect({
   params,
 }: {

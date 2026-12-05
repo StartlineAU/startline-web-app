@@ -21,7 +21,6 @@ export function checkInQrImageFilename(eventTitle: string): string {
   return `${slugify(eventTitle)}-check-in-qr.png`;
 }
 
-/** Centred uppercase text with the wide tracking the brand uses for chrome. */
 function fillSpacedText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -53,7 +52,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Break a title into at most `maxLines` lines that fit `maxWidth`. */
 function wrapTitle(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -67,7 +65,6 @@ function wrapTitle(
   for (const word of words) {
     const candidate = line ? `${line} ${word}` : word;
     if (lines.length === maxLines - 1) {
-      // Last line: keep appending and clip once it overflows.
       line = candidate;
       continue;
     }
@@ -90,12 +87,6 @@ function wrapTitle(
   });
 }
 
-/**
- * Compose the check-in QR into a square, social/print-friendly PNG.
- *
- * Drawn in the browser so the displayed QR and the download are guaranteed to
- * encode the same link, and so no server-side image compositor is needed.
- */
 export async function buildCheckInQrImage(opts: {
   qrDataUrl: string;
   eventTitle: string;
@@ -119,7 +110,6 @@ export async function buildCheckInQrImage(opts: {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas is not available.");
 
-  // White paper, with signal-green edge bands.
   ctx.fillStyle = "#FFFFFF";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.fillStyle = SIGNAL;

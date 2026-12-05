@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// #580: saving the organisation's policy reaches only the listings that follow
-// it. A listing with its own policy keeps it.
 
 const mocks = vi.hoisted(() => ({
   executeRaw: vi.fn(),

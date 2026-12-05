@@ -8,7 +8,6 @@ import { verifyEventLocation } from "@/lib/event-location-verify";
 
 const REAL = { venue: "Albert Park", address: "Aughtie Dr, Albert Park VIC 3206", city: "Melbourne", state: "vic" };
 
-// #530: a city of spaces reached review and showed as ", VIC".
 describe("locationFieldErrors", () => {
   it("accepts a real location", () => {
     expect(locationFieldErrors(REAL, { required: true })).toEqual({});
@@ -16,7 +15,6 @@ describe("locationFieldErrors", () => {
 
   it.each([
     "St Kilda", "O'Connor", "Kalgoorlie-Boulder", "Mt. Isa", "Wagga Wagga", "Tāmaki", "Ōtautahi",
-    // Real localities. A postcode is shape-valid too; submit asks the geocoder.
     "1770", "A1 Mine Settlement", "3000",
   ])("accepts the place name %s", (city) => {
     expect(locationFieldErrors({ ...REAL, city }).city).toBeUndefined();
@@ -99,7 +97,6 @@ describe("verifyEventLocation", () => {
   });
 
   it("refuses a city the geocoder only guesses at", async () => {
-    // Geocoders answer with their nearest match rather than nothing.
     mocks.geocodeLookup.mockResolvedValue(found("Melbourne", "vic"));
     await expect(verifyEventLocation({ ...REAL, city: "Fakeville" })).resolves.toMatch(/couldn't find Fakeville/);
   });

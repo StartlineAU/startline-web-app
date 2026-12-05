@@ -36,7 +36,6 @@ test.describe("availability API", () => {
     const res = await request.get("/api/events/seed-event-001/availability");
     expect(res.status()).toBe(200);
     const body = await res.json();
-    // cap is a number or null; confirmed is a count; waves carry qty + confirmed.
     expect(body).toHaveProperty("confirmed");
     expect(typeof body.confirmed).toBe("number");
     expect(Array.isArray(body.waves)).toBe(true);
@@ -100,7 +99,6 @@ test.describe("events listing API", () => {
 });
 
 test.describe("stripe webhook", () => {
-  // Stripe webhook secret differs in CI — test locally only
   const stripeWebhookTest = process.env.CI ? test.skip : test;
   stripeWebhookTest("POST /api/stripe/webhook returns 400 without signature", async ({ request }) => {
     const res = await request.post("/api/stripe/webhook", {
@@ -113,16 +111,11 @@ test.describe("stripe webhook", () => {
 });
 
 test.describe("profile API", () => {
-  // Bypass is cookie-based now, not env-var-based. Without the __e2e_bypass
-  // cookie this endpoint returns 401.
   test("GET /api/organiser/profile", async ({ playwright }) => {
     const ctx = await playwright.request.newContext({ baseURL: "http://localhost:3000" });
     const res = await ctx.get("/api/organiser/profile");
     expect(res.status()).toBe(401);
     const body = await res.json();
-    // 401 is specifically "no Cognito session" now. A signed-in account that
-    // manages no organiser gets 403/NO_ORGANISER instead, so assert the code
-    // rather than prose that shifts whenever the message is reworded.
     expect(body.code).toBe("UNAUTHENTICATED");
     expect(body.error).toContain("sign in again");
     await ctx.dispose();

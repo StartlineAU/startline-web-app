@@ -44,7 +44,6 @@ export default function AdminCreateEventPage() {
           Choose the organiser the event belongs to, then fill in the details as if they were posting it themselves.
         </p>
 
-        {/* Organiser selector */}
         <div className="mt-6 max-w-lg">
           <label className="font-headline text-[11px] font-bold uppercase tracking-widest text-light/70 block mb-2">
             Organiser <span className="text-primary font-black text-[15px] leading-none ml-1">*</span>

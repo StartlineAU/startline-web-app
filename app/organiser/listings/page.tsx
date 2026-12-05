@@ -78,11 +78,6 @@ const FILTERS: { k: Filter; l: string }[] = [
 
 const SORT_LABELS: Record<SortField, string> = { status: "Status", date: "Date", name: "Name" };
 
-// ── Actions dropdown ────────────────────────────────────────────────────────
-/**
- * Once an event has entries it can't be deleted: it is cancelled instead, and
- * everyone is refunded. A finished or cancelled event offers neither.
- */
 function destructiveAction(event: EventRow): "delete" | "cancel" | null {
   if (event.status === "CANCELLED") return null;
   if (event.registrationCount > 0) {
@@ -188,7 +183,6 @@ function ActionsMenu({ event, onDelete, onCancel }: { event: EventRow; onDelete:
   );
 }
 
-// ── Sort header button (desktop table) ─────────────────────────────────────
 function SortButton({
   field, active, dir, onSort, label,
 }: { field: SortField; active: boolean; dir: SortDir; onSort: (f: SortField) => void; label: string }) {
@@ -205,7 +199,6 @@ function SortButton({
   );
 }
 
-// ── Main page ───────────────────────────────────────────────────────────────
 export default function ListingsPage() {
   const router = useRouter();
   const [filter,     setFilter]     = useState<Filter>("all");
@@ -272,7 +265,6 @@ export default function ListingsPage() {
         setEvents(es => (es ?? []).filter(e => e.id !== confirmDel.id));
         setConfirmDel(null);
       } else if (res.status === 409) {
-        // An entry landed (or a refunded one exists): it has to be cancelled.
         setConfirmCancel(confirmDel);
         setConfirmDel(null);
       }
@@ -281,7 +273,6 @@ export default function ListingsPage() {
     }
   };
 
-  // Finished events open their dashboard too: results go in after the race.
   const handleRowClick = (e: EventRow) => {
     if (e.status === "APPROVED" || e.status === "IN_PROGRESS" || e.status === "ARCHIVED") {
       router.push(`/organiser/events/${e.id}/dashboard`);
@@ -297,7 +288,6 @@ export default function ListingsPage() {
       <main className="pt-14">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-24 lg:pb-12 page-in">
 
-          {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6 sm:mb-8">
             <div>
               <div className="font-headline text-[10px] font-bold uppercase tracking-[0.25em] text-primary mb-2">
@@ -319,7 +309,6 @@ export default function ListingsPage() {
             </Button>
           </div>
 
-          {/* Filter strip */}
           <div className="flex items-center gap-2 mb-4 -mx-4 sm:mx-0 px-4 sm:px-0 overflow-x-auto no-scrollbar pb-1">
             {FILTERS.map(({ k, l }) => (
               <Button key={k} size="sm" variant={filter === k ? "lime" : "outline"}
@@ -334,7 +323,6 @@ export default function ListingsPage() {
             </Button>
           </div>
 
-          {/* Mobile sort chips */}
           <div className="flex sm:hidden items-center gap-2 mb-3 overflow-x-auto no-scrollbar pb-1">
             <span className="font-headline text-[10px] uppercase tracking-widest text-muted-dark shrink-0">Sort</span>
             {(["status", "date", "name"] as SortField[]).map(field => {
@@ -353,9 +341,7 @@ export default function ListingsPage() {
             })}
           </div>
 
-          {/* Table */}
           <Card className="stagger-item">
-            {/* Desktop table header */}
             <div className="hidden sm:grid grid-cols-12 gap-4 px-5 py-3 bg-white/[0.02] border-b border-dark-lighter font-headline font-bold text-[11px] uppercase tracking-widest text-muted-dark rounded-t-xl">
               <div className="col-span-5">
                 <SortButton field="name" active={sortField === "name"} dir={sortDir} onSort={handleSort} label="Event" />
@@ -378,7 +364,6 @@ export default function ListingsPage() {
               return (
                 <div key={e.id} className={`${i < filtered.length - 1 ? "border-b border-white/5" : ""}`}>
 
-                  {/* ── Mobile card layout (< sm) ── */}
                   <div
                     className="sm:hidden flex items-center gap-3 px-4 py-3.5 cursor-pointer active:bg-white/5 transition-colors"
                     onClick={() => handleRowClick(e)}
@@ -410,7 +395,6 @@ export default function ListingsPage() {
                     </div>
                   </div>
 
-                  {/* ── Desktop table row (≥ sm) — inset rail (no layout shift vs hover:border-l) ── */}
                   <div
                     data-testid="listing-row"
                     className={`hidden sm:grid grid-cols-12 gap-4 px-5 py-4 items-center cursor-pointer transition-colors
@@ -489,7 +473,6 @@ export default function ListingsPage() {
         }}
       />
 
-      {/* Delete confirmation */}
       <Dialog open={!!confirmDel} onOpenChange={open => { if (!open) setConfirmDel(null); }}>
         <DialogContent>
           <DialogHeader>

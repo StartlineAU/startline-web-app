@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-// #492: a refund asked from the athlete's own entry is linked to it, takes the
-// policy quote then, and holds the entry until the organiser decides.
 
 const mocks = vi.hoisted(() => {
   const tx = {
@@ -44,7 +42,6 @@ import { POST } from "@/app/api/support/route";
 import { signEntryRefund } from "@/lib/entry-claim-token";
 
 const REG = "0b5b8f4e-3a3c-4c55-9d2a-3f6f2b0d1a11";
-// Far enough out that the 24-hour cutoff never applies.
 const EVENT_DATE = "2099-06-01";
 
 const body = (over: Record<string, unknown> = {}) => ({
@@ -73,10 +70,8 @@ const ownEntry = (over: Record<string, unknown> = {}) => ({
   amountCents: 5000,
   platformFeeCents: 300,
   feeStructure: "athlete",
-  // Sold under: half back two weeks out.
   soldRefundTiers: [{ daysBefore: 14, percent: 50 }],
   stripePaymentIntentId: "pi_1",
-  // Every field both loaders read: the route's own and the refund link's.
   event: {
     id: "evt-1", title: "Harbour 10K", city: "Sydney", state: "NSW",
     refundTiers: [{ daysBefore: 30, percent: 100 }], status: "APPROVED", eventDate: EVENT_DATE, endDate: null,
@@ -122,7 +117,6 @@ describe("POST /api/support with an entry", () => {
       data: expect.objectContaining({
         status: "REFUND_REQUESTED",
         refundPercent: 50,
-        // Half the ticket price; the booking fee is not refunded.
         refundAmountCents: 2500,
         refundOutsidePolicy: false,
       }),
@@ -137,7 +131,6 @@ describe("POST /api/support with an entry", () => {
       }),
       select: { id: true, createdAt: true },
     });
-    // The organisation hears about it, and so does the athlete.
     expect(mocks.sendRefundRequestEmail).toHaveBeenCalledWith("owner@apex.test", expect.objectContaining({ audience: "organiser" }));
     expect(mocks.sendRefundDecisionEmail).toHaveBeenCalledWith(
       "harper@startline.test",
@@ -218,7 +211,6 @@ describe("POST /api/support with an entry", () => {
 
 describe("POST /api/support with a confirmation email's refund link", () => {
   const ALT = "harper.alt@startline.test";
-  // Entered under an address the athlete does not sign in with.
   const linkedEntry = (over: Record<string, unknown> = {}) =>
     ownEntry({ userId: "buyer-1", athleteUserId: null, athleteEmail: ALT, ...over });
 

@@ -15,12 +15,6 @@ interface Preview {
   skippedNoWave: number;
 }
 
-/**
- * Bulk bib numbering (#566). The server does the numbering inside a locked
- * transaction; this dialog only asks for a start number, shows the dry-run
- * range, and confirms. The parent remounts it (key) on every open, so the
- * inputs start fresh from defaultStart.
- */
 export default function AssignBibsDialog({
   eventId,
   open,
@@ -38,8 +32,6 @@ export default function AssignBibsDialog({
 }) {
   const [start, setStart] = useState(String(defaultStart));
   const [includeUnassigned, setIncludeUnassigned] = useState(false);
-  // The last dry run, tagged with the inputs it answered. One for older
-  // inputs is simply not current, so a late reply never shows a stale range.
   const [result, setResult] = useState<{ key: string; preview?: Preview; error?: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -59,7 +51,6 @@ export default function AssignBibsDialog({
       body: JSON.stringify({ start: startNum, includeUnassigned, dryRun }),
     });
 
-  // Refresh the preview as the inputs change, debounced while typing.
   useEffect(() => {
     if (!open || !validStart) return;
     const key = inputKey;

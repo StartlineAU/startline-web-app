@@ -30,7 +30,6 @@ interface Registration {
   createdAt: string;
   event: { id: string; title: string; eventDate: string; city: string; state: string };
   organiser: { id: string; orgName: string | null; contactName: string | null; email: string };
-  /** Team entry. `held` counts members still holding a place. */
   team: { name: string; size: number; held: number } | null;
 }
 
@@ -91,8 +90,6 @@ function RegistrationRow({
         teamRefunded?: string[];
         teamFailed?: unknown[];
       };
-      // A team refund changes other rows too, and a partial one still
-      // refunded this entry, so both reload rather than patch one row.
       const teamChanged = (data.teamRefunded?.length ?? 0) > 0 || (data.teamFailed?.length ?? 0) > 0;
       if (res.ok || teamChanged) onRefunded(reg.id, teamChanged);
       if (!res.ok) setError(data.error ?? "Refund failed.");
@@ -126,8 +123,6 @@ function RegistrationRow({
                 {formatAud(reg.stripeFeeCents)} Stripe fee
               </span>
             )}
-            {/* What the event's policy owes on this entry, frozen when the athlete asked,
-                so the admin is not working it out by hand before hitting Refund. */}
             {reg.status === "REFUND_REQUESTED" && (
               <span className="font-headline text-[11px] uppercase tracking-widest text-amber-300">
                 {reg.refundOutsidePolicy
@@ -161,11 +156,6 @@ function RegistrationRow({
           )}
         </div>
 
-        {/* Refund-requested entries need the action most: the athlete has already
-            asked. The API has always accepted both, but the button only rendered on
-            CONFIRMED, so requests had nowhere to be actioned from. */}
-        {/* A refunded team member with teammates still holding places is a
-            team refund that stopped part-way; refunding again finishes it. */}
         {(reg.status === "CONFIRMED" || reg.status === "REFUND_REQUESTED"
           || (reg.status === "REFUNDED" && !!reg.team && reg.team.held > 0)) && (
           <div className="shrink-0 ml-auto pl-2 flex items-center gap-2">
@@ -207,7 +197,6 @@ function RegistrationRow({
 function RegistrationsContent() {
   const searchParams = useSearchParams();
   const eventId = searchParams.get("eventId") ?? undefined;
-  // Linked from an approved refund request, pre-filtered to the athlete.
   const initialSearch = searchParams.get("search") ?? "";
 
   const [search,     setSearch]     = useState(initialSearch);
@@ -293,7 +282,6 @@ function RegistrationsContent() {
             </button>
           </div>
 
-          {/* Search */}
           <form onSubmit={handleSearch} className="flex gap-2 mb-6">
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-dark" />
@@ -322,7 +310,6 @@ function RegistrationsContent() {
             )}
           </form>
 
-          {/* Status tabs */}
           <div className="flex gap-1 mb-6 border-b border-dark-lighter">
             {STATUS_TABS.map(({ status, label }) => (
               <button

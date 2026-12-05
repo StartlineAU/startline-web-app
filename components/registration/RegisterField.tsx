@@ -18,9 +18,7 @@ export function RegisterField({
   error?: string;
   fieldKey?: string;
   htmlFor?: string;
-  /** Guidance under the input. Gives way to the error while one shows. */
   hint?: React.ReactNode;
-  /** Id for the hint, so the input can point at it with aria-describedby. */
   hintId?: string;
   children: React.ReactNode;
 }) {
@@ -49,7 +47,6 @@ export function RegisterField({
   );
 }
 
-/** Shared input styling for the registration form, matching the design tokens. */
 export const registerInputCls = (hasError?: boolean) =>
   cn(
     "w-full bg-dark-light border rounded-[10px] px-[13px] py-[11px] text-[13.5px] font-headline text-light placeholder:text-placeholder focus:outline-none transition-colors",

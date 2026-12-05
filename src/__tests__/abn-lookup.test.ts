@@ -62,8 +62,6 @@ describe("lookupAbn", () => {
     expect(url.searchParams.get("guid")).toBe(GUID);
   });
 
-  // The old endpoint answered with a 302 to /Error/NotFound (#354), so this
-  // asserts the false premise that produced the bug cannot come back.
   it("does not use the retired /abn/json endpoint", async () => {
     reply(abrReply());
 
@@ -105,8 +103,6 @@ describe("lookupAbn", () => {
     expect((await lookupAbn(ABN))?.entityName).toBe("EXAMPLE TRADING");
   });
 
-  // ABR's JSON service is expected to wrap replies, but the wrapper is not a
-  // contract we control, so plain JSON must keep working too.
   it("accepts an unwrapped JSON reply", async () => {
     reply(JSON.stringify({
       Abn: ABN_DIGITS,
@@ -132,8 +128,6 @@ describe("lookupAbn", () => {
     expect(await lookupAbn(ABN)).toBeNull();
   });
 
-  // A redirect that lands on an HTML error page is what the stale endpoint did,
-  // so an unparseable body must not throw out of the lookup.
   it("returns null when the body is not JSON", async () => {
     reply("<html><body>Not Found</body></html>");
 
@@ -161,8 +155,6 @@ describe("lookupAbn", () => {
 describe("GET /api/abn", () => {
   const get = (query: string) => GET(new NextRequest(`http://localhost/api/abn${query}`));
 
-  // #429: the route only serves signed-in organisers so an anonymous caller
-  // cannot burn the ABR quota.
   it("answers 401 when nobody is signed in", async () => {
     sessionMock.mockResolvedValue(null);
 

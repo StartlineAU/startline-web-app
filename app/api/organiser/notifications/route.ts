@@ -5,8 +5,6 @@ import { z } from "zod";
 
 const markReadSchema = z.object({ ids: z.array(z.string().min(1).max(255)).optional() });
 
-// Notifications belong to the organisation, so every member used to see them.
-// The owner can now keep them to owners (Organiser.notifyManagers).
 async function managerIsExcluded(session: { sub: string; role: string }): Promise<boolean> {
   if (session.role === "OWNER") return false;
   const organiser = await prisma.organiser.findUnique({
@@ -16,8 +14,6 @@ async function managerIsExcluded(session: { sub: string; role: string }): Promis
   return organiser?.notifyManagers === false;
 }
 
-// GET /api/organiser/notifications
-// Returns the 30 most recent notifications; includes unread count in header
 export async function GET() {
   const auth = await requireOrganiser();
   if (auth.error) return auth.error;
@@ -43,8 +39,6 @@ export async function GET() {
   }
 }
 
-// PATCH /api/organiser/notifications
-// Body: { ids?: string[] } — if ids omitted, marks ALL as read
 export async function PATCH(req: NextRequest) {
   const auth = await requireOrganiser();
   if (auth.error) return auth.error;
@@ -57,8 +51,6 @@ export async function PATCH(req: NextRequest) {
     }
     const ids = parsed.data.ids;
 
-    // Read state is shared across the organisation, so a manager who cannot
-    // see the notifications must not be able to clear them for the owner.
     if (await managerIsExcluded(session)) return NextResponse.json({ ok: true });
 
     await prisma.notification.updateMany({

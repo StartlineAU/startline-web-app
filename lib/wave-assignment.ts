@@ -1,24 +1,14 @@
-/**
- * Organiser-defined start waves (heats).
- *
- * Each wave has a start time, an optional capacity, and optional match conditions
- * (finish-time band / gender / age band). Athletes are placed into the first wave
- * (in list order) whose conditions they satisfy and which still has room. Waves are
- * their own concept — nothing to do with the ticket tier an athlete bought.
- */
 
 export interface WaveDef {
   id: string;
   label: string;
   startTime?: string;
-  /** Max athletes; null/undefined means unlimited. */
   capacity?: number | null;
-  // Conditions — an athlete must satisfy every condition that is set.
-  finishMin?: number | null; // whole minutes, inclusive lower bound
-  finishMax?: number | null; // whole minutes, inclusive upper bound
-  genders?: string[];        // empty/undefined = any gender
-  ageMin?: number | null;    // inclusive
-  ageMax?: number | null;    // inclusive
+  finishMin?: number | null;
+  finishMax?: number | null;
+  genders?: string[];
+  ageMin?: number | null;
+  ageMax?: number | null;
 }
 
 export interface WaveSortCandidate {
@@ -40,7 +30,6 @@ export interface AssignResult {
   perWave: Record<string, number>;
 }
 
-/** True when the athlete satisfies every condition set on the wave. */
 export function matchesWave(c: WaveSortCandidate, w: WaveDef): boolean {
   if (w.finishMin != null || w.finishMax != null) {
     if (c.estimatedFinishMinutes == null) return false;
@@ -58,10 +47,6 @@ export function matchesWave(c: WaveSortCandidate, w: WaveDef): boolean {
   return true;
 }
 
-/**
- * Short organiser-facing reason an athlete sat outside every wave after auto-sort.
- * Capacity overflow is reported when they would match a wave but none had room.
- */
 export function unassignedReason(c: WaveSortCandidate, waves: WaveDef[]): string {
   if (waves.length === 0) return "No waves set up yet";
 
@@ -120,11 +105,6 @@ function orderWithinWave(a: WaveSortCandidate, b: WaveSortCandidate): number {
   return a.name.localeCompare(b.name, "en", { sensitivity: "base" });
 }
 
-/**
- * Fill each wave, in list order, with the athletes that match its conditions,
- * up to its capacity. Within a wave athletes are ordered by finish estimate
- * (fastest first). Athletes who match no wave with room are left unassigned.
- */
 export function assignAthletesToWaves(input: {
   candidates: WaveSortCandidate[];
   waves: WaveDef[];
@@ -153,7 +133,6 @@ export function assignAthletesToWaves(input: {
   return { assignments, unassignedIds: [...pool.keys()], perWave };
 }
 
-/** True when the wave limits who can go in it (finish time, gender or age). */
 export function hasRules(w: WaveDef): boolean {
   return w.finishMin != null || w.finishMax != null
     || (w.genders?.length ?? 0) > 0
@@ -167,10 +146,6 @@ function describeBand(min: number | null | undefined, max: number | null | undef
   return null;
 }
 
-/**
- * One plain-language line saying who goes in a wave, for the builder's collapsed
- * card: "Anyone", or e.g. "Female · age 18–39 · finish 45–60 min".
- */
 export function describeWaveRules(w: WaveDef): string {
   const parts: string[] = [];
   if ((w.genders?.length ?? 0) > 0) parts.push(w.genders!.join(" or "));

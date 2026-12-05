@@ -1,14 +1,3 @@
-/**
- * Claims accepted from the native app's Cognito session.
- *
- * The app sends its access token as `Authorization: Bearer …` and, separately,
- * its ID token as `X-Id-Token`. Access tokens carry the identity (`sub`,
- * groups) but no email; the ID token carries the verified profile attributes.
- * Both must describe the same person and be issued to the same app client.
- *
- * Keep this pure: token signature verification happens in amplify-server.ts,
- * which then hands the verified payloads here.
- */
 
 export interface NativeApiSession {
   sub: string;
@@ -19,7 +8,6 @@ export interface NativeApiSession {
   birthdate?: string;
   name?: string;
   emailTrusted: boolean;
-  /** When the person last actually signed in (seconds since epoch), from the access token. */
   authTime?: number;
 }
 
@@ -51,7 +39,6 @@ export function idTokenIsForClient(
   );
 }
 
-/** Build the server session from already-verified token payloads. */
 export function nativeSessionFromClaims(
   accessPayload: Claims,
   idPayload: Claims | null,
@@ -79,9 +66,6 @@ export function nativeSessionFromClaims(
     ? stringClaim(idPayload, "birthdate") ?? stringClaim(accessPayload, "birthdate")
     : stringClaim(accessPayload, "birthdate");
 
-  // Only an address Cognito has verified may tie this sign-in to an existing
-  // account. That holds for password users too: an admin-created or migrated
-  // user can carry an email nobody has proved they own.
   const emailTrusted = idPayload
     ? Boolean(email) && String(idPayload.email_verified) === "true"
     : false;

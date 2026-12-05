@@ -19,9 +19,6 @@ export default async function NewListingPage({
   searchParams: Promise<{ id?: string | string[] }>;
 }) {
   const session = await getOrganiserSession();
-  // Without an organiser the wizard still rendered, and the rejection only
-  // arrived after five steps and an image upload (issue #302). Send them to the
-  // landing page, which offers sign-in and organiser sign-up, before they start.
   if (!session) redirect("/organiser-landing");
 
   const params = await searchParams;
@@ -56,8 +53,6 @@ export default async function NewListingPage({
     }
   }
 
-  // Read here rather than from a client fetch: the wizard only needs to know
-  // whether to show an advisory notice, and this page already has the session.
   const organiser = await prisma.organiser.findUnique({
     where:  { id: session.sub },
     select: { abn: true, refundTiers: true, refundPolicy: true, ...organiserContactSelect },
