@@ -115,6 +115,7 @@ async function run(req: NextRequest) {
         found: swept.found,
         confirmed: swept.confirmed.length,
         released: swept.released.length,
+        skipped: swept.skipped.length,
         failed: swept.failed.length,
         deferred: swept.deferred,
       };

@@ -22,11 +22,18 @@ import { reportCaught } from "@/lib/error-reporting";
 /** Old enough that the webhook and the status poll have clearly missed it. */
 export const SWEEP_MIN_AGE_MS = 60 * 60 * 1000;
 
-/** At most this many confirms per run, so one sweep stays short. */
-export const SWEEP_MAX_PER_RUN = 10;
+/**
+ * At most this many confirms per run. The worker sweeps every minute, so this
+ * still clears 300 an hour while keeping one run short.
+ */
+export const SWEEP_MAX_PER_RUN = 5;
 
-/** Stop starting new confirms after this long. Each one can wait on an event lock. */
-export const SWEEP_TIME_BUDGET_MS = 20_000;
+/**
+ * Stop starting new confirms after this long. A confirm already started can
+ * still take its own transaction timeout (up to 20 s waiting on an event lock),
+ * so this stays well under the request's limit.
+ */
+export const SWEEP_TIME_BUDGET_MS = 10_000;
 
 /** Stripe search's largest page. */
 const SEARCH_PAGE_SIZE = 100;
@@ -71,6 +78,8 @@ export interface AuthorisationSweepResult {
   confirmed: string[];
   /** Ran the confirm and it refused: hold released and the athlete emailed. */
   released: string[];
+  /** Captured or released since the search ran, so left to the webhook. */
+  skipped: string[];
   /** The confirm threw. Left for the next run. */
   failed: string[];
   /** Selected but not started, because the run ran out of time. */
@@ -94,6 +103,7 @@ export async function sweepUncapturedAuthorisations(
     found: page.data.filter((pi) => pi.metadata?.eventId).length,
     confirmed: [],
     released: [],
+    skipped: [],
     failed: [],
     deferred: 0,
   };
@@ -104,7 +114,16 @@ export async function sweepUncapturedAuthorisations(
       break;
     }
     try {
-      const refusal = await confirmPaidOrder(paymentIntent);
+      // Search results are a snapshot from an index that can lag. Confirming a
+      // stale "requires_capture" copy of an intent captured since would try to
+      // capture it again, so read it fresh and leave anything that moved on.
+      const current = await getStripe().paymentIntents.retrieve(paymentIntent.id);
+      if (current.status !== "requires_capture") {
+        result.skipped.push(paymentIntent.id);
+        console.log(`Authorisation sweep: ${paymentIntent.id} is now ${current.status}, skipped`);
+        continue;
+      }
+      const refusal = await confirmPaidOrder(current);
       (refusal ? result.released : result.confirmed).push(paymentIntent.id);
       console.log(
         `Authorisation sweep: ${paymentIntent.id} for event ${paymentIntent.metadata.eventId} ` +
@@ -119,7 +138,7 @@ export async function sweepUncapturedAuthorisations(
 
   console.log(
     `Authorisation sweep: ${result.found} waiting, ${result.confirmed.length} confirmed, ` +
-    `${result.released.length} released, ${result.failed.length} failed, ${result.deferred} deferred` +
+    `${result.released.length} released, ${result.skipped.length} skipped, ${result.failed.length} failed, ${result.deferred} deferred` +
     (page.has_more ? " (more than one search page waiting)" : ""),
   );
   return result;

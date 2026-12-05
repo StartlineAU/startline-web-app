@@ -78,7 +78,7 @@ beforeEach(() => {
   mocks.notifyFinishedEvents.mockResolvedValue(0);
   mocks.notifyEventFinished.mockResolvedValue(false);
   mocks.sweepUncapturedAuthorisations.mockResolvedValue({
-    found: 0, confirmed: [], released: [], failed: [], deferred: 0,
+    found: 0, confirmed: [], released: [], skipped: [], failed: [], deferred: 0,
   });
 });
 
@@ -193,12 +193,12 @@ describe("POST /api/internal/events/lifecycle", () => {
   describe("uncaptured authorisations (#638)", () => {
     it("confirms or releases them on a sweep and reports the counts", async () => {
       mocks.sweepUncapturedAuthorisations.mockResolvedValue({
-        found: 3, confirmed: ["pi_a"], released: ["pi_b"], failed: ["pi_c"], deferred: 0,
+        found: 4, confirmed: ["pi_a"], released: ["pi_b"], skipped: ["pi_d"], failed: ["pi_c"], deferred: 0,
       });
       const res = await request();
       expect(res.status).toBe(200);
       expect((await res.json()).authorisations).toEqual({
-        found: 3, confirmed: 1, released: 1, failed: 1, deferred: 0,
+        found: 4, confirmed: 1, released: 1, skipped: 1, failed: 1, deferred: 0,
       });
     });
 

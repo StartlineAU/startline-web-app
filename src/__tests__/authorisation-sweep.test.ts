@@ -3,11 +3,12 @@ import type Stripe from "stripe";
 
 const mocks = vi.hoisted(() => ({
   search: vi.fn(),
+  retrieve: vi.fn(),
   confirmPaidOrder: vi.fn(),
 }));
 
 vi.mock("@/lib/stripe", () => ({
-  getStripe: () => ({ paymentIntents: { search: mocks.search } }),
+  getStripe: () => ({ paymentIntents: { search: mocks.search, retrieve: mocks.retrieve } }),
 }));
 vi.mock("@/lib/paid-order-confirm", () => ({ confirmPaidOrder: mocks.confirmPaidOrder }));
 
@@ -80,6 +81,7 @@ describe("sweepUncapturedAuthorisations (#638)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.search.mockResolvedValue({ data: [], has_more: false });
     mocks.confirmPaidOrder.mockResolvedValue(null);
+    mocks.retrieve.mockImplementation(async (id: string) => intent(id));
   });
 
   it("runs the idempotent confirm on each one and sorts the outcomes", async () => {
@@ -124,6 +126,26 @@ describe("sweepUncapturedAuthorisations (#638)", () => {
     const result = await sweepUncapturedAuthorisations(NOW, { timeBudgetMs: 20_000, clock: () => elapsed });
     expect(mocks.confirmPaidOrder).toHaveBeenCalledTimes(2);
     expect(result.deferred).toBe(1);
+  });
+
+  it("re-reads each intent and skips one captured or released since the search", async () => {
+    mocks.search.mockResolvedValue({ data: [intent("pi_moved"), intent("pi_live")], has_more: false });
+    mocks.retrieve.mockImplementation(async (id: string) =>
+      intent(id, id === "pi_moved" ? { status: "succeeded" } : { amount_capturable: 6000 }));
+    const result = await sweepUncapturedAuthorisations(NOW);
+    expect(result.skipped).toEqual(["pi_moved"]);
+    expect(result.confirmed).toEqual(["pi_live"]);
+    // The fresh copy is what gets confirmed, not the search snapshot.
+    expect(mocks.confirmPaidOrder).toHaveBeenCalledTimes(1);
+    expect(mocks.confirmPaidOrder.mock.calls[0][0]).toMatchObject({ id: "pi_live", amount_capturable: 6000 });
+  });
+
+  it("counts a failed re-read as failed and carries on", async () => {
+    mocks.search.mockResolvedValue({ data: [intent("pi_a"), intent("pi_b")], has_more: false });
+    mocks.retrieve.mockRejectedValueOnce(new Error("Stripe down"));
+    const result = await sweepUncapturedAuthorisations(NOW);
+    expect(result.failed).toEqual(["pi_a"]);
+    expect(result.confirmed).toEqual(["pi_b"]);
   });
 
   it("lets a search failure reach the worker", async () => {

@@ -176,8 +176,10 @@ event can fill while the athlete is at the card form.
 - An uncaptured authorisation lapses after about 7 days. The lifecycle worker's
   sweep (`lib/authorisation-sweep.ts`, #638) backs up the webhook: it searches
   Stripe for checkout intents still `requires_capture` more than an hour after
-  they were created and runs `confirmPaidOrder` on each, at most 10 per run. It
-  runs before the pending-order purge, which would delete the details it needs.
+  they were created, re-reads each one (the search index lags) and runs
+  `confirmPaidOrder` on those still uncaptured: at most 5 per run, and none
+  started after 10 s. It runs before the pending-order purge, which would
+  delete the details it needs.
 - A capture that Stripe refuses because the intent is already `canceled` (the
   hold lapsed or was released in the Dashboard) is a refusal, not an error: the
   claim is written and the athlete gets the "not charged" email. Throwing there
