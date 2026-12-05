@@ -150,7 +150,7 @@ const allEmails: [string, () => Promise<{ html: string; text: string }>][] = [
     { reviewTitle: "Great", reviewBody: "Loved it", reviewerName: "Harper", organiserName: "Apex", reason: "Spam", reportCount: 1 },
     opts,
   )],
-  ["team details", () => buildTeamDetailsNeededEmail("harper@example.com", { buyerName: "Harper Jones", eventTitle: "Harbour Relay", eventDate: "2027-03-21", teams: [{ name: "Fast Feet", size: 4, missing: 3 }] }, opts)],
+  ["team details", () => buildTeamDetailsNeededEmail("harper@example.com", { buyerName: "Harper Jones", eventId: "evt-relay", eventTitle: "Harbour Relay", eventDate: "2027-03-21", teams: [{ name: "Fast Feet", size: 4, missing: 3 }] }, opts)],
   ["followed", () => buildFollowedOrganiserEventEmail("harper@example.com", { followerName: "Harper", organiserName: "Apex", eventTitle: "Harbour 10K", eventId: "evt-1", eventDate: "2027-03-21", city: "Sydney" }, opts)],
   ["changed", () => buildEventChangedEmail(
     { athleteName: "Harper", eventId: "evt-1", eventTitle: "Harbour 10K", organiserName: "Apex", changes: [{ label: "Start date", from: "14 Mar", to: "21 Mar" }] },
@@ -197,6 +197,19 @@ describe.each(allEmails)("%s email", (_name, build) => {
 
 // #571: an athlete removed by the organiser is told why, and what happens to
 // their money and to future entries.
+describe("team details needed email", () => {
+  it("opens the event's team places in Activity, not the bare Activity page (#622)", async () => {
+    const { html, text } = await buildTeamDetailsNeededEmail(
+      "harper@example.com",
+      { buyerName: "Harper Jones", eventId: "evt-relay", eventTitle: "Harbour Relay", teams: [{ name: "Fast Feet", size: 4, missing: 3 }] },
+      { siteUrl: "https://startlineau.com" },
+    );
+
+    expect(html).toContain("https://startlineau.com/activity?eventId=evt-relay&amp;details=team");
+    expect(text).toContain("https://startlineau.com/activity?eventId=evt-relay&details=team");
+  });
+});
+
 describe("removed from event email", () => {
   const base = {
     athleteName: "Harper Jones",

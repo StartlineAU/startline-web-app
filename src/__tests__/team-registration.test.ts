@@ -293,6 +293,8 @@ describe("team members added later (#541)", () => {
     const [to, data] = vi.mocked(sendTeamDetailsNeededEmail).mock.calls[0];
     expect(to).toBe("member1@example.com");
     expect(data.teams).toEqual([{ name: "Fast Feet", size: 2, missing: 1 }]);
+    // The email's button deep-links to this event's team places (#622).
+    expect(data.eventId).toBe("evt-team");
     expect(mocks.userNotificationCreate.mock.calls[0][0].data).toMatchObject({
       userId: "user-1",
       type: "TEAM_DETAILS_NEEDED",

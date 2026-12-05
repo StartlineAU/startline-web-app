@@ -10,6 +10,7 @@ export interface TeamDetailsNeededEmailProps {
   eventDate?: string | null
   /** Each team in the order with members still to name. */
   teams: { name: string; size: number; missing: number }[]
+  /** This event's entry in Activity, opened on the places still to name. */
   activityUrl: string
   sentTo: string
 }
