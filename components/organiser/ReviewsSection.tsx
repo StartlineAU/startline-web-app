@@ -11,6 +11,7 @@ import { useAuthContext } from "@/context/AuthContext";
 import {
   REVIEW_REPORT_DETAILS_MAX,
   REVIEW_REPORT_REASONS,
+  REVIEW_EVENT_PARAM,
   reviewEventKey,
   topRatedEventsFromReviews,
   type ReviewReportReason,
@@ -240,9 +241,11 @@ interface ModalProps {
   onSuccess: (r: Review) => void;
   /** When set, the modal edits this existing review (PATCH) instead of creating. */
   editReview?: Review | null;
+  /** The event to start on, when the form was opened for one (#637). */
+  initialEventId?: string | null;
 }
 
-function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview }: ModalProps) {
+function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview, initialEventId }: ModalProps) {
   const editing = Boolean(editReview);
   const [overall,  setOverall]  = useState(editReview?.overallRating ?? 0);
   const [comms,    setComms]    = useState(editReview?.atmosphereRating ?? 0);
@@ -250,7 +253,7 @@ function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview 
   const [exp,      setExp]      = useState(editReview?.experienceRating ?? 0);
   const [title,    setTitle]    = useState(editReview?.title ?? "");
   const [body,     setBody]     = useState(editReview?.body ?? "");
-  const [eventId,  setEventId]  = useState(editReview?.eventId ?? "");
+  const [eventId,  setEventId]  = useState(editReview?.eventId ?? initialEventId ?? "");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [saving,   setSaving]   = useState(false);
   const [error,    setError]    = useState("");
@@ -619,6 +622,12 @@ interface Props {
   onNewReview: (r: Review) => void;
   /** Hide write-review CTAs (organiser portal twin). */
   readOnly?: boolean;
+  /**
+   * The `?review=<eventId>` a review link carried (#637). Passed in from
+   * useSearchParams: on a client-side navigation window.location still shows
+   * the previous page while this renders.
+   */
+  linkedEventId?: string | null;
 }
 
 export default function ReviewsSection({
@@ -628,6 +637,7 @@ export default function ReviewsSection({
   loading,
   onNewReview,
   readOnly = false,
+  linkedEventId: linkedEventIdProp = null,
 }: Props) {
   const { status } = useAuthContext();
   const [modalOpen, setModalOpen] = useState(false);
@@ -639,6 +649,24 @@ export default function ReviewsSection({
   const [eventFilter, setEventFilter] = useState("");
   // What the signed-out visitor was doing when sign-in interrupted them.
   const [afterSignIn, setAfterSignIn] = useState<{ kind: "write" } | { kind: "report"; review: Review }>({ kind: "write" });
+  // Whether the own-review fetch has answered, so a form opened from a link
+  // knows whether it is writing or editing.
+  const [ownReviewLoaded, setOwnReviewLoaded] = useState(false);
+  // The event a review link asked for (?review=<eventId>, #637): from the
+  // reminder email, the feed notice, the race summary or Activity. Kept from
+  // the first render: the parameter is dropped from the URL once the form
+  // opens, and that must not close it.
+  const [linkedEventId] = useState<string | null>(() =>
+    readOnly ? null : linkedEventIdProp?.trim() || null,
+  );
+  // Set once the athlete has dealt with the link: closed a form or sign-in it opened.
+  const [linkDone, setLinkDone] = useState(false);
+  const linkPending = linkedEventId != null && !linkDone;
+  // A signed-in athlete lands on the form; a signed-out one is asked to sign
+  // in first. Password sign-in then opens the form from the modal's onSuccess,
+  // and Google or Apple return to this same URL, parameter and all.
+  const linkOpensForm = linkPending && status === "authenticated" && ownReviewLoaded;
+  const linkAsksSignIn = linkPending && status === "unauthenticated";
 
   // Fetch the current user's own review so the "Write a review" CTA becomes
   // "Edit", and so their own card never offers Report. Done in the organiser
@@ -652,9 +680,20 @@ export default function ReviewsSection({
       .then((data) => {
         if (!cancelled && data.review) setOwnReview(data.review as Review);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setOwnReviewLoaded(true); });
     return () => { cancelled = true; };
   }, [organiserId, status]);
+
+  // Drop the parameter once the form is open, so a reload does not reopen it.
+  // Kept while signed out: social sign-in returns to the URL it left from.
+  useEffect(() => {
+    if (!linkOpensForm) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has(REVIEW_EVENT_PARAM)) return;
+    url.searchParams.delete(REVIEW_EVENT_PARAM);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, [linkOpensForm]);
 
   function openWriteReview() {
     if (readOnly) return;
@@ -914,12 +953,13 @@ export default function ReviewsSection({
         </div>
       )}
 
-      {!readOnly && modalOpen && (
+      {!readOnly && (modalOpen || linkOpensForm) && (
         <WriteReviewModal
           organiserId={organiserId}
           events={events}
-          editReview={editReview}
-          onClose={() => { setModalOpen(false); setEditReview(null); }}
+          editReview={modalOpen ? editReview : ownReview}
+          initialEventId={linkedEventId}
+          onClose={() => { setModalOpen(false); setEditReview(null); setLinkDone(true); }}
           onSuccess={handleSuccess}
         />
       )}
@@ -934,11 +974,13 @@ export default function ReviewsSection({
 
       {!readOnly && (
         <SignInModal
-          isOpen={signInOpen}
-          onClose={() => setSignInOpen(false)}
+          isOpen={signInOpen || linkAsksSignIn}
+          onClose={() => { setSignInOpen(false); setLinkDone(true); }}
           onSuccess={() => {
             setSignInOpen(false);
-            if (afterSignIn.kind === "report") {
+            // Signed in from a review link: carry on to the form below.
+            if (linkAsksSignIn) setLinkDone(true);
+            else if (afterSignIn.kind === "report") {
               setReportTarget(afterSignIn.review);
               return;
             }

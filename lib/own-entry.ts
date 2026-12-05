@@ -27,3 +27,22 @@ export function canRequestRefund(
 ): boolean {
   return entry.userId === account.sub || isOwnEntry(entry, account);
 }
+
+/**
+ * `isOwnEntry` as a Prisma filter, for queries that must find an account's
+ * own entries without loading every entry it bought. Keep the two in step:
+ * linked to the account as its athlete, or carrying its email as the
+ * athlete's on an entry that is not a "details later" team place.
+ */
+export function ownEntryWhere(account: { sub: string; email: string }) {
+  return {
+    OR: [
+      { athleteUserId: account.sub },
+      {
+        athleteUserId: null,
+        detailsPending: false,
+        athleteEmail: { equals: account.email, mode: "insensitive" as const },
+      },
+    ],
+  };
+}

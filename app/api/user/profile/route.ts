@@ -46,6 +46,7 @@ const profileUpdateSchema = z.object({
     .optional(),
   emergencyContactPhone: z.string().max(50).refine(blankOr(isValidPhone), PHONE_HINT).nullable().optional(),
   notifyFollowedOrganiserEvents: z.boolean().optional(),
+  notifyReviewReminders: z.boolean().optional(),
 });
 
 const privateSelect = {
@@ -68,6 +69,7 @@ const profileSelect = {
   state: true,
   createdAt: true,
   notifyFollowedOrganiserEvents: true,
+  notifyReviewReminders: true,
   ...privateSelect,
 } as const;
 
@@ -199,6 +201,7 @@ export async function PUT(req: Request) {
   if ("profilePicUrl" in body) data.profilePicUrl = body.profilePicUrl || null;
   if ("isPublic" in body) data.isPublic = body.isPublic;
   if ("notifyFollowedOrganiserEvents" in body) data.notifyFollowedOrganiserEvents = body.notifyFollowedOrganiserEvents;
+  if ("notifyReviewReminders" in body) data.notifyReviewReminders = body.notifyReviewReminders;
   if ("city" in body) data.city = normalizeOptionalString(body.city);
   if ("state" in body) data.state = normalizeOptionalString(body.state);
 

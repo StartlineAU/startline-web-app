@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, ArrowUpRight, Award, Flag, MapPin, Medal, Timer } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Award, Flag, MapPin, Medal, Star, Timer } from "lucide-react";
 import { getUserSession } from "@/lib/amplify-server";
 import { getRaceSummary, type RaceSummary } from "@/lib/race-summary";
 import { cn, formatDiscipline, formatEventDate } from "@/lib/utils";
 import { formatEventArea } from "@/lib/event-place";
 import { STATE_LABELS, type AustralianState } from "@/types";
 import OrganiserIdentity from "@/components/OrganiserIdentity";
+import { reviewableEventIds } from "@/lib/review-eligibility";
+import { reviewFormPath } from "@/lib/review-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -35,10 +37,20 @@ export default async function RaceSummaryPage({
   if (result.kind === "not_found") notFound();
   if (result.kind === "not_finished") redirect(result.eventPath);
 
-  return <RaceSummaryView summary={result.summary} />;
+  // Only the athlete is asked, and only while the review would be accepted
+  // (#637): their own entry, not yet reviewed, not one of the organisers.
+  const { summary } = result;
+  const reviewHref =
+    summary.isOwner && session
+      ? (await reviewableEventIds(session, [summary.event.id])).has(summary.event.id)
+        ? reviewFormPath(summary.event.organiser.id, summary.event.id)
+        : null
+      : null;
+
+  return <RaceSummaryView summary={summary} reviewHref={reviewHref} />;
 }
 
-function RaceSummaryView({ summary }: { summary: RaceSummary }) {
+function RaceSummaryView({ summary, reviewHref }: { summary: RaceSummary; reviewHref: string | null }) {
   const { event } = summary;
   const location = formatEventArea(event.city, STATE_LABELS[event.state as AustralianState]);
   const hasResult = Boolean(summary.resultTime || summary.resultPlacement);
@@ -182,6 +194,23 @@ function RaceSummaryView({ summary }: { summary: RaceSummary }) {
         </div>
 
         <aside className="space-y-4">
+          {reviewHref && (
+            <div className="rounded-2xl border border-primary/30 bg-dark p-4" data-testid="race-summary-review">
+              <p className="font-headline text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
+                How was it?
+              </p>
+              <p className="mt-1 text-sm text-muted leading-relaxed">
+                Review {event.organiser.orgName ?? "the organiser"} so other athletes know what to expect.
+              </p>
+              <Link
+                href={reviewHref}
+                className="mt-3 inline-flex w-full items-center justify-center gap-2 h-10 rounded-xl bg-machined shadow-machined text-dark font-headline text-[12px] font-black uppercase tracking-[0.12em] hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform"
+              >
+                <Star className="w-4 h-4" />
+                Leave a review
+              </Link>
+            </div>
+          )}
           <div className="rounded-2xl border border-dark-lighter bg-dark p-4">
             <p className="font-headline text-[11px] font-bold uppercase tracking-[0.18em] text-muted mb-3">
               Organised by

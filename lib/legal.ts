@@ -17,7 +17,7 @@ export const LEGAL_CONTACT_EMAIL = "admin@startlineau.com";
 export const LEGAL_JURISDICTION = "Victoria";
 
 export const TERMS_LAST_UPDATED = "22 November 2026";
-export const PRIVACY_LAST_UPDATED = "22 November 2026";
+export const PRIVACY_LAST_UPDATED = "5 December 2026";
 export const COOKIES_LAST_UPDATED = "22 November 2026";
 
 /** The Stripe processing fee estimate organisers absorb, read from the rate checkout uses. */

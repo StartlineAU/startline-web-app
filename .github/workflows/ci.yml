@@ -131,6 +131,9 @@ jobs:
       # Signs the "Add to my profile" link; profile-race-history.spec.ts signs
       # one with the same value. A test value, not a credential.
       ENTRY_CLAIM_SECRET: e2e-entry-claim-secret
+      # Lets the lifecycle worker specs (event-completion, review-reminders) call
+      # the worker. A test value, not a credential.
+      EVENT_LIFECYCLE_SECRET: e2e-event-lifecycle-secret
     services:
       postgres:
         image: postgres:15-alpine
