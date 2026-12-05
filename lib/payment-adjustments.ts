@@ -190,6 +190,9 @@ async function notifyRefunded(entries: Entry[], ids: string[], eventId: string, 
  * by their metadata, and by their id for refunds made before it was set.
  */
 export async function syncChargeRefunds(charge: Stripe.Charge): Promise<void> {
+  // Releasing an authorisation that was never captured (#569: a refused order
+  // whose hold Startline let go) also reports charge.refunded. No money moved.
+  if (charge.captured === false) return;
   const paymentIntentId = idOf(charge.payment_intent);
   if (!paymentIntentId) return;
   const event = await eventForPayment(paymentIntentId);

@@ -26,6 +26,7 @@ import {
   buildRefundRequestEmail,
   buildRefundOverrideEmail,
   buildEventCancelledEmail,
+  buildEntryNotConfirmedEmail,
 } from "../lib/email";
 import { googleCalendarUrl } from "../lib/email-format";
 import { formatEventPlace } from "../lib/event-place";
@@ -100,6 +101,8 @@ const emails: Record<string, () => Promise<{ html: string }>> = {
     buildRefundRequestEmail({ ticketId: "tkt-1", athleteName: "Harper Jones", athleteEmail: "harper.jones@startline.test", eventTitle: "Harbour 10K", eventDate: "2027-03-21", reason: "The new date clashes with another race I've entered.", eventUrl: "https://organiser.startlineau.com/organiser/refunds", audience: "organiser", respondBy: new Date("2027-03-04T00:00:00Z") }),
   "refund-override": () =>
     buildRefundOverrideEmail({ athleteName: "Harper Jones", eventTitle: "Harbour 10K", organiserDecision: "declined", decision: "approved", note: "The date moved by a week, so the athlete is owed a remedy under the Australian Consumer Law." }),
+  "entry-not-confirmed": () =>
+    buildEntryNotConfirmedEmail({ athleteName: "Harper Jones", eventId: "evt-preview", eventTitle: "Harbour 10K", reason: "This event is sold out.", charged: false, amountCents: 5495 }, opts),
   "event-cancelled": () =>
     buildEventCancelledEmail({ eventId: "evt-preview", eventTitle: "Harbour 10K", eventDate: "2027-03-21", refundCents: 5495, reason: "The council withdrew the road closure permit." }),
   waitlist: () => renderEmail(WaitlistConfirmationEmail()),

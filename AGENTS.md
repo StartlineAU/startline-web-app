@@ -140,16 +140,57 @@ tries the platform secret first, then this one, and only accepts
 connected-account events under it. Without it, v1 organisers who close the tab
 mid-onboarding stay "not ready to accept payments". `pnpm stripe:listen` sends
 both kinds under one secret, so local dev does not need it.
+### Webhook event subscriptions
+
+`/api/stripe/webhook` is configured by hand in the Dashboard, so adding an event
+type in code means adding it there too, in **both** Stripe modes:
+`payment_intent.amount_capturable_updated`, `payment_intent.succeeded`,
+`account.updated`, `charge.refunded`, `charge.dispute.created` and
+`charge.dispute.closed`. Subscribe a new type *before* deploying the code that
+needs it: the current handler acknowledges types it does not know.
+
+### Paid checkout: authorise, then capture
+
+A paid checkout's PaymentIntent is created with `capture_method: "manual"`
+(#569). The capacity check when checkout starts does not hold a place, so an
+event can fill while the athlete is at the card form.
+
+- The card is only authorised when the athlete pays. The entry is written by
+  `confirmPaidOrder` in `lib/paid-order-confirm.ts`, which captures the card
+  inside the same transaction, under the event lock, before it commits. A
+  failed capture rolls the entries back for Stripe's retry.
+- A refused order (sold out, closed, price or team changed, blocked) has its
+  hold released with `paymentIntents.cancel`, so it is never charged, and the
+  buyer gets the "entry not confirmed" email. An intent that was already
+  captured is refunded instead (`undoRefusedPayment`).
+- It runs on `payment_intent.amount_capturable_updated`, and on
+  `payment_intent.succeeded` for intents captured another way. The pay step and
+  the 3-D Secure return page poll `/api/checkout/status`. That route runs the
+  same confirm itself if the webhook has not, but only once the authorisation
+  is 10 s old, so a late delivery does not strand the athlete. Confirming on the
+  first poll would race every webhook, creating guest accounts twice and
+  doubling contention for the event lock.
+- The capture is sent with `maxNetworkRetries: 0`. stripe-node retries twice
+  by default, which would let a slow capture outlast the 20 s transaction. The
+  webhook retry plus the capture's idempotency key do the retrying.
+- An uncaptured authorisation lapses after about 7 days. The lifecycle worker's
+  sweep (`lib/authorisation-sweep.ts`, #638) backs up the webhook: it searches
+  Stripe for checkout intents still `requires_capture` more than an hour after
+  they were created, re-reads each one (the search index lags) and runs
+  `confirmPaidOrder` on those still uncaptured: at most 5 per run, and none
+  started after 10 s. It runs before the pending-order purge, which would
+  delete the details it needs.
+- A capture that Stripe refuses because the intent is already `canceled` (the
+  hold lapsed or was released in the Dashboard) is a refusal, not an error: the
+  claim is written and the athlete gets the "not charged" email. Throwing there
+  would leave Stripe retrying a capture that can never succeed for 3 days.
 
 ### Refunds and disputes made in Stripe
 
 A refund issued from the Stripe dashboard, or a card dispute, reaches the
 database through `/api/stripe/webhook` (#550), handled in
-`lib/payment-adjustments.ts`. The webhook endpoint must be subscribed to
-`charge.refunded`, `charge.dispute.created` and `charge.dispute.closed` as well
-as `payment_intent.succeeded` and `account.updated`, in **both** Stripe modes.
-The endpoint is configured by hand in the Dashboard, so adding an event type
-here means adding it there too.
+`lib/payment-adjustments.ts`. Releasing an uncaptured hold also reports
+`charge.refunded`; it is skipped because no money moved.
 
 - Each refund or dispute is one `PaymentAdjustment` row, keyed on the Stripe id,
   so a redelivery is a no-op. Startline's own refunds carry `metadata.reason`

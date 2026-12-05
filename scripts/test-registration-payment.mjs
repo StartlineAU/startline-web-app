@@ -57,8 +57,9 @@ async function main() {
       return_url: `${BASE}/events/${EVENT_ID}/register/confirmation`,
     });
 
-    if (confirmed.status !== "succeeded") {
-      console.error("Payment not succeeded:", confirmed.status);
+    // Checkout authorises only (#569); the webhook captures once the entry is saved.
+    if (confirmed.status !== "requires_capture") {
+      console.error("Payment not authorised:", confirmed.status);
       process.exit(1);
     }
     console.log(`   Payment status: ${confirmed.status}`);
@@ -77,6 +78,13 @@ async function main() {
       console.error("Registration not found after payment. Is stripe listen running?");
       process.exit(1);
     }
+
+    const captured = await stripe.paymentIntents.retrieve(checkout.paymentIntentId);
+    if (captured.status !== "succeeded") {
+      console.error("Registration saved but the payment was not captured:", captured.status);
+      process.exit(1);
+    }
+    console.log(`   Payment captured: ${captured.status}`);
 
     console.log("\nRegistration created:");
     console.log(`  id:           ${registration.id}`);
