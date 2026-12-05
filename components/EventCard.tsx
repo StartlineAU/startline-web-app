@@ -106,7 +106,7 @@ export default function EventCard({ event, className, cardClassName, onOpen, hid
             rating={event.organiser?.rating}
             nestedInLink
             nameClassName="text-light hover:text-primary"
-            className="self-start mb-3 bg-dark-lighter border border-dark-lighter rounded-lg pl-1 pr-2.5 py-1"
+            className="self-start max-w-full mb-3 bg-dark-lighter border border-dark-lighter rounded-lg pl-1 pr-2.5 py-1"
           />
         )}
 

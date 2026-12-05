@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AnchoredPortal, scrollWithin, useAnchoredPanel } from "@/components/ui/anchored-panel";
 
 /* ═══════════════════════════════════════════════════════════════
    SELECT MENU
@@ -45,10 +46,8 @@ export default function SelectMenu({
   ariaLabel,
 }: SelectMenuProps) {
   const [open, setOpen]       = useState(false);
-  const [dropUp, setDropUp]   = useState(false);
   const [active, setActive]   = useState(0);
-  const ref     = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const { anchorRef: ref, panelRef: listRef, pos, place } = useAnchoredPanel({ open, setOpen, flipAt: 280 });
   const baseId  = useId();
   const domId   = id ?? baseId;
   const listId  = `${domId}-listbox`;
@@ -57,19 +56,12 @@ export default function SelectMenu({
   const selectedIndex = options.findIndex(o => o.value === value);
 
   useEffect(() => {
-    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
-
-  useEffect(() => {
     if (!open) return;
-    listRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [open, active]);
+    scrollWithin(listRef.current?.querySelector<HTMLElement>('[data-active="true"]'), "nearest");
+  }, [open, active, listRef]);
 
   const openMenu = () => {
-    const rect = ref.current?.getBoundingClientRect();
-    if (rect) setDropUp(window.innerHeight - rect.bottom < 280 && rect.top > 280);
+    place();
     setActive(selectedIndex >= 0 ? selectedIndex : 0);
     setOpen(true);
   };
@@ -120,16 +112,14 @@ export default function SelectMenu({
         <ChevronDown className={cn("w-4 h-4 text-muted-dark shrink-0 transition-transform duration-200", open && "rotate-180")} />
       </button>
 
-      {open && (
+      {open && pos && (
+        <AnchoredPortal pos={pos}>
         <div
           ref={listRef}
           id={listId}
           role="listbox"
           aria-activedescendant={`${domId}-opt-${active}`}
-          className={cn(
-            "absolute left-0 z-50 w-full max-h-[240px] overflow-y-auto bg-dark border border-dark-lighter rounded-xl shadow-xl p-1.5 modal-in",
-            dropUp ? "bottom-full mb-2" : "top-full mt-2",
-          )}
+          className="max-h-[240px] overflow-y-auto bg-dark border border-dark-lighter rounded-xl shadow-xl p-1.5 modal-in"
         >
           {options.map((option, i) => {
             const isSelected = option.value === value;
@@ -161,6 +151,7 @@ export default function SelectMenu({
             );
           })}
         </div>
+        </AnchoredPortal>
       )}
     </div>
   );
