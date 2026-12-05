@@ -35,7 +35,6 @@ test.describe("organiser reviews auth + layout", () => {
       },
     });
 
-    // Local auth bypass authenticates automatically; production without cookies is 401.
     if (res.status() === 401) {
       expect(res.status()).toBe(401);
       return;

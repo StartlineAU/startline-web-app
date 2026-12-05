@@ -1,19 +1,12 @@
 import type { ReactNode } from "react";
 
 export interface LegalSection {
-  /** Anchor id, so a section can be linked to directly (e.g. /terms#refunds). */
   id: string;
-  /** Section number. Code and UI copy cite these, so keep them stable. */
   n: number;
   title: string;
   body: ReactNode;
 }
 
-/**
- * The shared layout for the Terms of Service and Privacy Policy: heading,
- * last-updated date, a short plain-English summary, a contents list and the
- * numbered sections.
- */
 export function LegalDocument({
   title,
   accent,
@@ -79,7 +72,6 @@ export function LegalDocument({
   );
 }
 
-/** A numbered clause inside a section, e.g. "5.3 Insurance". */
 export function Clause({ n, title, children }: { n: string; title?: string; children: ReactNode }) {
   return (
     <div className="space-y-2">

@@ -270,8 +270,6 @@ export default function ResultsImportDialog({
         ...row,
         registrationId,
         matchIssue: undefined,
-        // Rebuild from the imported row and the newly chosen athlete so values
-        // cannot carry over from a previously selected athlete.
         draft: registration ? draftFor(row.imported, registration) : row.draft,
       };
     }));

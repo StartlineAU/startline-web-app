@@ -45,13 +45,13 @@ describe("refundPercentFor", () => {
   it.each([
     [45, 100],
     [31, 100],
-    [30, 100], // boundary: exactly 30 days out still gets the full refund
+    [30, 100],
     [29, 50],
     [15, 50],
-    [14, 50], // boundary: exactly 14 days out still gets half
+    [14, 50],
     [13, 0],
     [1, 0],
-    [0, 0], // race day
+    [0, 0],
   ])("gives %i days out %i percent", (days, expected) => {
     expect(refundPercentFor(TIERS, days)).toBe(expected);
   });
@@ -85,7 +85,6 @@ describe("refundAmountCents", () => {
   });
 
   it("rounds a partial refund to the nearest cent", () => {
-    // 50% of $134.55 is $67.275, which must not leak a fraction of a cent.
     expect(refundAmountCents(TIERS, 13455, 20)).toBe(6728);
   });
 
@@ -202,8 +201,6 @@ describe("parseLegacyPolicy", () => {
   });
 
   it("leaves the retired deferrals label in the notes instead of dropping it", () => {
-    // Deferrals are no longer modelled, so the phrase is not a preset any more.
-    // It must survive as notes rather than being silently stripped.
     expect(parseLegacyPolicy("Deferrals accepted")).toBeNull();
     expect(parseLegacyPolicy("No refunds. Deferrals accepted")).toEqual({
       tiers: [],
@@ -252,9 +249,7 @@ describe("DEFAULT_REFUND_TIERS", () => {
 describe("policyToday", () => {
   it("counts the date in Sydney, not UTC", async () => {
     const { policyToday } = await import("@/lib/refund-policy");
-    // 8am AEST on 2 June is still 1 June in UTC.
     expect(policyToday(new Date("2026-06-01T22:00:00Z"))).toBe("2026-06-02");
-    // 8am AEDT on 2 December is still 1 December in UTC.
     expect(policyToday(new Date("2026-12-01T21:00:00Z"))).toBe("2026-12-02");
     expect(policyToday(new Date("2026-06-01T10:00:00Z"))).toBe("2026-06-01");
   });

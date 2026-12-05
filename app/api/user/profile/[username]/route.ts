@@ -30,7 +30,6 @@ export async function GET(
       city: true,
       state: true,
       createdAt: true,
-      // Finds entries others bought for this person. Never returned.
       email: true,
     },
   });

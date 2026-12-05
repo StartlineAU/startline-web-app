@@ -11,7 +11,6 @@ export interface FeedbackSubmittedEmailProps {
   filenames?: string[]
 }
 
-/** Internal: a bug report or suggestion from the feedback form. */
 export function FeedbackSubmittedEmail({ reference, type, title, details, email, filenames }: FeedbackSubmittedEmailProps) {
   const items: DetailItem[] = [{ label: 'Type', value: type }]
   if (email) items.push({ label: 'From', value: email })

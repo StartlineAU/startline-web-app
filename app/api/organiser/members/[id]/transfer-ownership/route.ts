@@ -5,9 +5,6 @@ import { requireOrganiser } from "@/lib/organiser-api-auth";
 import { canTransferOwnership } from "@/lib/organiser-members";
 import { idParams } from "@/lib/schemas";
 
-// POST /api/organiser/members/[id]/transfer-ownership
-// Atomically promotes the target member to OWNER and demotes the caller
-// (the current Owner) to MANAGER. The caller must be the Owner.
 export async function POST(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }

@@ -1,6 +1,5 @@
 import { cn } from "@/lib/utils";
 
-/** Design.md capacity gauge: &lt;70% green · 70–89% amber · ≥90% red. */
 export function capacityBarColor(pct: number): string {
   if (pct >= 90) return "bg-red-400";
   if (pct >= 70) return "bg-amber-400";

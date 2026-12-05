@@ -5,17 +5,10 @@ import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AnchoredPortal, scrollWithin, useAnchoredPanel } from "@/components/ui/anchored-panel";
 
-/* ═══════════════════════════════════════════════════════════════
-   SELECT MENU
-   Native <select> option lists are painted by the OS and ignore the
-   dark theme, so every user-facing dropdown uses this popover, which
-   mirrors the event-creation date picker.
-   ══════════════════════════════════════════════════════════════ */
 
 export interface SelectOption {
   value: string;
   label: string;
-  /** Optional second line, e.g. the full state name behind "NSW". */
   hint?: string;
 }
 

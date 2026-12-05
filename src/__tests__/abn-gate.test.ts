@@ -21,8 +21,6 @@ vi.mock("@/lib/prisma", () => ({
       findUnique: mocks.eventFindUnique,
       findMany:   mocks.eventFindMany,
       updateMany: mocks.eventUpdateMany,
-      // The approve path builds its update inside $transaction, so this has to
-      // exist even though the transaction itself is stubbed out.
       update:     vi.fn(),
     },
     notification: { create: vi.fn() },
@@ -69,7 +67,6 @@ const pendingEvent = (over: Record<string, unknown> = {}) => ({
   eventDate: "2026-11-01",
   city: "Melbourne",
   ...over,
-  // After the spread, so an override of one organiser field keeps the rest.
   organiser: {
     id: "org-1",
     email: "sarah@startline.test",
@@ -131,8 +128,6 @@ describe("POST /api/admin/events/[id]/review", () => {
     expect(mocks.transaction).toHaveBeenCalled();
   });
 
-  // External registration takes no money through Startline, so the ABN the
-  // rule protects is not needed.
   it("approves an externally-registered event without an ABN", async () => {
     mocks.eventFindUnique.mockResolvedValue(
       pendingEvent({ registrationType: "external", organiser: { abn: null } }),
@@ -143,8 +138,6 @@ describe("POST /api/admin/events/[id]/review", () => {
     expect(res.status).toBe(200);
   });
 
-  // Rejecting is how an admin clears an event that can never be approved, so
-  // the ABN gate must not block it.
   it("still allows rejecting an event from an organiser with no ABN", async () => {
     mocks.eventFindUnique.mockResolvedValue(pendingEvent({ organiser: { abn: null } }));
 
@@ -175,8 +168,6 @@ describe("POST /api/admin/events/bulk", () => {
     );
   });
 
-  // Bulk approve used to write straight through, so it could publish what the
-  // single-approve route refuses.
   it("closes the Stripe bypass that bulk approve used to leave open", async () => {
     mocks.eventFindMany.mockResolvedValue([
       { id: "e1", title: "No Stripe", registrationType: "startline",

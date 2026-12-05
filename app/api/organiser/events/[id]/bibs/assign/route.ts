@@ -10,23 +10,12 @@ import { RACE_FEATURES_SELECT, organiserSeesBibs, organiserSeesWaves } from "@/l
 
 const bodySchema = z.object({
   start: z.number().int().min(1).max(999_999),
-  /** Number athletes with no start wave too, after the last wave. */
   includeUnassigned: z.boolean().optional().default(false),
-  /** Work out the range without writing anything, for the preview. */
   dryRun: z.boolean().optional().default(false),
 });
 
 class BibsOff extends Error {}
 
-// POST — give every confirmed athlete without a bib the next free number (#566).
-// Numbering runs wave by wave in board order, then by name, so a wave's bibs are
-// consecutive. Existing bibs are never changed, and taken numbers are skipped.
-//
-// The read and the writes share one transaction that first locks the event row,
-// so two organisers (or a stale tab) running this at once queue up instead of
-// both handing out the same numbers. A single-athlete edit does not take the
-// lock, so @@unique([eventId, bibNumber]) is the backstop: a clash rolls the
-// whole run back and answers 409.
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -45,7 +34,6 @@ export async function POST(
   }
   const { start, includeUnassigned, dryRun } = parsedBody.data;
 
-  // The preview is read-only; only a real run counts against the write budget.
   if (!dryRun) {
     const limited = await rateLimit(req, {
       prefix: "bulk-assign-bibs",
@@ -88,17 +76,12 @@ export async function POST(
       const sortOf = (startWaveId: string | null) =>
         wavesOn && startWaveId ? waveSort.get(startWaveId) ?? null : null;
 
-      // Every bib on the event is taken, solo and team alike (they share one
-      // numbering), refunded and cancelled entries included: a number printed
-      // for someone who later dropped out is not handed out again.
       const taken = new Set(
         [...registrations.map((r) => r.bibNumber), ...teams.map((t) => t.bibNumber)]
           .map((b) => b?.trim())
           .filter((b): b is string => !!b),
       );
 
-      // A team takes one bib, so it is one candidate, named and waved like the
-      // team. It needs at least one confirmed member to be numbered.
       const TEAM = "team:";
       const confirmedByTeam = new Map<string, (typeof registrations)[number]>();
       for (const r of registrations) {
@@ -127,8 +110,6 @@ export async function POST(
         });
 
       const all = [...solo, ...teamCandidates];
-      // With waves on, athletes still waiting for a wave are skipped unless the
-      // organiser asks for them. With waves off there are no waves to wait for.
       const candidates = all.filter((c) => !wavesOn || includeUnassigned || c.waveSort != null);
 
       const assignments = assignSequentialBibs({ candidates, start, onlyWithoutBib: true, taken });

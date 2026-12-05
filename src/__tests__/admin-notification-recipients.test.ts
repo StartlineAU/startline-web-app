@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// Issue #337: admin alerts go to the Cognito admins group, not the Admin table,
-// so an admin who has never signed in to the admin portal still gets them.
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
@@ -41,8 +39,6 @@ describe("adminReviewRecipients", () => {
       .toEqual(["nathan@startlineau.com"]);
   });
 
-  // Staging's Cognito group holds the seeded @startline.test admins, which can
-  // never receive mail.
   it("skips reserved, undeliverable domains and malformed addresses", () => {
     expect(adminReviewRecipients([
       "marcus.stirling@startline.test",

@@ -30,32 +30,19 @@ import {
 import { overrideFromColumns } from "@/lib/organiser-contact";
 import { formatFromTickets } from "@/lib/team-tickets";
 
-// Shown when an upload or the event save comes back 401. submitToApi refreshes
-// the token first, so landing here means the refresh token itself is gone.
 const SESSION_EXPIRED_MESSAGE =
   "Your session has expired and nothing was saved. Please sign in again, then retry. Keep this tab open so you don't lose your event details.";
 
-/** Rows of the Event Details card, in order. Each opens in place rather than all at once. */
-// Format is not a row to fill in: it follows the tickets (#541).
 const DETAIL_ROWS: RegionId[] = ["date", "time", "location", "divisions", "intensity"];
 const DETAIL_LABELS: Partial<Record<RegionId, string>> = {
   date: "Date", time: "Time", location: "Location", format: "Format",
   divisions: "Divisions", intensity: "Intensity",
 };
-/**
- * Rows that one answer finishes move on by themselves once it is given (#528).
- * The rest wait for Next: divisions take several picks, and time and location
- * are complete before their optional fields (cut-off time, venue name) are
- * reached, so moving on would cut those off.
- */
 const AUTO_ADVANCE = new Set<RegionId>(["date", "intensity"]);
-/** A picker or suggestion list still open inside a row: the organiser is mid-choice. */
 const OPEN_PICKER = '[aria-haspopup][aria-expanded="true"], [role="combobox"][aria-expanded="true"]';
 
 interface EditContext {
-  /** Confirmed entrants a material change would email. */
   enteredCount: number;
-  /** Published event owned by an unverified organiser: a save waits for review. */
   needsReview?: boolean;
   pendingRevision?: {
     lines: { label: string; from: string; to: string }[];
@@ -63,8 +50,6 @@ interface EditContext {
   } | null;
 }
 
-/** Where the Edit link came from (?from=), so saving returns there. Same-site
- *  paths only, so the parameter can never send anyone off the site. */
 function returnPath(): string | null {
   if (typeof window === "undefined") return null;
   const from = new URLSearchParams(window.location.search).get("from");
@@ -73,34 +58,21 @@ function returnPath(): string | null {
   return safe || null;
 }
 
-/** `leaveTo` when the leave prompt was opened by the browser's Back button. */
 const LEAVE_BACK = "__back__";
 
 interface EventPageEditorProps {
-  apiBase: string;             // "/api/organiser" | "/api/admin"
-  submitRedirect: string;      // where to go after save
-  cancelRedirect: string;      // where to go on cancel/discard
-  eventId?: string;            // explicit edit id (admin path param); falls back to ?id=
-  organiserId?: string;        // admin create — the organiser to create the event for
-  requireOrganiser?: boolean;  // admin create — block submit until an organiser is selected
-  headingLabel?: string;       // breadcrumb label, default "Create new listing"
-  organiserHasAbn?: boolean;   // false shows a non-blocking "profile incomplete" notice
-  organiserContact?: OrganiserContactDefaults; // the contact region's preview; absent in admin
-  /** The organisation's saved refund policy (null: none yet). Absent in admin, where the card only shows. */
+  apiBase: string;
+  submitRedirect: string;
+  cancelRedirect: string;
+  eventId?: string;
+  organiserId?: string;
+  requireOrganiser?: boolean;
+  headingLabel?: string;
+  organiserHasAbn?: boolean;
+  organiserContact?: OrganiserContactDefaults;
   organisationRefund?: OrganisationRefund;
 }
 
-/**
- * Create or edit a listing on the listing itself (issue #528). The organiser
- * fills in the athlete event page, rendered by the same `EventDetailView` the
- * public page uses, with each region swapped for its control, so the form is
- * its own preview. What is still required is a checklist that takes them to
- * the region, rather than a step rail, and the terms are agreed in a dialog
- * that Publish opens.
- *
- * Used by the organiser portal (/organiser/new-listing) and the admin portal
- * (/admin/events/create, /admin/events/[id]/edit).
- */
 export default function EventPageEditor({
   apiBase,
   submitRedirect,
@@ -115,30 +87,20 @@ export default function EventPageEditor({
 }: EventPageEditorProps) {
   const router = useRouter();
   const termsHref = customerHref("/terms#organisers", usePortalHost());
-  // A new listing starts on the organisation's policy, not Startline's default:
-  // the card used to show 30/14 days while the event was saved with the
-  // organisation's tiers.
   const [form,            setForm]            = useState<FormState>(() =>
     organisationRefund ? { ...INITIAL, refundTiers: organisationRefund.tiers, refundPolicy: organisationRefund.notes } : INITIAL);
   const [showConfirm,     setShowConfirm]     = useState(false);
-  // A short note after Publish with fields still empty. Cleared on a timer.
   const [toast,           setToast]           = useState<string | null>(null);
   const [openRow,         setOpenRow]         = useState<RegionId | null>(null);
-  // Unfinished regions are only outlined once the organiser asks what is left
-  // or tries to publish, so an empty page does not open covered in warnings.
   const [revealMissing,   setRevealMissing]   = useState(false);
   const [showChecklist,   setShowChecklist]   = useState(false);
   const [saving,          setSaving]          = useState(false);
   const [apiError,        setApiError]        = useState("");
   const [confirmed,       setConfirmed]       = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
-  // Where the leave prompt sends the organiser when it was opened by a link
-  // out of the editor rather than by Cancel. Null means the usual redirects.
   const [leaveTo,         setLeaveTo]         = useState<string | null>(null);
   const [abnNotice,       setAbnNotice]       = useState<string | null>(null);
   const [eventId,         setEventId]         = useState<string | null>(null);
-  // Edit mode: the status the event had when it loaded, and how many paid
-  // entrants a date/time/location/type change would email.
   const [eventStatus,     setEventStatus]     = useState<string | null>(null);
   const [editContext,     setEditContext]     = useState<EditContext | null>(null);
   const [loadError,       setLoadError]       = useState("");
@@ -155,18 +117,9 @@ export default function EventPageEditor({
   const saveLabel = awaitsReview ? "Submit for review" : "Save changes";
   const finalLabel = awaitsReview ? "Submit for review" : isLive ? "Save changes" : eventStatus === "REJECTED" ? "Resubmit" : eventStatus === "PENDING" ? "Save & keep in review" : "Publish listing";
 
-  // Anything typed since the page opened or last saved. Every save that
-  // succeeds also leaves the editor, so nothing clears it but leaving.
   const [dirty, setDirty] = useState(false);
   const update = (patch: Partial<FormState>) => { setForm(f => ({ ...f, ...patch })); setDirty(true); };
 
-  // The browser's Back button skipped the leave prompt and dropped the event
-  // without a word (#529). While there are unsaved edits, an extra history
-  // entry for this same page sits on top, so Back lands on this page again
-  // and opens the prompt instead. That entry is put back immediately: the
-  // first Back does not change the URL, and a second press would otherwise
-  // leave. Closing or reloading the tab gets the browser's own "leave site?"
-  // check.
   const backGuarded = useRef(false);
   const leaving = useRef(false);
   const armBackGuard = () => {
@@ -196,15 +149,10 @@ export default function EventPageEditor({
     };
   }, [dirty]);
 
-  /** Leave the editor. Replaces the Back guard entry, if there is one, so the
-   *  history does not keep a second copy of the editor behind the new page. */
   const leave = (destination: string) => {
     leaving.current = true;
     if (destination === LEAVE_BACK) {
       const fallback = returnPath() ?? cancelRedirect;
-      // The guard entry is current. One step back only returns to this same
-      // page. Two steps reaches whatever was open before the editor. With no
-      // such page (a new tab, a bookmark), go to the usual redirect.
       if (!backGuarded.current || window.history.length <= 2) {
         backGuarded.current = false;
         router.push(fallback);
@@ -234,8 +182,6 @@ export default function EventPageEditor({
     fetch(`${apiBase}/events/${id}`)
       .then(async r => ({ ok: r.ok, e: await r.json().catch(() => ({})) }))
       .then(({ ok, e }) => {
-        // Failing silently here left an empty form that, saved, would have
-        // created a second event instead of editing this one.
         if (!ok || e.error) {
           setLoadError(e.error ?? "This event could not be loaded. Go back and try again.");
           return;
@@ -243,8 +189,6 @@ export default function EventPageEditor({
         setEventId(id);
         setEventStatus(typeof e.status === "string" ? e.status : null);
         setEditContext(e.editContext ?? null);
-        // The form edits the queued revision, not the live row, so a later save
-        // does not drop changes that are still waiting for review.
         if (e.editContext?.pendingRevision?.payload) Object.assign(e, e.editContext.pendingRevision.payload);
         originalFields.current = { inclusions: e.inclusions, activations: e.activations, accessibilityInfo: e.accessibilityInfo };
         const waves: Wave[] = Array.isArray(e.waves) && e.waves.length
@@ -254,9 +198,6 @@ export default function EventPageEditor({
               teamSize: typeof w.teamSize === "number" && w.teamSize > 0 ? String(w.teamSize) : "",
             }))
           : [EMPTY_WAVE];
-        // An overall cap from before ticket quantities. One ticket category
-        // takes it as its own quantity; with several it stays an overall limit,
-        // shown under Pricing where the organiser can remove it.
         let legacyCap = e.cap != null && e.cap > 0 && !waves.every(w => waveQty(w) !== null) ? String(e.cap) : "";
         if (legacyCap && waves.length === 1) { waves[0] = { ...waves[0], qty: legacyCap }; legacyCap = ""; }
         setForm({
@@ -308,12 +249,10 @@ export default function EventPageEditor({
   const doneCount = checks.length - missing.length;
   const missingFor = (region: RegionId) =>
     revealMissing ? missing.find(m => m.region === region)?.message : undefined;
-  /** Take the organiser to a region: its row open, scrolled to, focused. */
   const goToRegion = useCallback((region: RegionId, { reveal = true }: { reveal?: boolean } = {}) => {
     setShowChecklist(false);
     if (reveal) setRevealMissing(true);
     if (DETAIL_ROWS.includes(region)) setOpenRow(region);
-    // After the row has opened.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const el = document.getElementById(`region-${region}`);
       if (!el) return;
@@ -321,15 +260,12 @@ export default function EventPageEditor({
       el.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "center" });
       const field = el.querySelector<HTMLElement>("input:not([type=file]):not([type=checkbox]), textarea, [contenteditable]");
       field?.focus({ preventScroll: true });
-      // The banner's cover region is the whole photo; ringing it says nothing.
       if (region !== "cover") spotlight((el.firstElementChild as HTMLElement | null) ?? el);
     }));
   }, []);
 
-  /* ── Moving through the details card ── */
   const showsDivisions = !!DISCIPLINE_CATS[form.discipline as Discipline] || form.categories.length > 0;
   const rows = DETAIL_ROWS.filter(r => r !== "divisions" || showsDivisions);
-  // A row with no check (divisions on a discipline that has none) counts as done.
   const rowDone = (r: RegionId) => checks.find(c => c.region === r)?.done ?? true;
   const nextRowAfter = (id: RegionId): RegionId | null => {
     const i = rows.indexOf(id);
@@ -343,9 +279,6 @@ export default function EventPageEditor({
   const advanceRef = useRef(advanceFrom);
   useEffect(() => { advanceRef.current = advanceFrom; });
 
-  // When the open row is finished, open the next unfinished one. It waits
-  // while a picker in the row is still open (a date range's end, a suggestion
-  // list) or a number is being typed, so it never cuts a choice short.
   const openRowDone = openRow ? rowDone(openRow) : false;
   const lastOpen = useRef<{ row: RegionId | null; done: boolean }>({ row: null, done: false });
   useEffect(() => {
@@ -395,8 +328,6 @@ export default function EventPageEditor({
     return () => document.removeEventListener("mousedown", onDown);
   }, [showChecklist]);
 
-  // Distinguishes an expired session from a rejected file, and passes the
-  // upload's specific reason through instead of a blanket "failed to upload".
   const uploadErrorText = (err: unknown, fallback: string): string => {
     if (err instanceof UploadError && err.status === 401) return SESSION_EXPIRED_MESSAGE;
     const reason = err instanceof Error ? err.message : "";
@@ -411,12 +342,6 @@ export default function EventPageEditor({
         return false;
       }
 
-      // Cognito access tokens last 60 minutes and nothing refreshes them after
-      // page load, so a long editing session used to 401 right here at the end
-      // (issue #300). fetchAuthSession refreshes an expired token from the
-      // refresh token and rewrites the cookies the API verifies. Failure is
-      // fine: the e2e bypass has no Cognito session at all, so let the
-      // requests themselves decide.
       await fetchAuthSession().catch(() => null);
 
       let coverImageUrl: string | null = null;
@@ -467,12 +392,7 @@ export default function EventPageEditor({
         format:            formatFromTickets(form.waves),
         level:             form.level,
         categories:        form.categories,
-        // The total of the ticket quantities, which every capacity check reads.
         cap:               eventCap(form),
-        // A quantity is only stored when the organiser set one: no `qty` is
-        // what checkout already reads as "no limit".
-        // Team size is stored as a number on team tickets only; an
-        // individual ticket carries no `teamSize`.
         waves:             form.waves.map(({ qty, teamSize, ...w }) => {
           const n = waveQty({ qty });
           const size = waveTeamSize({ teamSize });
@@ -522,8 +442,6 @@ export default function EventPageEditor({
       return false;
     }
     if (asDraft && !eventId && data.id) setEventId(data.id);
-    // The event is saved. Hold the redirect so the organiser is told what the
-    // missing ABN cost them, rather than being refused before anything saved.
     if (!asDraft && data.abnRequired) {
       setAbnNotice(data.notice ?? "");
       return true;
@@ -532,11 +450,8 @@ export default function EventPageEditor({
     return true;
   };
 
-  // A link out of the editor goes through the same prompt as Cancel, so
-  // following it cannot silently throw away an unsaved event.
   const askToLeave = (destination: string) => { setLeaveTo(destination); setShowCancelModal(true); };
   const closeLeavePrompt = () => {
-    // Staying after Back used up the guard entry: put it back.
     if (leaveTo === LEAVE_BACK && !leaving.current && !backGuarded.current) {
       window.history.pushState(window.history.state, "", window.location.href);
       backGuarded.current = true;
@@ -546,14 +461,9 @@ export default function EventPageEditor({
   };
 
   const saveDraft = () => submitToApi(true, form.title.trim() || "Untitled draft");
-  // A live event saves its changes and stays live: the organiser agreed to
-  // the terms when it was first published. Anything else with items still
-  // missing opens the checklist; a finished listing asks for the terms.
   const publish = () => {
     if (isLive) { void submitToApi(true, form.title.trim() || "Untitled draft"); return; }
     if (missing.length > 0) {
-      // Straight to the first gap, with a quiet count of the rest, rather than
-      // a list dropped over the page.
       goToRegion(missing[0].region);
       setToast(missing.length === 1
         ? "One required field left. We've taken you to it."
@@ -608,7 +518,6 @@ export default function EventPageEditor({
   return (
     <div className="min-h-screen bg-dark-darker pt-14 pb-24 lg:pb-0">
 
-      {/* ── Sticky header: where you are, what is left, and the save actions ── */}
       <div className="sticky top-14 z-30 bg-dark/95 backdrop-blur border-b border-dark-lighter" data-testid="editor-header">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-2 sm:gap-4">
           <button onClick={() => setShowCancelModal(true)}
@@ -620,7 +529,6 @@ export default function EventPageEditor({
             {eventId && headingLabel === "Create new listing" ? "Edit listing" : headingLabel}
           </span>
 
-          {/* Checklist */}
           <div ref={checklistRef} className="relative ml-auto sm:ml-2">
             <button ref={chipRef} type="button" onClick={() => setShowChecklist(v => !v)}
               aria-expanded={showChecklist} aria-haspopup="true" data-testid="checklist-toggle"
@@ -689,9 +597,6 @@ export default function EventPageEditor({
 
       {(showAbnNotice || editContext?.pendingRevision) && (
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 pt-4 space-y-3">
-          {/* Deliberately advisory, not a block. Publishing still works; the
-              event waits for review instead of going live, and the organiser
-              is told again once the work is safely saved. */}
           {showAbnNotice && (
             <div data-testid="abn-notice" className="flex items-start gap-3 bg-amber-400/[0.08] border border-amber-400/20 rounded-xl p-4">
               <AlertTriangle className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
@@ -713,8 +618,6 @@ export default function EventPageEditor({
               </p>
             </div>
           )}
-          {/* The "N athletes have entered" warning is shown on the dashboard
-              before the editor opens, not here. */}
         </div>
       )}
 
@@ -756,7 +659,6 @@ export default function EventPageEditor({
           }}
         />
 
-      {/* ── Phone: the save actions live at the foot of the screen ── */}
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-dark-darker/95 backdrop-blur border-t border-dark-lighter px-4 py-3 safe-area-bottom">
         <div className="flex items-center justify-end gap-2">
           {secondaryButton}
@@ -784,7 +686,6 @@ export default function EventPageEditor({
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setShowConfirm(false)} />
           <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="publish-dialog-title" data-testid="publish-dialog"
             className="relative bg-dark border border-dark-lighter rounded-2xl shadow-2xl w-full max-w-md p-7">
-            {/* Filled by revealWords: React must not own its text. */}
             <h2 ref={dialogTitleRef} id="publish-dialog-title" className="font-headline text-[22px] font-black italic tracking-tight text-light mb-2" />
             <p className="font-headline text-light text-[14px] leading-relaxed mb-5">
               {eventStatus === "REJECTED"
@@ -844,8 +745,6 @@ export default function EventPageEditor({
         </div>
       )}
 
-      {/* Post-submit. The listing is already saved by the time this shows, so
-          this explains a consequence rather than refusing anything. */}
       {abnNotice !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overlay-in">
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />

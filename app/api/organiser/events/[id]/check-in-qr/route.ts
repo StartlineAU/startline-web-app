@@ -23,12 +23,8 @@ export async function POST(
   if (!event)                            return NextResponse.json({ error: "Not found." },  { status: 404 });
   if (event.organiserId !== session.sub) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
 
-  // The check-in code is generated once and persisted so every tap shows the
-  // same QR. crypto-random, never derived from the event id/title.
   const checkInCode = await ensureCheckInCode(event);
   const url = checkInUrl(id, checkInCode);
-  // 1024px so the same image can be composited into the downloadable PNG
-  // without visibly upscaling it.
   const qrDataUrl = await buildCheckInQr(url, 1024);
 
   return NextResponse.json({ url, qrDataUrl });

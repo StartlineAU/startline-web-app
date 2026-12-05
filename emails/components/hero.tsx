@@ -3,14 +3,10 @@ import { colors, fonts, size, SITE_URL, status, tableReset, type Tone } from './
 import { iconUrl, type EmailIcon } from './icons'
 
 interface HeroProps {
-  /** Two-word uppercase micro-label above the headline. */
   eyebrow: string
-  /** Status tone of the eyebrow. Green unless the email is about a problem. */
   tone?: Tone
-  /** Icon before the eyebrow. Defaults to a check for success, alert for danger. */
   icon?: EmailIcon | null
   title: string
-  /** Optional second headline line, set in signal green. */
   titleAccent?: string
   sub?: React.ReactNode
 }
@@ -22,7 +18,6 @@ const DEFAULT_ICON: Record<Tone, EmailIcon | null> = {
   danger:  'alert-danger',
 }
 
-/** design.md §10 page anatomy: eyebrow, display headline, one muted sentence. */
 export function Hero({ eyebrow, tone = 'success', icon, title, titleAccent, sub }: HeroProps) {
   const glyph = icon === undefined ? DEFAULT_ICON[tone] : icon
   return (

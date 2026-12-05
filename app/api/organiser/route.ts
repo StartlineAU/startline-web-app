@@ -3,9 +3,6 @@ import { requireOrganiser } from "@/lib/organiser-api-auth";
 import prisma from "@/lib/prisma";
 import { organisationDeletionBlocker, organisationRegistrationCount } from "@/lib/account-deletion";
 
-// DELETE /api/organiser
-// Deletes the active organiser. Owner only. Memberships cascade, and so do its
-// events and their entries, so it is refused once any entry has been taken.
 export async function DELETE() {
   const auth = await requireOrganiser();
   if (auth.error) return auth.error;

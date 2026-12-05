@@ -4,19 +4,12 @@ import { toUserEvents } from "@/lib/user-events";
 import { eventDistance } from "@/lib/distance";
 import { filterEvents, sortEvents, sortEventsByDate } from "@/lib/utils";
 
-/** Default page size for the public events listing. */
 export const EVENT_PAGE_SIZE = 20;
 
-/** Hard cap on the number of events the listing API will return in one page. */
 export const MAX_EVENT_PAGE_SIZE = 50;
 
-/** "Other events you may like" shown under a set of results. */
 export const OTHER_EVENTS_LIMIT = 6;
 
-/**
- * The empty-search fallback. The previous page listed every upcoming event when
- * a search matched nothing; the API now sends one page of them instead.
- */
 export const SUGGESTION_LIMIT = EVENT_PAGE_SIZE;
 
 export const NO_EVENT_FILTERS: FilterState = {
@@ -34,9 +27,7 @@ export interface EventListRequest {
   pageSize?: number;
   filters: FilterState;
   sort?: SortOption;
-  /** Free-text location typed into the Where field before it is geocoded. */
   where?: string;
-  /** Geocoded search origin. When present, results rank closest-first. */
   origin?: { lat: number; lng: number } | null;
 }
 
@@ -46,16 +37,10 @@ export interface EventListPage {
   page: number;
   pageSize: number;
   hasMore: boolean;
-  /** First page of upcoming events, only when the current search matched none. */
   suggestions: PublicEvent[];
-  /** Up to OTHER_EVENTS_LIMIT alternatives outside the current result set. */
   otherEvents: PublicEvent[];
 }
 
-/**
- * Rank events closest-first. A missing coordinate sorts last rather than
- * disappearing; this matches the listing's previous distance ranking.
- */
 function sortClosest(events: UserEvent[], origin: { lat: number; lng: number }): UserEvent[] {
   return [...events].sort((a, b) => {
     const da = eventDistance(origin, a) ?? Infinity;
@@ -64,14 +49,6 @@ function sortClosest(events: UserEvent[], origin: { lat: number; lng: number }):
   });
 }
 
-/**
- * Apply the events page's filters, sort and pagination to one public-event
- * catalogue snapshot.
- *
- * This deliberately reuses the same pure helpers the page used before #345 so
- * server and client keep the same behaviour. The response is capped at
- * MAX_EVENT_PAGE_SIZE; suggestions and otherEvents are separate, smaller lists.
- */
 export function buildEventListPage(
   rawEvents: PublicEvent[],
   request: EventListRequest,
@@ -86,9 +63,6 @@ export function buildEventListPage(
   const events = toUserEvents(rawEvents);
   const byId = new Map(rawEvents.map((event) => [event.id, event]));
 
-  // A geocoded search deliberately drops the hard radius. The result is ranked
-  // closest-first instead, so a suburb with no nearby event still shows the
-  // nearest matches rather than an empty list.
   const effectiveFilter: FilterState = origin
     ? { ...request.filters, maxDistance: undefined }
     : request.filters;

@@ -37,7 +37,6 @@ const REGISTRATION_SELECT = {
   team: { select: { name: true, bibNumber: true } },
 } as const;
 
-/** A team member shows the team's bib and name. */
 function present<T extends TeamLink & { teamId: string | null }>(row: T | null) {
   if (!row) return null;
   const { team, teamId: _teamId, ...rest } = row;
@@ -81,7 +80,6 @@ function checkInPayload(event: CheckInEvent) {
   };
 }
 
-/** The athlete's own registration for this event, optionally by id. */
 async function findRegistration(
   eventId: string,
   session: { sub: string; email: string },
@@ -102,14 +100,10 @@ async function findRegistration(
     });
   }
 
-  // Prefer the verified email: a buyer can own several entries in the same
-  // event, and matching by userId first could check in a different athlete.
   const byEmail = await prisma.registration.findFirst({
     where: {
       eventId,
       status: "CONFIRMED",
-      // A team place still waiting for its member's details carries the
-      // buyer's email; it is not the buyer's own entry.
       detailsPending: false,
       athleteEmail: { equals: session.email, mode: "insensitive" },
     },
@@ -117,7 +111,6 @@ async function findRegistration(
   });
   if (byEmail) return byEmail;
 
-  // Guests whose account email differs from the one they registered with.
   return prisma.registration.findFirst({
     where: { eventId, status: "CONFIRMED", userId: session.sub, detailsPending: false },
     select: REGISTRATION_SELECT,
@@ -152,7 +145,6 @@ export async function GET(
 
   return NextResponse.json({
     event,
-    // A bib stays private until the organiser shares bibs (#566).
     registration: (() => {
       const shown = present(registration);
       return shown && !athleteSeesBibs({ bibMode }) ? { ...shown, bibNumber: null } : shown;
@@ -187,7 +179,6 @@ export async function POST(
     return NextResponse.json({ error: "You are not registered for this event." }, { status: 404 });
   }
 
-  // Already checked in stays idempotent, even if the window has since closed.
   if (registration.checkedInAt) {
     return NextResponse.json({ checkedInAt: registration.checkedInAt });
   }
@@ -205,7 +196,6 @@ export async function POST(
     );
   }
 
-  // A team checks in together: any member's scan checks in the whole team.
   const checkedInAt = new Date();
   await prisma.registration.updateMany({
     where: registration.teamId

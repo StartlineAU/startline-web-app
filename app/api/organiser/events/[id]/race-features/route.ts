@@ -15,10 +15,6 @@ const bodySchema = z
     message: "Nothing to change.",
   });
 
-// PATCH — turn start waves or bib numbers on, share them with athletes, or turn
-// them off (#566). Turning one off hides it and keeps the data, so turning it
-// back on restores every assignment. Owners and managers both pass
-// requireOrganiser, like the other race-management writes.
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

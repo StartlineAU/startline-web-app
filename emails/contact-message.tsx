@@ -10,7 +10,6 @@ export interface ContactMessageEmailProps {
   message: string
 }
 
-/** Internal: a contact form message to the Startline inbox. */
 export function ContactMessageEmail({ name, email, subject, message }: ContactMessageEmailProps) {
   return (
     <Shell preview={`[Contact] ${subject}`} label="Contact form">

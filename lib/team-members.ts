@@ -9,15 +9,7 @@ import {
   type RegistrationFormData,
 } from "@/lib/registration-form";
 
-/**
- * Putting a person into a team place after checkout: an organiser swapping a
- * member, or the buyer adding the details of a member they left for later.
- */
 
-/**
- * Another entry in this event, still holding a place, for the same person
- * (email, name and date of birth, matched as checkout matches them).
- */
 export async function findHeldEntryFor(
   eventId: string,
   excludeId: string,
@@ -44,11 +36,6 @@ export async function findHeldEntryFor(
   return match ? { athleteName: match.athleteName, teamName: match.team?.name ?? null } : null;
 }
 
-/**
- * The first problem with a member's details, or null. The checks checkout
- * applies, plus the event's own minimum age, which checkout enforces through
- * the date picker and nothing here would otherwise.
- */
 export function memberDetailsError(person: RegistrationFormData, minAge?: number | null): string | null {
   const errors = getRegistrationFormErrors(person, { includeEmergencyContact: true, includeWaiver: false });
   const first = Object.values(errors)[0];
@@ -60,7 +47,6 @@ export function memberDetailsError(person: RegistrationFormData, minAge?: number
   return null;
 }
 
-/** The registration columns a member's details fill, trimmed. */
 export function memberDetailsData(person: RegistrationFormData) {
   const firstName = person.firstName.trim();
   const lastName = person.lastName.trim();
@@ -77,7 +63,6 @@ export function memberDetailsData(person: RegistrationFormData) {
   };
 }
 
-/** Medical notes and finish estimate, which only the member's own form asks for. */
 export function memberExtrasData(person: RegistrationFormData) {
   return {
     medicalNotes: person.medicalNotes.trim().slice(0, MAX_MEDICAL_NOTES_LENGTH) || null,

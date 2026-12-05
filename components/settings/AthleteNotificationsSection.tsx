@@ -31,7 +31,6 @@ const samePrefs = (a: Prefs, b: Prefs) =>
   TOGGLES.every(({ key }) => a[key] === b[key]);
 
 export default function AthleteNotificationsSection() {
-  // `prefs` is what the switches show; `stored` is what the server last had.
   const [prefs,  setPrefs]  = useState<Prefs | null>(null);
   const [stored, setStored] = useState<Prefs | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -40,8 +39,6 @@ export default function AthleteNotificationsSection() {
   const [error,  setError]  = useState("");
 
   useEffect(() => {
-    // A late reply must not undo a toggle made since (the effect runs twice
-    // in development).
     let cancelled = false;
     fetch("/api/user/profile")
       .then(r => (r.ok ? r.json() : null))
@@ -132,7 +129,6 @@ export default function AthleteNotificationsSection() {
               Registration confirmations, start wave updates and refund updates. Always on, because they are about entries you have paid for.
             </div>
           </div>
-          {/* Locked on: these are receipts and race-day information. */}
           <Switch checked onChange={() => {}} disabled labelledBy="alerts-entries-label" />
         </div>
       </div>

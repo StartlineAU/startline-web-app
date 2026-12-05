@@ -8,7 +8,6 @@ import {
 import { RACE_FEATURES_SELECT, athleteSeesBibs, athleteSeesWaves, type RaceFeatures } from "@/lib/race-features";
 import { entryBib } from "@/lib/team-entries";
 
-/** How many of the organiser's announcements the ticket shows, newest first. */
 export const TICKET_ANNOUNCEMENT_LIMIT = 3;
 
 export type TicketEntryStatus = "CONFIRMED" | "REFUND_REQUESTED" | "REFUNDED";
@@ -17,16 +16,9 @@ export type TicketEntry = {
   id: string;
   athleteName: string;
   status: TicketEntryStatus;
-  /** Ticket tier bought at checkout, e.g. "Sprint". */
   ticketLabel: string | null;
-  /**
-   * Organiser-assigned start wave. Null until the organiser assigns one, and
-   * always null unless they have shared waves with athletes (#566).
-   */
   waveLabel: string | null;
-  /** "HH:mm" in the event's own timezone. */
   waveStartTime: string | null;
-  /** The entry's bib, or its team's. Null unless bibs are shared. */
   bibNumber: string | null;
   checkedInAt: Date | null;
 };
@@ -34,7 +26,6 @@ export type TicketEntry = {
 export type TicketAnnouncement = {
   id: string;
   title: string;
-  /** Sanitised rich text, safe to render as HTML. */
   bodyHtml: string;
   createdAt: Date;
 };
@@ -55,20 +46,13 @@ export type AthleteTicket = {
     city: string;
     state: string;
     coverImageUrl: string | null;
-    /**
-     * Whether the organiser shares start waves / bibs with athletes. Off or
-     * private means the ticket has no wave or bib section at all, rather than
-     * a placeholder for something that will never arrive.
-     */
     showsWaves: boolean;
     showsBibs: boolean;
     organiser: {
       id: string;
       orgName: string | null;
       logoUrl: string | null;
-      /** Published reviews only, as on the event page. Null before the first. */
       rating: OrganiserRating | null;
-      /** Only the details the organiser chose to show; null when none. */
       contact: OrganiserContact | null;
     };
   };
@@ -88,12 +72,6 @@ type EntryRow = {
   team: { name: string; bibNumber: string | null } | null;
 };
 
-/**
- * Shape one registration for the ticket. The StartWave row is the source of
- * truth for the wave; the denormalised label covers entries written before the
- * table existed. A wave without its own start time starts with the event.
- * A wave or bib the organiser has not shared never leaves the server.
- */
 export function toTicketEntry(row: EntryRow, eventStartTime: string, features: RaceFeatures): TicketEntry {
   const waveLabel = athleteSeesWaves(features)
     ? row.startWave?.label ?? row.startWaveLabel ?? null
@@ -110,15 +88,6 @@ export function toTicketEntry(row: EntryRow, eventStartTime: string, features: R
   };
 }
 
-/**
- * The signed-in athlete's ticket for one event: the event's essentials, every
- * entry they hold for it and the organiser's latest announcements.
- *
- * An entry belongs to the athlete when it is linked to their account or was
- * made with their email, the same rule as GET /api/user/registrations, so the
- * ticket and the Activity card always agree. Null when they hold no entry,
- * which keeps one athlete from reading another's bib and wave.
- */
 export async function loadAthleteTicket(
   session: UserSession,
   eventId: string,
@@ -174,7 +143,6 @@ export async function loadAthleteTicket(
 
   if (!event || event.registrations.length === 0) return null;
 
-  // The raw contact columns stop here: the ticket carries only what resolves.
   const {
     registrations, announcements, organiser, waveMode, bibMode,
     showContactName, showContactEmail, showContactPhone, ...rest
@@ -195,8 +163,6 @@ export async function loadAthleteTicket(
       },
     },
     entries: registrations.map((row) => toTicketEntry(row, event.startTime, features)),
-    // Bodies are sanitised on write; sanitising again on read means a row
-    // written before that rule, or by hand, still cannot inject markup.
     announcements: announcements.map((a) => ({
       id: a.id,
       title: a.title,

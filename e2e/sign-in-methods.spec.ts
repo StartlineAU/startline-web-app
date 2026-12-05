@@ -1,13 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// Settings → Login & security reads and changes the account's linked Google
-// and Apple identities through /api/user/sign-in-methods. The bypass identities
-// have no real Cognito user, so the route is mocked here; the Cognito mapping
-// itself is covered by src/__tests__/sign-in-methods.test.ts.
-//
-// The OAuth round trip cannot be completed in this suite (it leaves for the
-// provider), so these tests stop at the authorize URL and at the callback's
-// return notice.
 
 type Method = {
   provider: "google" | "apple";
@@ -113,8 +105,6 @@ test.describe("linked Google and Apple accounts", () => {
 
     const settings = await openSettings(page);
     await settings.getByRole("button", { name: "Connect", exact: true }).first().click();
-    // An account with a password confirms it before a new way in is added.
-    // exact: the change-password form's "Current password" etc. also match.
     await settings.getByLabel("Password", { exact: true }).fill("Password123!");
     await expect(settings.getByLabel("Authenticator code")).toHaveCount(0);
     await settings.getByRole("button", { name: "Connect Google" }).click();

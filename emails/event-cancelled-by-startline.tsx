@@ -6,23 +6,15 @@ import { CtaButton } from './components/cta-button'
 
 export interface EventCancelledByStartlineEmailProps {
   eventTitle: string
-  /** Display-ready, or null when the event has no date. */
   eventDate: string | null
   reason: string | null
-  /** What the cancellation does to entries and money, from organiserCancellationEffect. */
   effect: string
-  /** e.g. "3 paid, $162.00 in all". Null when nothing was paid. */
   refunds: string | null
-  /** Entries released with nothing to refund. 0 hides the row. */
   released: number
   eventUrl: string
   supportEmail: string
 }
 
-/**
- * To the organisation: Startline cancelled their event (#636). A required
- * notice, so it is never switched off by the organisation's preferences.
- */
 export function EventCancelledByStartlineEmail({
   eventTitle,
   eventDate,

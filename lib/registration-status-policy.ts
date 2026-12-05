@@ -1,22 +1,5 @@
 import type { RegistrationStatus } from "@prisma/client";
 
-/**
- * Which registration status changes an organiser may make by hand.
- *
- * Statuses on a paid entry are money state: payouts count CONFIRMED entries,
- * the admin refund queue reads REFUND_REQUESTED, and REFUNDED means Stripe has
- * returned the money. Letting an organiser write them directly let a refund be
- * "granted" without any money moving, or a refunded entry be paid out again.
- * Paid entries therefore only change through the athlete refund request and
- * the admin refund, which move the money in step.
- *
- * Taking someone out of an event is not a status edit at all: it goes through
- * Remove from event (lib/remove-registration.ts), which records why, tells the
- * athlete, refunds a paid entry and frees the bib and wave (#571). The edit
- * dialog used to offer Cancelled as a quiet removal that did none of that.
- * What is left here is reinstating a free entry that was cancelled, capacity
- * permitting. A REMOVED entry is final.
- */
 
 export type EntryForStatusChange = {
   status: RegistrationStatus;
@@ -46,8 +29,6 @@ export function organiserStatusChange(
   entry: EntryForStatusChange,
   next: RegistrationStatus,
 ): StatusChangeDecision {
-  // The edit dialog always sends the status back, so the current one is a no-op
-  // whatever the entry is.
   if (next === entry.status) return { ok: true, change: false };
 
   if (entry.status === "REMOVED") return { ok: false, error: REMOVED_STATUS_ERROR };

@@ -6,12 +6,6 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { STILL_CONFIRMING_MESSAGE, waitForEntry, type EntryOutcome } from "@/lib/checkout-status-client";
 
-/**
- * Where Stripe returns the athlete after a 3-D Secure or other redirect. The
- * card is only authorised at that point (#569), so the page waits for the
- * server to save the entry and capture the payment before saying it is done.
- * Stripe appends the PaymentIntent's client secret to the URL.
- */
 type View = "checking" | EntryOutcome["state"];
 
 export default function ConfirmationPage() {
@@ -23,8 +17,6 @@ export default function ConfirmationPage() {
   useEffect(() => {
     const clientSecret = new URLSearchParams(window.location.search).get("payment_intent_client_secret");
     const controller = new AbortController();
-    // Without a secret (the page opened directly) there is nothing to check,
-    // so it must not claim the entry is confirmed.
     const outcome: Promise<EntryOutcome> = clientSecret
       ? waitForEntry(clientSecret, { signal: controller.signal })
       : Promise.resolve({ state: "timeout" });

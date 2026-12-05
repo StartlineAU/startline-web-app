@@ -12,7 +12,6 @@ const bodySchema = z.object({
 async function ownedEvent(params: Promise<{ id: string }>) {
   const auth = await requireOrganiser();
   if (auth.error) return { error: auth.error };
-  // Same rule as deleting: only an owner can call an event off.
   if (auth.session.role !== "OWNER") {
     return { error: NextResponse.json({ error: "Only an owner can cancel an event." }, { status: 403 }) };
   }
@@ -29,15 +28,12 @@ async function ownedEvent(params: Promise<{ id: string }>) {
   return { event, session: auth.session };
 }
 
-// GET — what cancelling would refund, for the confirm dialog.
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const owned = await ownedEvent(params);
   if (owned.error) return owned.error;
   return NextResponse.json(await cancellationPreview(owned.event.id));
 }
 
-// POST — cancel the event. Every athlete is refunded everything they paid,
-// booking fee included (lib/event-cancellation.ts).
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const owned = await ownedEvent(params);
   if (owned.error) return owned.error;

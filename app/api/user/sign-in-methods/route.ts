@@ -18,7 +18,6 @@ import {
 import { safeReturnTo, type SignInMethods } from "@/lib/sign-in-methods";
 import { enabledSocialProviders } from "@/lib/social-providers";
 
-// Only read when the account has an authenticator app; see requireStepUp.
 const proofFields = {
   password: z.string().min(1).max(256).optional(),
   code: z.string().regex(/^\d{6}$/).optional(),
@@ -53,9 +52,6 @@ function errorResponse(error: unknown) {
   return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
 }
 
-// An account with an authenticator app needs the password and a current code to
-// link or unlink. Google and Apple can't be asked for the code, so this check is
-// the only one there is for those changes.
 async function requireStepUp(
   username: string,
   methods: SignInMethods,
@@ -123,16 +119,11 @@ export async function POST(req: Request) {
     }
 
     const current = await getSignInMethods(session.username, enabled);
-    // Linking adds a way into the account that survives a password change and
-    // signing out everywhere, so a session alone (which may be stolen) is not
-    // enough.
     await requireAccountProof(session, current, body);
 
     const request = createLinkRequest(body.provider, new URL(req.url).origin);
     if (!request) return unavailable();
 
-    // The callback links only when this grant comes back with the request, so
-    // cookies set by hand cannot skip the proof above.
     const grant = signLinkGrant({ state: request.state, sub: session.sub, provider: body.provider });
     if (!grant) return unavailable();
 

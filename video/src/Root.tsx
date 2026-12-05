@@ -1,7 +1,6 @@
 import { Composition } from 'remotion';
 import { StarlineVideo, TOTAL_FRAMES } from './Video';
 
-// Side-effect: loads Chakra Petch + Inter and delays rendering until ready
 import './lib/fonts';
 
 export const RemotionRoot: React.FC = () => (

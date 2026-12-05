@@ -23,7 +23,6 @@ describe("matchesWave", () => {
     expect(matchesWave(c("a", "A", { estimatedFinishMinutes: 50 }), w)).toBe(true);
     expect(matchesWave(c("a", "A", { estimatedFinishMinutes: 40 }), w)).toBe(true);
     expect(matchesWave(c("a", "A", { estimatedFinishMinutes: 61 }), w)).toBe(false);
-    // no estimate cannot satisfy a finish condition
     expect(matchesWave(c("a", "A"), w)).toBe(false);
   });
 
@@ -43,7 +42,7 @@ describe("assignAthletesToWaves", () => {
   it("places athletes in the first matching wave with room", () => {
     const waves = [
       wave("Fast", { finishMax: 45 }),
-      wave("Rest", {}), // catch-all
+      wave("Rest", {}),
     ];
     const candidates = [
       c("x", "X", { estimatedFinishMinutes: 40 }),
@@ -65,7 +64,6 @@ describe("assignAthletesToWaves", () => {
       c("mid", "Mid", { estimatedFinishMinutes: 60 }),
     ];
     const { assignments, perWave } = assignAthletesToWaves({ candidates, waves });
-    // Wave A takes the two fastest; the third overflows to B.
     expect(assignments).toEqual([
       { registrationId: "fast", waveLabel: "A" },
       { registrationId: "mid", waveLabel: "A" },
@@ -99,7 +97,6 @@ describe("unassignedReason", () => {
 
   it("calls out capacity when the athlete would otherwise match", () => {
     const waves = [wave("A", { capacity: 0, genders: ["Male"] })];
-    // capacity 0 still "matches" conditions; assign leaves them out — reason for full waves
     expect(unassignedReason(c("m", "M", { gender: "Male" }), waves)).toMatch(/already full/i);
   });
 });

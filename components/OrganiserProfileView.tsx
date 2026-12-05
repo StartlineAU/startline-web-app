@@ -36,7 +36,6 @@ type Props = {
   stats: OrganiserPublicStats;
   rating: { average: number; count: number } | null;
   action: "follow" | "edit";
-  /** Hide write-review CTAs (portal twin). */
   reviewsReadOnly?: boolean;
   browseEventsHref?: string;
 };
@@ -47,7 +46,6 @@ function formatCount(n: number) {
 
 function ProfileStats({ stats }: { stats: OrganiserPublicStats }) {
   return (
-    // Top-aligned so the numbers share a line and a label that wraps hangs below.
     <div className="flex items-start gap-4 sm:gap-5">
       <div className="text-center">
         <div className="font-headline text-xl sm:text-2xl font-black tracking-tighter text-light leading-none">
@@ -93,7 +91,6 @@ export default function OrganiserProfileView({
 
   return (
     <main className="min-h-screen bg-dark-darker pt-14">
-      {/* ── Cover ── */}
       <div className="relative w-full h-44 sm:h-60 overflow-hidden">
         {organiser.coverImageUrl ? (
           <Image
@@ -112,7 +109,6 @@ export default function OrganiserProfileView({
       </div>
 
       <section className="max-w-[1440px] mx-auto px-4 sm:px-6 pb-12">
-        {/* ── Header ── */}
         <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6 -mt-12 sm:-mt-14 relative z-10">
           <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 border-dark-lighter bg-dark shrink-0">
             {organiser.logoUrl ? (
@@ -171,14 +167,12 @@ export default function OrganiserProfileView({
           </div>
         </div>
 
-        {/* ── Bio ── */}
         {organiser.bio && (
           <div className="mt-6 max-w-3xl">
             <p className="text-sm font-medium text-muted leading-relaxed">{organiser.bio}</p>
           </div>
         )}
 
-        {/* ── Upcoming events + map placeholder ── */}
         <div className="mt-10">
           <h2 className="font-headline text-xs font-medium uppercase tracking-widest text-primary mb-4">
             Upcoming Events ({upcoming.length})
@@ -212,7 +206,6 @@ export default function OrganiserProfileView({
           </div>
         </div>
 
-        {/* ── Previous events ── */}
         {past.length > 0 && (
           <div className="mt-10">
             <ScrollCarousel eyebrow="Archive" title="Previous Events">

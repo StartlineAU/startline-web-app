@@ -8,6 +8,15 @@ Next.js 15 (App Router) fitness event discovery platform. Three portals:
 | `organiser/` | organiser.startlineau.com | Event management |
 | `admin/` | admin.startlineau.com | Approvals, org management |
 
+## Comments
+
+- Treat comments as tech debt. If code needs a comment to explain it, rename,
+  restructure, type it or add a test instead.
+- Do not add narrative comments or commented-out code.
+- Keep comments only for tool directives, licence notices, generated-file
+  markers and externally consumed API documentation. Applied Prisma migrations
+  are immutable: never edit their comments.
+
 ## Development
 
 - **Package manager:** pnpm 11.11.0

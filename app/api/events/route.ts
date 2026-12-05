@@ -53,7 +53,6 @@ const listQuery = z.object({
   originLng: optionalNumber(-180, 180),
 });
 
-/** Repeated (?type=a&type=b) or comma-separated (?type=a,b) values. */
 function listParam(searchParams: URLSearchParams, key: string): string[] {
   return searchParams
     .getAll(key)
@@ -67,17 +66,6 @@ function enumList<T extends string>(values: string[], allowed: readonly T[]): T[
   return values.filter((value): value is T => allowedSet.has(value));
 }
 
-/**
- * Public events listing.
- *
- * Filters and sorting are applied before pagination, so a match on a later page
- * is never missed and "load more" appends in the same order. One response is
- * capped at MAX_EVENT_PAGE_SIZE events; suggestions and otherEvents are
- * separate, smaller lists.
- *
- * `ids` is for callers that need a specific handful of events (the activity
- * page's saved and registered tabs) rather than the catalogue.
- */
 export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const parsed = listQuery.parse(Object.fromEntries(searchParams));
@@ -115,8 +103,6 @@ export async function GET(req: NextRequest) {
         ? [parsed.minPrice, parsed.maxPrice]
         : null,
     dateRange: parsed.dateRange,
-    // A division picked from the search dropdown is the keyword. The field's
-    // readable label ("Running - 10km") is not a search term.
     searchQuery: parsed.division ?? parsed.q,
     originLat: origin?.lat,
     originLng: origin?.lng,

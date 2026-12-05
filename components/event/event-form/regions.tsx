@@ -46,14 +46,10 @@ import {
   type AusState, type Discipline, type FormState, type OrganisationRefund, type RegionId, type Wave,
 } from "./shared";
 
-/* Every control takes the whole form and a patch function, like the steps did. */
 type Update = (patch: Partial<FormState>) => void;
 interface Props { form: FormState; update: Update }
 
 export const MAX_INFO_PDFS = 10;
-// Same caps the upload routes enforce. Checking at pick time matters because
-// uploads are deferred to save: without this an oversized file is accepted
-// silently and only fails when the organiser publishes (issue #300).
 const MAX_PDF_BYTES   = UPLOAD_LIMITS.document.bytes;
 const MAX_COVER_BYTES = UPLOAD_LIMITS.cover.bytes;
 const MAX_PHOTO_BYTES = UPLOAD_LIMITS.photo.bytes;
@@ -64,11 +60,6 @@ const oversizedMessage = (rejected: File[], maxBytes: number, kind: string) => {
   return `"${first.name}" is ${formatMb(first.size)}${others}. ${kind} must be ${formatMb(maxBytes)} or smaller.`;
 };
 
-/**
- * A text box that sits where its text will appear on the page, so the
- * organiser can see at a glance where to type: a translucent fill with a
- * full border, in the same size and style as the text it becomes.
- */
 const ghostInput =
   "bg-dark/60 backdrop-blur-sm border border-light/20 rounded-md px-3 py-1.5 hover:border-light/40 focus:border-primary focus:outline-none placeholder:text-placeholder transition-colors";
 
@@ -82,9 +73,7 @@ const optionCard = (on: boolean) =>
     on ? "border-primary bg-primary/10" : "border-dark-lighter hover:border-primary/40"
   }`;
 
-/* ── Region chrome ─────────────────────────────────────────── */
 
-/** The one line under a field that still needs filling in. Quiet on purpose. */
 export function MissingHint({ message }: { message: string }) {
   return (
     <p className="mt-2 flex items-start gap-2 font-headline text-[10px] font-bold uppercase tracking-widest leading-snug text-orange-300/90">
@@ -93,11 +82,6 @@ export function MissingHint({ message }: { message: string }) {
   );
 }
 
-/**
- * One part of the page the organiser fills in. Its id is what the checklist
- * scrolls to. It draws nothing itself: an unfinished field shows it on its own
- * border or label, so the page never fills up with boxes.
- */
 export function Region({ id, missing, children, className = "" }: {
   id: RegionId; missing?: string; children: ReactNode; className?: string;
 }) {
@@ -108,11 +92,9 @@ export function Region({ id, missing, children, className = "" }: {
   );
 }
 
-/** A row of the Event Details card: the public value, and its editor in place. */
 export function EditableDetail({ id, label, value, placeholder, open, onToggle, onNext, nextLabel, missing, required = true, children }: {
   id: RegionId; label: string; value: ReactNode | null; placeholder: string; required?: boolean;
   open: boolean; onToggle: () => void; missing?: string; children: ReactNode;
-  /** Move on from this row: the next unfinished one, or close when there is none. */
   onNext: () => void;
   nextLabel: string | null;
 }) {
@@ -121,8 +103,6 @@ export function EditableDetail({ id, label, value, placeholder, open, onToggle, 
   const rowRef = useRef<HTMLDivElement>(null);
   const hasValue = value != null;
   const hadValue = useRef(hasValue);
-  // The panel stays mounted while it folds away, so closing animates like
-  // opening does. Adjusted during render, so the closing frame never drops it.
   const [wasOpen, setWasOpen] = useState(open);
   const [closing, setClosing] = useState(false);
   if (wasOpen !== open) {
@@ -135,13 +115,9 @@ export function EditableDetail({ id, label, value, placeholder, open, onToggle, 
   }, [closing]);
   useEffect(() => {
     if (!open) return;
-    // Measure before the panel collapses for its opening animation: React has
-    // just rendered it at full height, so this is where the row will end.
     keepInView(rowRef.current);
     revealPanel(panelRef.current);
   }, [open]);
-  // A row filled in for the first time lets its value settle in, so the
-  // organiser sees where what they chose landed on the page.
   useEffect(() => {
     if (hasValue && !hadValue.current) settleIn(valueRef.current);
     hadValue.current = hasValue;
@@ -174,7 +150,6 @@ export function EditableDetail({ id, label, value, placeholder, open, onToggle, 
         </button>
         {(open || closing) && (
           <div ref={panelRef} className="pt-4 pb-1 space-y-4"
-            // Folding away: out of reach, so nothing in it can be clicked or focused.
             inert={!open || undefined} aria-hidden={!open || undefined}>
             {children}
             <div className="flex justify-end pt-1">
@@ -190,7 +165,6 @@ export function EditableDetail({ id, label, value, placeholder, open, onToggle, 
   );
 }
 
-/** A labelled field in a details row. `hint` is a short tag on the right ("Optional"); `info` is guidance in a bubble. */
 function MiniField({ label, hint, info, error, children }: { label: string; hint?: string; info?: ReactNode; error?: string; children: ReactNode }) {
   return (
     <div>
@@ -207,7 +181,6 @@ function MiniField({ label, hint, info, error, children }: { label: string; hint
   );
 }
 
-/* ── Banner ────────────────────────────────────────────────── */
 
 export function CoverMedia({ src, position }: { src: string | null; position?: string }) {
   return src
@@ -216,15 +189,6 @@ export function CoverMedia({ src, position }: { src: string | null; position?: s
     : <div className="absolute inset-0 placeholder-stripes scan-grid" />;
 }
 
-/**
- * The banner itself is the cover upload: click anywhere above the title. With
- * a cover in place the controls move to the corner, out of the photo's way.
- *
- * Reposition lays a drag surface over the whole banner, title included, so the
- * organiser chooses which part of the photo the banner and the cards keep
- * (issue #586). It is the same frame the public page crops to, so what they
- * see while dragging is what athletes get.
- */
 export function CoverControls({ form, update, missing }: Props & { missing?: string }) {
   const [error, setError] = useState("");
   const [reposition, setReposition] = useState(false);
@@ -243,7 +207,6 @@ export function CoverControls({ form, update, missing }: Props & { missing?: str
     }
     setError("");
     setReposition(false);
-    // A new photo has its own composition: start it centred.
     update({ coverImage: file, coverPosition: CENTRED });
   };
   const input = (
@@ -311,12 +274,6 @@ export function CoverControls({ form, update, missing }: Props & { missing?: str
   );
 }
 
-/**
- * The category pill (stored as `discipline`). Organisers see it called
- * "Category". It opens a dropdown listbox under the pill (#579). The banner
- * clips anything that overflows it, so the list is portalled to <body> and
- * placed with fixed positioning against the pill.
- */
 export function DisciplinePill({ form, update, missing }: Props & { missing?: string }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -347,7 +304,6 @@ export function DisciplinePill({ form, update, missing }: Props & { missing?: st
   const choose = (v: Discipline) => {
     if (v !== form.discipline) update({ discipline: v, categories: [] });
     setOpen(false);
-    // Next on the banner is the name, so the cursor goes there.
     const title = document.querySelector<HTMLTextAreaElement>("#region-title textarea");
     if (title && !title.value.trim()) requestAnimationFrame(() => title.focus());
     else buttonRef.current?.focus();
@@ -395,9 +351,6 @@ export function DisciplinePill({ form, update, missing }: Props & { missing?: st
       </button>
 
       {open && pos && typeof document !== "undefined" && createPortal(
-        // The wrapper carries the drop-up shift. popIn animates the list's own
-        // transform and clears it when done, which would wipe the shift and
-        // drop the menu over the button.
         <div style={{ left: pos.left, top: pos.top, transform: pos.up ? "translateY(-100%)" : undefined }}
           className="fixed z-[70]">
         <div ref={listRef} id={listId} role="listbox" aria-label="Category" tabIndex={-1}
@@ -430,9 +383,7 @@ export function DisciplinePill({ form, update, missing }: Props & { missing?: st
   );
 }
 
-/** The h1, typed straight into. A textarea so a long name wraps as the title does. */
 export function TitleInput({ form, update, missing }: Props & { missing?: string }) {
-  // Grows with the text where the browser has no field-sizing (Firefox, Safari).
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -442,11 +393,7 @@ export function TitleInput({ form, update, missing }: Props & { missing?: string
   }, [form.title]);
 
   return (
-    // The size sits on the wrapper too: globals.css lifts phone inputs to
-    // max(16px, 1em) against iOS zoom, and 1em is the parent's size.
     <div id="region-title" data-region="title" data-missing={missing ? "true" : undefined} className="scroll-mt-48 mb-4 sm:mb-3 text-[28px] sm:text-4xl lg:text-5xl">
-      {/* The box is drawn here rather than on the textarea, so slanting the
-          text below does not slant its border too. */}
       <div onClick={() => ref.current?.focus()}
         className={`bg-dark/60 backdrop-blur-sm border rounded-md px-3 py-1.5 transition-colors cursor-text ${
           missing ? "border-orange-400" : "border-light/20 hover:border-light/40 focus-within:border-primary"
@@ -459,7 +406,6 @@ export function TitleInput({ form, update, missing }: Props & { missing?: string
           onChange={e => update({ title: e.target.value.replace(/\n/g, " ") })}
           onKeyDown={e => {
             if (e.key !== "Enter") return;
-            // Enter finishes the name and moves on to the description below it.
             e.preventDefault();
             const next = document.querySelector<HTMLElement>("#region-description [contenteditable]");
             next?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -467,10 +413,6 @@ export function TitleInput({ form, update, missing }: Props & { missing?: string
           }}
           placeholder="e.g. Apex Throwdown Sydney 2026"
           aria-label="Event title"
-          // The title is italic on the event page, but a browser always draws the
-          // caret upright, so typing into italic text left a straight cursor
-          // beside slanted letters (#579). Upright glyphs sheared by the same
-          // angle look the same as the italic and lean the caret with them.
           className={`${BANNER_TITLE_CLASS} !not-italic [transform:skewX(-10deg)] !mb-0 block w-full resize-none overflow-hidden [field-sizing:content] bg-transparent placeholder:text-placeholder focus:outline-none`}
         />
       </div>
@@ -486,7 +428,6 @@ export function TitleInput({ form, update, missing }: Props & { missing?: string
   );
 }
 
-/** Location and date under the title, as athletes read them. Each opens its row. */
 export function BannerMeta({ form, onOpen }: { form: FormState; onOpen: (id: RegionId) => void }) {
   const place = [form.venue.trim() || form.city.trim(), form.state ? STATE_LABELS[form.state] : ""].filter(Boolean).join(", ");
   return (
@@ -509,7 +450,6 @@ export function dateLabel(form: Pick<FormState, "date" | "endDate">): string {
     : formatEventDate(form.date);
 }
 
-/* ── Main column ───────────────────────────────────────────── */
 
 export function DescriptionEditor({ form, update, missing }: Props & { missing?: string }) {
   return (
@@ -563,21 +503,11 @@ export function PrizePoolEditor({ form, update }: Props) {
   );
 }
 
-/**
- * The fees on one paid ticket. The page shows only the advertised price; the
- * breakdown sits in an info bubble beside it (#579), since a grid of four
- * figures read as if athletes would see the checkout total instead of the
- * price the organiser typed in.
- */
 function FeeBreakdown({ price, feeStructure, teamSize }: {
   price: string; feeStructure: FormState["feeStructure"]; teamSize?: number | null;
 }) {
   const p = parseFloat(price);
   if (!price || price === "0" || isNaN(p) || p <= 0) return null;
-  // The same arithmetic checkout charges, so the preview matches the real
-  // payout to the cent: the Stripe fee is estimated on the whole charge,
-  // booking fee included, and the organiser absorbs it (#470). A team ticket
-  // is one payment, so it carries one Stripe fee, not one per member.
   const priceCents = Math.round(p * 100);
   const fees = ticketFeeBreakdown(priceCents, feeStructure, teamSize ?? 1);
   const eachPays = ticketFeeBreakdown(priceCents, feeStructure).athletePaysCents;
@@ -624,7 +554,6 @@ function FeeBreakdown({ price, feeStructure, teamSize }: {
   );
 }
 
-/** A labelled field in a ticket card: the label above, with its guidance in an info bubble beside it. */
 function TicketField({ label, htmlFor, required, info, className = "", children }: {
   label: string; htmlFor?: string; required?: boolean; info?: ReactNode; className?: string; children: ReactNode;
 }) {
@@ -644,11 +573,6 @@ function TicketField({ label, htmlFor, required, info, className = "", children 
 
 const ticketInput = `${inputCls} !py-2.5 text-[14px]`;
 
-/**
- * The Pricing section: one card per ticket category, filled in top to bottom
- * (name, price, how many), so a first-time organiser can follow it without
- * knowing the page. Wave start and closing date are tucked behind a link.
- */
 export function TicketsEditor({ form, update, missing }: Props & { missing?: string }) {
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const updateWave = (i: number, patch: Partial<Wave>) => {
@@ -684,8 +608,6 @@ export function TicketsEditor({ form, update, missing }: Props & { missing?: str
           const priceMissing = !!missing && !free && !(parseFloat(w.price) >= 0);
           const id = `ticket-${i}`;
           const teamSize = waveTeamSize(w);
-          // Each ticket says who it is for. The event's format follows from
-          // the tickets, so there is nothing to pick first.
           const isTeam = w.teamSize !== "";
           const teamSizeBad = isTeam && teamSize === null && (!!missing || w.teamSize.length > 0);
           return (
@@ -695,7 +617,6 @@ export function TicketsEditor({ form, update, missing }: Props & { missing?: str
                   <span className="font-headline text-[11px] font-bold uppercase tracking-widest text-primary">
                     Ticket {i + 1}
                   </span>
-                  {/* Who the ticket is for. The event's format follows from these. */}
                   <div role="radiogroup" aria-label="Who this ticket is for" className="inline-flex rounded-md border border-dark-lighter p-0.5">
                     {([["individual", "Individual"], ["team", "Team"]] as const).map(([v, l]) => {
                       const on = v === "team" ? isTeam : !isTeam;
@@ -732,7 +653,6 @@ export function TicketsEditor({ form, update, missing }: Props & { missing?: str
                     ? "What each team member pays, in Australian dollars. A team pays this times the team size. Tap Free if it costs nothing."
                     : "What athletes pay for this ticket, in Australian dollars. Tap Free if it costs nothing."}>
                   <div className="flex items-stretch gap-2">
-                    {/* The price field stays put when the ticket is free, blanked out, so the row never changes shape. */}
                     <div className={`relative flex-1 transition-opacity ${free ? "opacity-40" : ""}`}>
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 font-headline text-[13px] text-muted pointer-events-none">A$</span>
                       <input id={`${id}-price`} value={free ? "" : w.price} inputMode="decimal" placeholder="0.00" aria-label="Ticket price"
@@ -849,7 +769,6 @@ function GalleryThumb({ src, onRemove }: { src: string; onRemove: () => void }) 
   );
 }
 
-/** Gallery, laid out like the public one. `photoSrcs` are the new files' object URLs. */
 export function GalleryEditor({ form, update, photoSrcs }: Props & { photoSrcs: string[] }) {
   const [error, setError] = useState("");
   const count = form.photoUrls.length + form.photos.length;
@@ -894,44 +813,27 @@ export function GalleryEditor({ form, update, photoSrcs }: Props & { photoSrcs: 
   );
 }
 
-/** The organisation's contact details and its setting for which to show. */
 export type OrganiserContactDefaults = {
   details: OrganiserContact;
   visibility: ContactVisibility;
 };
 
-/**
- * Which organiser contact details this event shows, between the gallery and
- * reviews where athletes will see them. Each starts on the organisation's
- * setting; a tap sets it for this event only.
- *
- * `organisation` is absent in the admin portal, which edits on behalf of an
- * organisation whose details it does not load here: the switches still work,
- * there is just no preview.
- */
 export function ContactEditor({ form, update, organisation }: Props & { organisation?: OrganiserContactDefaults }) {
   const base = organisation?.visibility ?? { name: true, email: true, phone: false };
   const shown = effectiveVisibility(base, form.contactShow);
   const overridden = CONTACT_FIELDS.some(({ field }) => form.contactShow[field] !== null);
   const toggle = (field: ContactField) => {
     const next = !shown[field];
-    // Back on the organisation's value means following it again, so a later
-    // change in Settings still reaches this event.
     update({ contactShow: { ...form.contactShow, [field]: next === base[field] ? null : next } });
   };
   const preview: OrganiserContact | null = organisation ? {
     name:  shown.name  ? organisation.details.name  : null,
     email: shown.email ? organisation.details.email : null,
     phone: shown.phone ? organisation.details.phone : null,
-    // No switch: Instagram shows wherever it is set (lib/organiser-contact.ts).
     instagram: organisation.details.instagram,
   } : null;
   const hasPreview = !!preview && hasContact(preview);
 
-  // The details themselves belong to the organisation, so they are edited in
-  // Settings, opened over the editor (#579). A save there reloads the page's
-  // server data, which carries the new details into the preview without
-  // touching what has been typed into the listing.
   const router = useRouter();
   const { open: openSettings, profileSavedAt } = useSettings();
   const seenSave = useRef(profileSavedAt);
@@ -1010,9 +912,7 @@ export function ReviewsPlaceholder() {
   );
 }
 
-/* ── Sidebar ───────────────────────────────────────────────── */
 
-/** The register buttons as athletes see them, with how registration works beneath. */
 export function RegistrationEditor({ form, update, missing }: Props & { missing?: string }) {
   const external = form.registrationType === "external";
   const freeRsvp = isFreeEvent(form.waves) && !external;
@@ -1073,7 +973,6 @@ export const AUS_STATES: [AusState, string, string][] = [
   ["nt",  "NT",  "Northern Territory"],
 ];
 
-/** The Event Details card, every row editable where it sits. */
 export function DetailsEditor({ form, update, openRow, onToggle, onNext, nextLabel, missingFor }: Props & {
   openRow: RegionId | null;
   onToggle: (id: RegionId) => void;
@@ -1086,8 +985,6 @@ export function DetailsEditor({ form, update, openRow, onToggle, onNext, nextLab
     onNext: () => onNext(id), nextLabel: nextLabel(id),
   });
   const timeInvalid = !!(form.startTime && form.endTime && form.endTime <= form.startTime);
-  // Inline, only once there is enough typed to judge: the first few letters
-  // of an address are not yet an error. The checklist still holds the rest.
   const locationErrors = locationFieldErrors({
     ...form,
     address: form.address.trim().length >= 5 ? form.address : "",
@@ -1128,7 +1025,6 @@ export function DetailsEditor({ form, update, openRow, onToggle, onNext, nextLab
         </MiniField>
       </EditableDetail>
 
-      {/* Shown as they type: only what is filled in and does not look like a place. */}
       <EditableDetail {...row("location")} label="Location" placeholder="Add the venue"
         value={form.address || form.venue || form.city ? (
           <>
@@ -1184,8 +1080,6 @@ export function DetailsEditor({ form, update, openRow, onToggle, onNext, nextLab
         </div>
       </EditableDetail>
 
-      {/* Not chosen: it follows the tickets, each set to Individual or Team
-          under Pricing (#541). */}
       <Region id="format">
         <div className="-mx-3 px-3 py-2" data-testid="event-format">
           <DetailLabel>Format</DetailLabel>
@@ -1268,7 +1162,6 @@ function DivisionsPicker({ form, update }: Props) {
   );
 }
 
-/** Event information PDFs, as the downloads card athletes see. */
 export function InformationEditor({ form, update }: Props) {
   const [error, setError] = useState("");
   const pdfs = form.informationPdfs;
@@ -1330,12 +1223,6 @@ export function InformationEditor({ form, update }: Props) {
   );
 }
 
-/**
- * The refund card. A listing uses the organisation's policy (Settings, under
- * Refunds) unless the organiser sets one for this event alone. Entries already
- * sold keep the policy they were sold under, whatever is chosen here.
- * `organisation` is undefined in the admin editor, where the card only shows.
- */
 export function RefundCard({ form, update, missing, organisation }: {
   form: FormState;
   update?: Props["update"];
@@ -1419,12 +1306,9 @@ export function RefundCard({ form, update, missing, organisation }: {
   );
 }
 
-/** Object URLs for picked files, revoked when the files change. */
 export function useObjectUrls(cover: File | null, coverUrl: string, photos: File[]) {
   const [coverSrc, setCoverSrc] = useState<string | null>(null);
   useEffect(() => {
-    // Keyed on the file, not minted during render: a fresh URL per keystroke
-    // used to revoke the one the committed <img> was still loading.
     const url = cover ? URL.createObjectURL(cover) : coverUrl || null;
     startTransition(() => setCoverSrc(url));
     return () => { if (url?.startsWith("blob:")) URL.revokeObjectURL(url); };

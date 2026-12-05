@@ -10,9 +10,6 @@ import {
   startSocialSignIn,
 } from "@/lib/social-sign-in";
 
-// Development runs effects twice. A second pass would find the retry already
-// claimed and show an error while the first is still redirecting. A full page
-// load is a fresh module, so this never needs resetting.
 let started = false;
 
 export default function SocialCallback({
@@ -20,7 +17,6 @@ export default function SocialCallback({
   nativeCode = null,
 }: {
   failure: string | null;
-  /** Set when the mobile app's system-browser sign-in came back (lib/native-oauth.ts). */
   nativeCode?: { code: string; state: string } | null;
 }) {
   const { refresh } = useAuthContext();
@@ -34,9 +30,6 @@ export default function SocialCallback({
       const plan = planSocialCallback(failure);
 
       if (plan.kind === "retry") {
-        // The first sign-in after the pre sign-up trigger links a provider to
-        // an existing account always fails this way; the same sign-in a second
-        // time goes through as the linked user.
         await startSocialSignIn(plan.provider, plan.returnTo);
         return;
       }
@@ -46,8 +39,6 @@ export default function SocialCallback({
       }
 
       try {
-        // In the app the code is swapped here; on the web the OAuth listener
-        // has already started that exchange and fetchAuthSession waits for it.
         if (nativeCode) {
           const { completeNativeSignIn } = await import("@/lib/native-oauth");
           await completeNativeSignIn(nativeCode.code, nativeCode.state);
@@ -55,10 +46,6 @@ export default function SocialCallback({
         const session = await fetchAuthSession();
         if (!session.tokens?.accessToken) throw new Error("No session");
 
-        // Registers the Prisma row the way the password flow does. A refusal
-        // here means this identity was never linked to the account holding the
-        // email, so stop — signing them into the app would leave them signed in
-        // to an account that does not exist.
         const res = await fetch("/api/user/auth/session", { method: "POST" });
         if (!res.ok) {
           setError(
@@ -72,14 +59,11 @@ export default function SocialCallback({
         const { needsOnboarding } = (await res.json().catch(() => ({}))) as { needsOnboarding?: boolean };
         await refresh();
 
-        // First sign-up through a provider never saw the modal's onboarding
-        // step, so it owes the age gate and terms before the app opens.
         if (needsOnboarding) {
           window.location.replace(`/auth/onboarding?returnTo=${encodeURIComponent(plan.returnTo)}`);
           return;
         }
 
-        // A full load, so the server sees the new cookies on the next page.
         window.location.replace(plan.returnTo);
       } catch {
         setError(socialSignInErrorMessage(""));

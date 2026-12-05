@@ -3,16 +3,6 @@ import { instagramUrl } from "@/lib/instagram";
 import { telHref, type OrganiserContact } from "@/lib/organiser-contact";
 import { cn } from "@/lib/utils";
 
-/**
- * The organiser contact details an organisation chose to show (see
- * lib/organiser-contact.ts). Shared by the event page and the athlete's ticket
- * so both list the same details the same way.
- *
- * `inert` is the listing editor's preview: the rows are not links there.
- *
- * Instagram uses AtSign: lucide-react v1 ships no brand marks, and the design
- * system allows Lucide icons only.
- */
 export default function OrganiserContactDetails({
   contact,
   compact = false,

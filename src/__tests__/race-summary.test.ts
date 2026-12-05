@@ -77,7 +77,6 @@ describe("getRaceSummary", () => {
       wave: "Wave 2",
       bibNumber: "1042",
     });
-    // The lifecycle columns stay on the server.
     expect(result.summary.event).not.toHaveProperty("status");
   });
 
@@ -87,7 +86,6 @@ describe("getRaceSummary", () => {
     if (result.kind !== "ok") return;
     expect(result.summary.isOwner).toBe(false);
     expect(result.summary.athleteLabel).toBe("harperj");
-    // Not on the public profile, so not here either.
     expect(result.summary.bibNumber).toBeNull();
     expect(result.summary.teamName).toBeNull();
   });
@@ -99,7 +97,6 @@ describe("getRaceSummary", () => {
   });
 
   it("does not treat the buyer of someone else's ticket as the athlete", async () => {
-    // Harper bought a ticket for a friend with no account.
     mocks.registrationFindUnique.mockResolvedValue(
       entry({ athleteUserId: null, athleteName: "Friend", athleteEmail: "friend@x.test" }),
     );
@@ -107,7 +104,6 @@ describe("getRaceSummary", () => {
   });
 
   it("does not treat a buyer's unmarked purchase on their own email as their race", async () => {
-    // A child entered on the parent's address, not marked as the parent's.
     mocks.registrationFindUnique.mockResolvedValue(entry({ athleteUserId: null, athleteName: "Child" }));
     mocks.userFindFirst.mockResolvedValue(harper);
     expect((await getRaceSummary("reg-1", "user-harper", NOW)).kind).toBe("not_found");

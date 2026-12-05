@@ -3,9 +3,6 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { ensureDatabaseUrl } from "./helpers";
 
-// Entry and payout records are financial history, and a suspended organisation
-// is really suspended. Driven through the API with the dev bypass cookie, so it
-// checks the server rules rather than what the UI happens to offer.
 
 ensureDatabaseUrl();
 
@@ -131,7 +128,6 @@ test.describe("organiser registration status", () => {
     expect(res.status).toBe(200);
   });
 
-  // #571: a status edit is no longer a quiet way to take someone out.
   test("cannot cancel or remove a free entry by status", async () => {
     for (const status of ["CANCELLED", "REMOVED"]) {
       const res = await patch(FREE_REG, status);
@@ -141,7 +137,6 @@ test.describe("organiser registration status", () => {
   });
 
   test("a removed entry frees its place, and reinstating a cancelled one respects the cap", async () => {
-    // Cap 2: the paid and the free entry hold both places.
     const full = await patch(FREE_REG_2, "CONFIRMED");
     expect(full.status).toBe(409);
 
@@ -155,7 +150,6 @@ test.describe("organiser registration status", () => {
 
     expect((await patch(FREE_REG_2, "CONFIRMED")).status).toBe(200);
     expect((await prisma.registration.findUnique({ where: { id: FREE_REG_2 } }))?.status).toBe("CONFIRMED");
-    // A removal is final.
     expect((await patch(FREE_REG, "CONFIRMED")).status).toBe(403);
   });
 });

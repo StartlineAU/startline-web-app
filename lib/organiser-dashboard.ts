@@ -16,7 +16,6 @@ export type DashboardRegistrationInput = {
   createdAt: Date | string;
 };
 
-/** Local calendar day as YYYY-MM-DD. */
 export function toDayKey(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -87,7 +86,6 @@ export function buildTrendDays(
     const bucket = buckets.get(key);
     if (!bucket) continue;
     bucket.registrations += 1;
-    // Net to the organiser: what actually reaches their payout (#470).
     bucket.revenueCents += entryOrganiserNetCents(r);
   }
 
@@ -127,12 +125,6 @@ export function computeCurrentStats(
   };
 }
 
-/**
- * Y-axis ticks for the trend chart: whole numbers from 0 up to a round value at
- * or above `max`, in steps of 1, 2 or 5 times a power of ten. Whole steps
- * because the axis labels are rounded, and fractional ticks on a small range
- * used to print as 0, 0, 1, 1, 1. An empty chart gets 0 to 4.
- */
 export function trendAxisTicks(max: number): number[] {
   const top = max > 0 ? max : 4;
   const rough = top / 4;

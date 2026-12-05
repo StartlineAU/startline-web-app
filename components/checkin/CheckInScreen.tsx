@@ -32,7 +32,6 @@ interface CheckinRegistration {
   waveLabel: string | null;
   bibNumber: string | null;
   checkedInAt: string | null;
-  /** Set for a team entry; checking in checks in the whole team. */
   teamName?: string | null;
 }
 
@@ -122,8 +121,6 @@ export default function CheckInScreen({
     });
   };
 
-  // A page left open before the window should open itself, without a manual
-  // refresh. A silent reload every minute picks up the server's new state.
   useEffect(() => {
     if (!data?.registration || data.registration.checkedInAt) return;
     const timer = window.setInterval(() => { void reload({ silent: true }); }, 60_000);

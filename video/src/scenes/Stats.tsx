@@ -38,7 +38,6 @@ function StatCard({ value, label, frame, fps, delay, countTarget, countStart = 0
         overflow: 'hidden',
       }}
     >
-      {/* Subtle lime corner accent */}
       <div
         style={{
           position: 'absolute',
@@ -99,7 +98,6 @@ export const StatsScene: React.FC<{ durationInFrames: number }> = ({ durationInF
         overflow: 'hidden',
       }}
     >
-      {/* Background glow */}
       <div
         style={{
           position: 'absolute',
@@ -118,7 +116,6 @@ export const StatsScene: React.FC<{ durationInFrames: number }> = ({ durationInF
           zIndex: 1,
         }}
       >
-        {/* Label */}
         <div
           style={{
             fontFamily: FONT_HEADLINE,
@@ -134,7 +131,6 @@ export const StatsScene: React.FC<{ durationInFrames: number }> = ({ durationInF
           The Platform
         </div>
 
-        {/* Headline */}
         <h2
           style={{
             fontFamily: FONT_HEADLINE,
@@ -152,7 +148,6 @@ export const StatsScene: React.FC<{ durationInFrames: number }> = ({ durationInF
           By the numbers.
         </h2>
 
-        {/* Stat cards */}
         <div style={{ display: 'flex', gap: 24 }}>
           <StatCard
             value="42K+"
@@ -188,7 +183,6 @@ export const StatsScene: React.FC<{ durationInFrames: number }> = ({ durationInF
           />
         </div>
 
-        {/* Sub-copy */}
         <p
           style={{
             fontFamily: FONT_BODY,

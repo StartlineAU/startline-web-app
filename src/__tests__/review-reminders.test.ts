@@ -110,8 +110,6 @@ describe("selectReviewReminderRecipients", () => {
   });
 
   it("does not ask the buyer once for every place they paid for", () => {
-    // A group purchase: every row carries the buyer's account as `userId`
-    // (not modelled here), only the first is theirs to race.
     const entries = [
       entry({ id: "mine" }),
       entry({ id: "friend-1", athleteUserId: null, athleteEmail: "friend1@startline.test", athleteName: "Friend One" }),
@@ -149,26 +147,21 @@ describe("selectReviewReminderRecipients", () => {
 
 describe("reviewReminderDueAt", () => {
   it("is 9am the next morning in Sydney", () => {
-    // 7pm Saturday 5 December, AEDT (UTC+11).
     expect(reviewReminderDueAt(new Date("2026-12-05T08:00:00Z"), "Australia/Sydney").toISOString())
       .toBe("2026-12-05T22:00:00.000Z");
   });
 
   it("uses the event's own timezone", () => {
-    // 6pm 5 December in Perth (UTC+8) is due 9am 6 December there.
     expect(reviewReminderDueAt(new Date("2026-12-05T10:00:00Z"), "Australia/Perth").toISOString())
       .toBe("2026-12-06T01:00:00.000Z");
   });
 
   it("counts the morning after the local date the event ended on", () => {
-    // 12:30am 6 December in Sydney: the next morning is 7 December.
     expect(reviewReminderDueAt(new Date("2026-12-05T13:30:00Z"), "Australia/Sydney").toISOString())
       .toBe("2026-12-06T22:00:00.000Z");
   });
 
   it("follows a daylight-saving change overnight", () => {
-    // Ends 6pm 3 October AEST (UTC+10); clocks go forward that night, so 9am
-    // on 4 October is UTC+11.
     expect(reviewReminderDueAt(new Date("2026-10-03T08:00:00Z"), "Australia/Sydney").toISOString())
       .toBe("2026-10-03T22:00:00.000Z");
   });
@@ -202,7 +195,7 @@ describe("reviewReminderNotice", () => {
 });
 
 describe("sendDueReviewReminders", () => {
-  const NOW = new Date("2026-12-06T00:00:00Z"); // 11am the morning after in Sydney
+  const NOW = new Date("2026-12-06T00:00:00Z");
   const EVENT = {
     id: "evt-1",
     title: "Harbour 10K",
@@ -264,7 +257,7 @@ describe("sendDueReviewReminders", () => {
   });
 
   it("waits for the morning after", async () => {
-    await sendDueReviewReminders(new Date("2026-12-05T21:00:00Z")); // 8am in Sydney
+    await sendDueReviewReminders(new Date("2026-12-05T21:00:00Z"));
     expect(mocks.registrationFindMany).not.toHaveBeenCalled();
     expect(mocks.eventUpdateMany).not.toHaveBeenCalled();
   });

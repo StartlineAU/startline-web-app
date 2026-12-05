@@ -3,10 +3,6 @@ import { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit";
 import { reportError, toErrorReport } from "@/lib/error-reporting";
 
-// Browser errors land here so they reach the same log, filter and alarm as
-// server errors. Public by necessity, so the body is small and bounded and one
-// address can only report so much: a page that throws in a loop must not turn
-// into a flood of log lines.
 
 const MAX_BODY_BYTES = 8_192;
 

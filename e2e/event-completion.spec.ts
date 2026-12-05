@@ -3,8 +3,6 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { organiserLogin, ensureDatabaseUrl, openOrganiserSettings } from "./helpers";
 
-// Event completion (#561): a finished event stays manageable for results,
-// reads "Completed" to organisers rather than "Archived".
 
 ensureDatabaseUrl();
 
@@ -42,7 +40,6 @@ async function createDraft(page: Parameters<typeof organiserLogin>[0], title: st
 async function createFinishedEvent(page: Parameters<typeof organiserLogin>[0], title: string) {
   const id = await createDraft(page, title);
 
-  // The lifecycle worker is what archives an event in a deployed environment.
   const event = await prisma.event.update({ where: { id }, data: { status: "ARCHIVED" } });
   const registration = await prisma.registration.create({
     data: {
@@ -74,8 +71,6 @@ test.afterAll(async () => {
 
 test.describe("finished events for organisers", () => {
   test("open the dashboard on results instead of locking the organiser out", async ({ page }) => {
-    // Three cold dev-server compiles in one test (status page, dashboard,
-    // race-management panel): CI routinely spends most of 45s on them.
     test.slow();
     await organiserLogin(page);
     const { id } = await createFinishedEvent(page, `E2E Finished ${Date.now()}`);
@@ -84,15 +79,12 @@ test.describe("finished events for organisers", () => {
     expect(api.status()).toBe(200);
     expect((await api.json()).event.status).toBe("ARCHIVED");
 
-    // The status page sends a finished event on to its dashboard.
     await page.goto(`/organiser/events/${id}`);
     await expect(page).toHaveURL(new RegExp(`/organiser/events/${id}/dashboard`), { timeout: 45_000 });
     await expect(page.getByText("This event is complete")).toBeVisible();
     await expect(page.getByRole("button", { name: /Check-in QR/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "New announcement" })).toHaveCount(0);
 
-    // Import results is off the After race tab until #565, so the athlete's
-    // own result action is what proves the results board opened.
     await page.getByRole("button", { name: /Enter results/ }).click();
     await expect(page.getByRole("button", { name: "Add result for Finished Athlete" })).toBeVisible({ timeout: 30_000 });
   });
@@ -125,7 +117,6 @@ test.describe("athlete race history", () => {
   test("an entry for an event that has not happened is upcoming, not completed", async ({ page }) => {
     await organiserLogin(page);
     const title = `E2E Upcoming Entry ${Date.now()}`;
-    // Dated 2027 by createDraft, so its UTC window is still ahead.
     const id = await createDraft(page, title);
     const event = await prisma.event.update({ where: { id }, data: { status: "APPROVED" } });
     const harper = await prisma.user.findUniqueOrThrow({ where: { email: "harper.jones@startline.test" } });
@@ -134,7 +125,6 @@ test.describe("athlete race history", () => {
         eventId: id,
         organiserId: event.organiserId,
         userId: harper.id,
-        // Her own ticket: race history reads the athlete, not the buyer (#592).
         athleteUserId: harper.id,
         athleteName: "Harper Jones",
         athleteEmail: harper.email,
@@ -158,7 +148,6 @@ test.describe("athlete race history", () => {
   });
 });
 
-// The athlete's own summary of a race they finished (#561): /races/[id].
 test.describe("athlete race summary", () => {
   async function harperEntry(
     page: Parameters<typeof organiserLogin>[0],
@@ -226,10 +215,7 @@ test.describe("athlete race summary", () => {
     expect(page.url()).not.toContain("/races/");
   });
 
-  // Privacy is covered by unit tests (race-summary.test.ts). Flipping a seeded
-  // profile private here would race other spec files that read it.
   test("an entry that is nobody's race is not found", async ({ page }) => {
-    // A ticket the buyer bought for someone with no account.
     await organiserLogin(page);
     const { registrationId } = await createFinishedEvent(page, `E2E Nobody's Race ${Date.now()}`);
     const res = await page.goto(`/races/${registrationId}`);
@@ -246,8 +232,6 @@ test.describe("event finished notice", () => {
     await expect(settings.getByRole("switch", { name: "Event finished" })).toHaveAttribute("aria-checked", "true");
   });
 
-  // The worker is the only thing that announces a finished event, and it
-  // needs the shared secret. CI without it skips this.
   test("the lifecycle worker announces a finished event once", async ({ page }) => {
     const secret = process.env.EVENT_LIFECYCLE_SECRET;
     test.skip(!secret, "EVENT_LIFECYCLE_SECRET is not set");

@@ -7,12 +7,6 @@ import { HOLDS_PLACE_WHERE } from "@/lib/registration-status";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Live ticket availability for an event's registration page: the event cap and
- * confirmed (paid) counts, both overall and per tier. Mirrors the server-side
- * capacity guard in /api/checkout so the client can show sold-out tiers and
- * stop the buyer before they fill out a form for tickets that no longer exist.
- */
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -35,7 +29,6 @@ export async function GET(
     return NextResponse.json({ error: "Not available." }, { status: 404 });
   }
 
-  // Pending refund requests still hold their place (lib/registration-status.ts).
   const confirmedWhere = { eventId: id, ...HOLDS_PLACE_WHERE };
   const [confirmed, grouped] = await Promise.all([
     prisma.registration.count({ where: confirmedWhere }),
@@ -46,8 +39,6 @@ export async function GET(
     }),
   ]);
 
-  // Per tier: tickets, or teams for a team tier. `confirmed` overall is people,
-  // which is what the event cap counts.
   const confirmedByWave = confirmedUnitsByWave(grouped);
 
   const waves = (event.waves as { label: string; qty?: number; teamSize?: number }[] | null) ?? [];

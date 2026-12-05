@@ -29,14 +29,10 @@ const prismaMock = vi.hoisted(() => {
       createMany: mocks.registrationCreateMany,
     },
     user: { upsert: mocks.userUpsert, findUnique: mocks.userFindUnique, create: mocks.userCreate, findMany: async () => [] },
-    // Nobody is on a block list unless a test says so.
     organiserBlock: { findFirst: mocks.organiserBlockFindFirst },
     notification: { create: mocks.notificationCreate },
     pendingOrder: { create: async () => ({ id: "order-1" }) },
-    // The capacity check and the insert share one transaction; the mock hands
-    // the callback the same client so both are observed by the spies above.
     $transaction: (fn: (tx: unknown) => unknown) => fn(client),
-    // The per-event advisory lock taken before the capacity count.
     $executeRaw: mocks.executeRaw,
   };
   return client;
@@ -89,7 +85,6 @@ const freeEvent = (over: Record<string, unknown> = {}) => ({
   venue: "Riverside Park",
   city: "Melbourne",
   state: "VIC",
-  // Never connected to Stripe: a free event has no money to route anywhere.
   organiser: { id: "org-1", stripeAccountId: null, stripeOnboardingComplete: false },
   ...over,
 });
@@ -100,7 +95,6 @@ const post = (handler: (req: NextRequest) => Promise<Response>, path: string, bo
     body: JSON.stringify(body),
   }));
 
-// The review step only sends this after the terms box is ticked.
 const postFree = (body: Record<string, unknown>) =>
   post(registerFree, "/api/registrations/free", { acceptedTerms: true, ...body });
 const postRsvp = (body: unknown) => post(registerFreeRsvp, "/api/registrations/free/rsvp", body);
@@ -126,8 +120,6 @@ beforeEach(() => {
   mocks.organiserBlockFindFirst.mockResolvedValue(null);
 });
 
-// Issue #308: a free event could be published but never registered for, because
-// registrations were only ever written by the Stripe webhook.
 describe("POST /api/registrations/free", () => {
   it("registers an athlete for a free event without charging them", async () => {
     mocks.eventFindUnique.mockResolvedValue(freeEvent());
@@ -248,15 +240,12 @@ describe("POST /api/registrations/free", () => {
 
   it("holds the event cap inside the transaction, not just before it", async () => {
     mocks.eventFindUnique.mockResolvedValue(freeEvent({ cap: 1 }));
-    // Room at the pre-check, taken by the time the insert runs.
     mocks.registrationCount.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
 
     const res = await postFree({ eventId: "evt-free", participants: [participant()] });
 
     expect(res.status).toBe(409);
     expect(mocks.registrationCreateMany).not.toHaveBeenCalled();
-    // The count only means something if concurrent confirmations are
-    // serialised on the event first.
     expect(mocks.executeRaw).toHaveBeenCalledTimes(1);
     expect(mocks.executeRaw.mock.invocationCallOrder[0])
       .toBeLessThan(mocks.registrationCount.mock.invocationCallOrder[1]);
@@ -300,8 +289,6 @@ describe("POST /api/registrations/free", () => {
   });
 });
 
-// A free RSVP is a signed-in athlete's entry, so the account is the identity and
-// the request carries no participant details at all.
 describe("POST /api/registrations/free/rsvp", () => {
   const account = (over: Record<string, unknown> = {}) => ({
     sub: "user-1",
@@ -539,7 +526,6 @@ describe("POST /api/registrations/free/rsvp", () => {
   });
 });
 
-// #571: an organisation's block list covers every way of entering its events.
 describe("organisation block list", () => {
   const BLOCKED = "You can't enter this event. Contact the organiser.";
 
@@ -631,9 +617,6 @@ describe("POST /api/checkout — free and mixed orders", () => {
     });
 
     expect(res.status).toBe(200);
-    // $20 ticket + its 3.95% + $1.45 fee. The free ticket adds nothing at all.
-    // The application fee also carries the Stripe fee estimate on the A$22.24
-    // charged (1.75% + 30c = 69c), which the organiser absorbs (#470).
     const args = mocks.paymentIntentCreate.mock.calls[0][0];
     expect(args.amount).toBe(2224);
     expect(args.application_fee_amount).toBe(224 + 69);

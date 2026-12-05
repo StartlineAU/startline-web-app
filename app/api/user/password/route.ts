@@ -14,9 +14,6 @@ const setPasswordSchema = z.object({
   newPassword: z.string().min(1).max(256),
 });
 
-// POST /api/user/password
-// Adds a password to a profile that only has a Google or Apple sign-in. The
-// existing Cognito profile is reused, so the app account and its data stay put.
 export async function POST(req: NextRequest) {
   const session = await getServerSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });

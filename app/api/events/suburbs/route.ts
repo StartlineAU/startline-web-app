@@ -10,14 +10,10 @@ import { publicDiscoveryWhere } from "@/lib/event-lifecycle";
 export const dynamic = "force-dynamic";
 
 const MAX_RESULTS = 8;
-/** Beyond this a "nearby" suggestion stops being a useful alternative. */
 const NEARBY_RADIUS_KM = 250;
 
 const suburbQuery = z.object({
   q: z.string().trim().min(2).max(100),
-  // The event field's current selection. Suggestions are counted against it so
-  // a suburb is never offered, or counted, for events the listing would then
-  // filter out.
   type: z.string().trim().max(40).optional(),
   division: z.string().trim().max(60).optional(),
 });
@@ -26,13 +22,7 @@ export interface SuburbSuggestion {
   city: string;
   state: string;
   eventCount: number;
-  /**
-   * Set when the query matched a venue rather than the city, e.g. "Bondi"
-   * matching Bondi Beach in Sydney. The listing's where filter already matches
-   * on venue, so selecting it narrows correctly.
-   */
   venue?: string;
-  /** Set only on nearby fallback results, in km from the searched place. */
   distanceKm?: number;
 }
 
@@ -42,14 +32,9 @@ interface SuburbRow {
   count: number;
   lat: number | null;
   lng: number | null;
-  /** Venue names hosting events in this suburb, with their own counts. */
   venues: Map<string, number>;
 }
 
-/**
- * Collapse approved events down to the distinct suburbs that actually host
- * them, with a representative coordinate for each.
- */
 async function loadEventSuburbs(filter: { type?: string; division?: string }): Promise<SuburbRow[]> {
   const events = await prisma.event.findMany({
     where: {
@@ -62,8 +47,6 @@ async function loadEventSuburbs(filter: { type?: string; division?: string }): P
   const byKey = new Map<string, SuburbRow>();
   for (const e of events) {
     if (!e.city) continue;
-    // Divisions live in a Json column, so the division filter is applied here
-    // rather than in the query.
     if (filter.division) {
       const divisions = Array.isArray(e.categories) ? e.categories : [];
       if (!divisions.some((d) => typeof d === "string" && d === filter.division)) continue;
@@ -86,20 +69,11 @@ async function loadEventSuburbs(filter: { type?: string; division?: string }): P
   return [...byKey.values()];
 }
 
-/** Falls back to the city/state lookup for events stored without coordinates. */
 function coordsFor(row: SuburbRow): [number, number] {
   if (row.lat != null && row.lng != null) return [row.lat, row.lng];
   return getEventCoords(row.city, row.state);
 }
 
-/**
- * Location suggestions for the search bars' where field.
- *
- * Only suggests suburbs that actually host events, so a suggestion can never
- * lead to an empty listing. When the typed suburb hosts none, it is geocoded
- * once and the nearest hosting suburbs are returned instead — the geocoder is
- * touched only on that miss, not on every keystroke.
- */
 export async function GET(req: NextRequest) {
   const parsed = suburbQuery.safeParse(Object.fromEntries(req.nextUrl.searchParams));
   if (!parsed.success) {
@@ -115,15 +89,10 @@ export async function GET(req: NextRequest) {
   const named = suburbs
     .filter((s) => s.city.toLowerCase().includes(q))
     .sort((a, b) =>
-      // Prefix matches first ("syd" -> Sydney before Kingsyd), then busier suburbs.
       Number(b.city.toLowerCase().startsWith(q)) - Number(a.city.toLowerCase().startsWith(q)) ||
       b.count - a.count ||
       a.city.localeCompare(b.city));
 
-  // Events record a metro city plus a venue, and the venue is where the suburb
-  // usually lives ("Bondi Beach" in Sydney, "Albert Park Circuit" in
-  // Melbourne). Matching venues as well means a suburb search finds the event
-  // instead of falling through to the geocoder.
   const venueMatches = suburbs
     .flatMap((s) =>
       [...s.venues]
@@ -137,8 +106,6 @@ export async function GET(req: NextRequest) {
   if (named.length > 0 || venueMatches.length > 0) {
     const results: SuburbSuggestion[] = [
       ...named.map(({ city, state, count }) => ({ city, state, eventCount: count })),
-      // Venue hits sit under exact suburb hits, and never duplicate a suburb
-      // already listed by name.
       ...venueMatches
         .filter(({ suburb }) => !named.some((n) => n.city === suburb.city && n.state === suburb.state))
         .map(({ suburb, venue, count }) => ({
@@ -149,10 +116,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ nearby: false, results: results.slice(0, MAX_RESULTS) });
   }
 
-  // Nothing by that name hosts an event: locate the query and offer the closest
-  // suburbs that do. This is the route's only call to the paid location service,
-  // so the limit and shared billable budget go here rather than on every
-  // keystroke's cheap database lookup above.
   const blocked = await rateLimitPaid(req, {
     prefix: "event-suburb-geocode",
     limit: 20,
@@ -161,8 +124,6 @@ export async function GET(req: NextRequest) {
   if (blocked) return blocked;
 
   const { result: place, choices } = await resolvePlace(parsed.data.q);
-  // A name that exists in several states needs an explicit choice. Picking the
-  // first result silently sent "St Kilda" to Queensland (#352).
   if (choices.length > 0) {
     return NextResponse.json({ results: [], nearby: false, choices });
   }

@@ -34,11 +34,6 @@ const rsvpStatusQuery = z.object({
   eventId: z.string().min(1).max(255),
 });
 
-/**
- * GET — whether this account already holds a blocking entry for the event.
- * The RSVP wizard calls this before showing the confirm step, so an athlete
- * with a live entry is sent to Activity rather than into a dead end.
- */
 export async function GET(req: NextRequest) {
   try {
     const session = await getUserSession();
@@ -67,14 +62,6 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/**
- * POST — a signed-in athlete's RSVP to an event whose ticket tiers are all free.
- *
- * There is no participant form on this path: the account is the attendee, so
- * the name and email come from the authenticated session rather than from the
- * request. Pricing is still read from the database, and the write goes through
- * the same capacity and duplicate guards as every other registration.
- */
 export async function POST(req: NextRequest) {
   try {
     const session = await getUserSession();
@@ -103,7 +90,6 @@ export async function POST(req: NextRequest) {
     if (blocked) return blocked;
 
     const event = await prisma.event.findUnique({
-      // A suspended organisation takes no new entries.
       where: { id: body.eventId, ...ACTIVE_ORGANISER_WHERE },
       select: {
         id: true,
@@ -125,8 +111,6 @@ export async function POST(req: NextRequest) {
     });
 
     if (!event) return NextResponse.json({ error: "Event not found." }, { status: 404 });
-    // Same rule as checkout: closed once the event starts, whether or not the
-    // background worker has moved the row to IN_PROGRESS yet.
     if (!registrationOpenAt(event)) {
       return NextResponse.json(
         { error: "This event is not currently accepting registrations." },
@@ -149,8 +133,6 @@ export async function POST(req: NextRequest) {
     if (!wave) {
       return NextResponse.json({ error: "Selected ticket tier not found." }, { status: 400 });
     }
-    // A team entry needs every member's details, which a one-tap RSVP has not
-    // got; it goes through the standard registration flow instead.
     if (teamSizeOf(wave)) {
       return NextResponse.json(
         { error: "Team tickets need the standard registration flow." },
@@ -164,8 +146,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // The account is the attendee. A missing display name falls back to the
-    // email so the organiser always has something recognisable in the list.
     const participant = rsvpParticipantFromSession(session);
 
     const entries: PricedEntry[] = [{
@@ -182,13 +162,10 @@ export async function POST(req: NextRequest) {
       buyerUserId: session.sub,
       userIdByEmail: {},
       stripePaymentIntentId: null,
-      // The request schema requires acceptedTerms to be true.
       termsAccepted: true,
       rejectExistingEntries: true,
       rejectExistingUserEntries: true,
       duplicateStatuses: RSVP_DUPLICATE_STATUSES,
-      // Re-read under the entry lock: an event cancelled since the check above
-      // has already released its entries, and must not take a new one.
       beforeInsert: async (tx) => {
         const fresh = await tx.event.findUnique({
           where: { id: event.id },

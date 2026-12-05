@@ -220,9 +220,6 @@ export default function EventStatusPage({
       <main className="pt-14">
         <div className="max-w-[900px] mx-auto px-6 py-8 pb-24 lg:pb-12 page-in">
 
-          {/* Return to listings. Same pill the public event page uses for
-              "Back to Events" — the faint breadcrumb here read as a label
-              rather than a control (issue #309). */}
           <div className="mb-8">
             <Link href="/organiser/listings"
               className="inline-flex items-center gap-2 font-headline text-xs font-bold uppercase tracking-widest border border-dark-lighter text-light hover:border-primary hover:text-primary px-4 py-2 rounded-full transition-colors">
@@ -230,7 +227,6 @@ export default function EventStatusPage({
             </Link>
           </div>
 
-          {/* Event header */}
           <div className="flex flex-col lg:flex-row lg:items-start gap-6 mb-8">
             {event.coverImageUrl && (
               <div className="relative w-full lg:w-44 h-28 rounded-xl overflow-hidden shrink-0">
@@ -290,7 +286,6 @@ export default function EventStatusPage({
             </div>
           </div>
 
-          {/* Status note */}
           <div className="flex items-start gap-3 py-4 border-b border-dark-lighter mb-8">
             <div className="flex-1">
               <p className="text-[13px] text-muted-light leading-relaxed">
@@ -315,7 +310,6 @@ export default function EventStatusPage({
             </div>
           )}
 
-          {/* Event summary */}
           <div>
             <h2 className="font-headline text-xl font-black italic tracking-tighter text-white mb-5">
               Event summary

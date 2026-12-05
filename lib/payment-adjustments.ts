@@ -7,24 +7,11 @@ import { entryPaidCents } from "@/lib/stripe-refunds";
 import { listAdminReviewRecipients } from "@/lib/admin-notification-recipients";
 import { sendPaymentAdjustmentEmails, type PaymentAdjustmentEmailData } from "@/lib/email";
 
-/**
- * Refunds and disputes that happen in Stripe rather than through Startline
- * (#550). Before this, a refund issued from the Stripe dashboard or a lost card
- * dispute left the entry CONFIRMED: the athlete kept their place and the
- * organiser was still paid out for money that had gone back.
- *
- * Each Stripe object is recorded once as a PaymentAdjustment. Where the money
- * can be matched to particular entries, those entries become REFUNDED, which
- * takes them out of the payout and frees their places. Where it cannot, the
- * cents are recorded as unallocated and lib/payout.ts takes them off the
- * event's payout instead, and an admin is told to sort out which entry it was.
- */
 
-/** metadata.reason on the refunds Startline issues itself. */
 export const STARTLINE_REFUND_REASONS: ReadonlySet<string> = new Set([
-  "entry_refund", // lib/issue-entry-refund.ts
-  "event_cancelled", // lib/event-cancellation.ts
-  "registration_refused", // lib/refund-refused-payment.ts
+  "entry_refund",
+  "event_cancelled",
+  "registration_refused",
 ]);
 
 const REFUNDABLE = ["CONFIRMED", "REFUND_REQUESTED"] as const;
@@ -39,20 +26,10 @@ export interface AllocatableEntry {
 }
 
 export interface Allocation {
-  /** Entry id → cents that went back for it. */
   entries: Map<string, number>;
-  /** Cents that matched no particular entry. */
   unallocatedCents: number;
 }
 
-/**
- * Decide which entries a refund (or lost dispute) of `amountCents` covers.
- *
- * One payment can pay for a whole group, so a partial amount is only matched
- * when exactly one entry fits it. Guessing between two identical tickets would
- * take the place off the wrong athlete, so an ambiguous amount stays
- * unallocated for an admin to resolve.
- */
 export function allocateRefund(
   entries: AllocatableEntry[],
   amountCents: number,
@@ -69,13 +46,10 @@ export function allocateRefund(
   if (opts.wholeCharge) return all();
   if (open.reduce((sum, e) => sum + paid(e), 0) === amountCents) return all();
 
-  // One entry on the payment: any refund on it is that entry's, including a
-  // part refund under a policy tier.
   if (open.length === 1 && amountCents <= paid(open[0])) {
     return { entries: new Map([[open[0].id, amountCents]]), unallocatedCents: 0 };
   }
 
-  // An athlete asked, an admin refunded the quoted amount by hand.
   const quoted = open.filter((e) => e.status === "REFUND_REQUESTED" && e.refundAmountCents === amountCents);
   if (quoted.length === 1) return { entries: new Map([[quoted[0].id, amountCents]]), unallocatedCents: 0 };
 
@@ -101,7 +75,6 @@ const eventFactsSelect = {
   organiser: { select: { orgName: true } },
 } as const;
 
-/** True once money may already have left for the organiser's bank. */
 function alreadyPaidOut(event: EventFacts): boolean {
   const status = event.payoutOperation?.status;
   return event.payoutTriggered || (status != null && status !== PayoutStatus.PENDING && status !== PayoutStatus.FAILED);
@@ -124,7 +97,6 @@ function idOf(value: string | { id: string } | null | undefined): string | null 
   return typeof value === "string" ? value : value.id;
 }
 
-/** The event a payment belongs to, or null when it is not a registration payment. */
 async function eventForPayment(paymentIntentId: string): Promise<EventFacts | null> {
   const row = await prisma.registration.findFirst({
     where: { stripePaymentIntentId: paymentIntentId },
@@ -152,8 +124,6 @@ async function markEntriesRefunded(
 const formatAud = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
 async function alertAdmins(data: PaymentAdjustmentEmailData): Promise<void> {
-  // Best-effort: the database is already right, and a failed email must not
-  // make Stripe redeliver an event that has been recorded.
   try {
     await sendPaymentAdjustmentEmails(await listAdminReviewRecipients(), data);
   } catch (err) {
@@ -177,21 +147,12 @@ async function notifyRefunded(entries: Entry[], ids: string[], eventId: string, 
         },
       });
     } catch {
-      // Best-effort, as in lib/issue-entry-refund.ts.
     }
   }
 }
 
-// ─── charge.refunded ─────────────────────────────────────────────────────────
 
-/**
- * Record every refund on this charge that Startline did not issue itself.
- * Stripe sends charge.refunded for our own refunds too, so those are skipped
- * by their metadata, and by their id for refunds made before it was set.
- */
 export async function syncChargeRefunds(charge: Stripe.Charge): Promise<void> {
-  // Releasing an authorisation that was never captured (#569: a refused order
-  // whose hold Startline let go) also reports charge.refunded. No money moved.
   if (charge.captured === false) return;
   const paymentIntentId = idOf(charge.payment_intent);
   if (!paymentIntentId) return;
@@ -205,7 +166,6 @@ export async function syncChargeRefunds(charge: Stripe.Charge): Promise<void> {
     .sort((a, b) => a.created - b.created);
 
   for (const [index, refund] of external.entries()) {
-    // Only the newest refund can be the one that emptied the charge.
     const wholeCharge = charge.refunded && index === external.length - 1;
     await recordExternalRefund(refund, paymentIntentId, event, wholeCharge);
   }
@@ -234,8 +194,6 @@ async function recordExternalRefund(
     const allocation = allocateRefund(entries, refund.amount, { wholeCharge });
     const moved = await markEntriesRefunded(tx, allocation, refund.id);
 
-    // Every entry is refunded now, so earlier refunds that matched no entry are
-    // already accounted for by those entries leaving the payout.
     if (wholeCharge) {
       await tx.paymentAdjustment.updateMany({
         where: { stripePaymentIntentId: paymentIntentId, kind: "REFUND" },
@@ -280,7 +238,6 @@ async function recordExternalRefund(
   }
 }
 
-// ─── charge.dispute.created / charge.dispute.closed ──────────────────────────
 
 function disputeStatusOf(dispute: Stripe.Dispute): "OPEN" | "WON" | "LOST" {
   if (dispute.status === "lost") return "LOST";
@@ -288,7 +245,6 @@ function disputeStatusOf(dispute: Stripe.Dispute): "OPEN" | "WON" | "LOST" {
   return "OPEN";
 }
 
-/** Stripe's dispute fee, net of any it gave back. */
 function disputeFeeCents(dispute: Stripe.Dispute): number {
   return Math.max(0, (dispute.balance_transactions ?? []).reduce((sum, txn) => sum + (txn.fee ?? 0), 0));
 }
@@ -302,11 +258,6 @@ async function disputePaymentIntentId(dispute: Stripe.Dispute): Promise<string |
   return idOf(charge.payment_intent);
 }
 
-/**
- * Record a dispute, or its outcome. An open dispute holds the event's payout
- * (lib/payout.ts). Lost, the disputed entries are treated as refunded and
- * Stripe's dispute fee comes off the payout; won, the hold lifts.
- */
 export async function syncDispute(dispute: Stripe.Dispute): Promise<void> {
   const paymentIntentId = await disputePaymentIntentId(dispute);
   if (!paymentIntentId) return;
@@ -322,7 +273,6 @@ export async function syncDispute(dispute: Stripe.Dispute): Promise<void> {
       where: { stripeObjectId: dispute.id },
       select: { disputeStatus: true },
     });
-    // A closed dispute stays closed; a late or repeated delivery changes nothing.
     if (existing && (existing.disputeStatus !== "OPEN" || status === "OPEN")) return null;
 
     let moved: string[] = [];

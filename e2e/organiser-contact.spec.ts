@@ -3,10 +3,6 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { ensureDatabaseUrl } from "./helpers";
 
-// Organiser contact details on the event page (between the gallery and the
-// reviews) and on the athlete's ticket. The organisation picks which details
-// show in Settings, and each event can override that in its listing.
-// Instagram has no switch: it shows wherever the organisation has set one.
 
 ensureDatabaseUrl();
 
@@ -14,7 +10,6 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
-// A seeded, published event owned by Coastal Fitness Collective (Jade, "user").
 const EVENT_ID = "seed-event-017";
 const HARPER = "harper.jones@startline.test";
 const BIB = "E2E-CONTACT";
@@ -81,11 +76,9 @@ test("the event page lists the organisation's chosen contact details between gal
   await expect(page.getByRole("heading", { name: "Contact the organiser" })).toBeVisible({ timeout: 20000 });
   await expect(contact.locator('[data-contact="name"]')).toContainText(original.contactName!);
   await expect(contact.locator('[data-contact="email"] a')).toHaveAttribute("href", `mailto:${original.contactEmail}`);
-  // Phone is off by default, and a hidden detail is not in the page at all.
   await expect(contact.locator('[data-contact="phone"]')).toHaveCount(0);
   expect(await page.content()).not.toContain(original.phone!);
 
-  // Between the gallery and the reviews.
   const top = async (name: string) =>
     (await page.getByRole("heading", { name, exact: true }).boundingBox())!.y;
   const contactTop = await top("Contact the organiser");
@@ -163,27 +156,22 @@ test("an organiser adds their Instagram in Settings and it shows on the event pa
   await expect(instagram).toBeVisible({ timeout: 30000 });
   const save = settings.getByRole("button", { name: "Save", exact: true });
 
-  // Not a handle: refused with a reason, nothing stored.
   await instagram.fill("not a handle!");
   await save.click();
   await expect(settings.getByText("Enter a valid Instagram handle")).toBeVisible();
   expect((await prisma.organiser.findUniqueOrThrow({ where: { id: organiserId } })).instagram).toBeNull();
 
-  // A pasted profile link is stored as the bare handle.
   await instagram.fill("https://www.instagram.com/Coastal_Fitness.E2E/?igsh=abc");
   await save.click();
   await expect(settings.getByText("Saved")).toBeVisible();
   await expect
     .poll(async () => (await prisma.organiser.findUniqueOrThrow({ where: { id: organiserId } })).instagram)
     .toBe("coastal_fitness.e2e");
-  // The field shows what the link became.
   await expect(instagram).toHaveValue("@coastal_fitness.e2e");
-  // A post link names no account, so it is refused rather than saved as "p".
   await instagram.fill("https://www.instagram.com/p/ABC123/");
   await save.click();
   await expect(settings.getByText("Enter a valid Instagram handle")).toBeVisible();
 
-  // Shown on the event page even with every other detail switched off.
   await setEvent({ showContactName: false, showContactEmail: false, showContactPhone: false });
   await page.goto(`/events/${EVENT_ID}`);
   const link = page.getByTestId("organiser-contact").locator('[data-contact="instagram"] a');
@@ -206,11 +194,6 @@ test("the listing editor sets this event's contact details, then hands them back
   test.slow();
   await signInAs(page, "organiser");
 
-  // A live event of its own. Borrowing a seeded Apex event raced the other
-  // specs that edit Apex's events in parallel: the one picked could be moved
-  // to draft or past its date mid-test, so Save changes never appeared or the
-  // save was refused. Apex is verified and the event is free, so the save
-  // applies at once rather than waiting for review.
   const created = await page.request.post("/api/organiser/events", {
     data: {
       title: `E2E Contact Override ${Date.now()}`,
@@ -239,17 +222,11 @@ test("the listing editor sets this event's contact details, then hands them back
     const editor = page.getByTestId("contact-editor");
     const phone = editor.getByRole("button", { name: /^Phone/ });
     const save = page.getByRole("button", { name: "Save changes" }).filter({ visible: true }).first();
-    // The editor renders an empty form first and fills it when the event's
-    // fetch lands. A click before then is overwritten by that fill, and a save
-    // before then has no event id. "Save changes" only appears once the event
-    // has loaded, so it is the gate.
     await expect(save).toBeVisible({ timeout: 30000 });
     await expect(editor).toContainText("Following your organisation's setting");
 
     await phone.click();
     await expect(editor).toContainText("Set for this event");
-    // Wait on the save itself, so a refused save fails with the server's
-    // reason instead of a poll that only says the column stayed null.
     const saved = page.waitForResponse(
       (r) => r.url().endsWith(`/api/organiser/events/${apex.id}`) && r.request().method() === "PATCH",
       { timeout: 30000 },

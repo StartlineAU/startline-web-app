@@ -4,8 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { enabledSocialProviders, startSocialSignIn, type SocialProvider } from "@/lib/social-sign-in";
 
-// Provider marks are the one exception to "Lucide icons only": Google and
-// Apple both require their own logo, unaltered, on a sign-in button.
 function GoogleMark() {
   return (
     <svg viewBox="0 0 18 18" className="w-[18px] h-[18px]" aria-hidden="true">
@@ -33,12 +31,9 @@ const LABELS: Record<SocialProvider, string> = {
 type Props = {
   termsHref:   string;
   privacyHref: string;
-  // Where to land after signing in. Defaults to the current page.
   returnTo?: string;
 };
 
-// Renders nothing when this deployment has no social providers, so callers can
-// drop it in unconditionally.
 export default function SocialSignInButtons({ termsHref, privacyHref, returnTo }: Props) {
   const providers = enabledSocialProviders();
   const [pending, setPending] = useState<SocialProvider | null>(null);
@@ -70,8 +65,6 @@ export default function SocialSignInButtons({ termsHref, privacyHref, returnTo }
           {pending === p ? "Redirecting…" : LABELS[p]}
         </button>
       ))}
-      {/* A first sign-in here creates the account, skipping the onboarding
-          step where the email form has the terms ticked. */}
       <p className="text-muted text-[12px] leading-snug">
         By continuing with Google or Apple you agree to the{" "}
         <Link href={termsHref} className="text-light underline hover:text-primary">Terms &amp; Conditions</Link>{" "}

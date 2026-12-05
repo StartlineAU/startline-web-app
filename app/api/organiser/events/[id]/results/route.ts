@@ -18,11 +18,6 @@ const resultRowSchema = z.object({
   resultPlacement: z.string().max(100).nullable().optional(),
   isPersonalBest: z.boolean().optional(),
   isTopResult: z.boolean().optional(),
-  /**
-   * The athlete's division (Registration.category). A name the event doesn't
-   * list yet is added to the event's divisions, for organisers who forgot to
-   * set them up before entries opened.
-   */
   division: z.string().trim().max(60).nullable().optional(),
 });
 
@@ -30,7 +25,6 @@ const resultsPatchSchema = z.object({
   results: z.array(resultRowSchema).min(1),
 });
 
-/** PATCH — bulk-set race results. Match by registrationId, else athleteEmail (case-insensitive). */
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -66,14 +60,10 @@ export async function PATCH(
     select: { id: true, athleteEmail: true, detailsPending: true },
   });
   const byId = new Map(registrations.map((r) => [r.id, r]));
-  // A team place still waiting for its member's details carries the buyer's
-  // email, so it is matched by id only.
   const byEmail = new Map(
     registrations.filter((r) => !r.detailsPending).map((r) => [r.athleteEmail.toLowerCase(), r])
   );
 
-  // Divisions match the event's list case-insensitively and take its spelling;
-  // anything new is appended once, in the order it first appears.
   const existingDivisions = Array.isArray(event.categories)
     ? (event.categories as unknown[]).filter((c): c is string => typeof c === "string")
     : [];
@@ -91,9 +81,6 @@ export async function PATCH(
 
   const updates: { id: string; data: Prisma.RegistrationUpdateInput }[] = [];
   const unmatched: typeof results = [];
-  // Rows that found an athlete but carry a finish time nobody could read. They
-  // are skipped rather than failing the whole batch, so one typo in a 500-row
-  // CSV doesn't cost the organiser every other result.
   const invalidTimes: { athlete: string; value: string }[] = [];
 
   for (const row of results) {
@@ -116,7 +103,6 @@ export async function PATCH(
     const data: Prisma.RegistrationUpdateInput = {};
     if ("resultDistance" in row)  data.resultDistance  = row.resultDistance?.trim() || null;
     if ("resultTime" in row)      data.resultTime      = rawTime ? normaliseRaceTime(rawTime) : null;
-    // A bare number ("43") is stored as the ordinal athletes read ("43rd").
     if ("resultPlacement" in row) data.resultPlacement = normalisePlacement(row.resultPlacement);
     if ("isPersonalBest" in row)  data.isPersonalBest  = !!row.isPersonalBest;
     if ("isTopResult" in row)     data.isTopResult     = !!row.isTopResult;
@@ -126,9 +112,6 @@ export async function PATCH(
     updates.push({ id: match.id, data });
   }
 
-  // A team is ranked as one: its distance, time and placement are written to
-  // every member still holding a place. Personal best and top result stay
-  // with the row they were set on: they describe a person, not the team.
   const teammates = await teammatesOf(id, updates.map((u) => u.id));
   const conflict = findTeamResultConflict(updates, teammates);
   if (conflict) {
@@ -156,8 +139,6 @@ export async function PATCH(
       if (addedDivisions.length > 0) {
         const next = [...existingDivisions, ...addedDivisions];
         await tx.event.update({ where: { id }, data: { categories: next } });
-        // Logged like any other edit, so the event's history shows when a
-        // division appeared and who added it.
         await recordEventChange(tx, {
           eventId: id,
           eventTitle: event.title,
@@ -189,4 +170,3 @@ export async function PATCH(
     invalidTimes,
   });
 }
-

@@ -7,7 +7,6 @@ export const CTAScene: React.FC<{ durationInFrames: number }> = ({ durationInFra
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  // CTA is the last scene — entrance only, no exit
   const { translateX, opacity, scale } = useSceneTransition(frame, fps, durationInFrames + 100);
 
   const logo   = scaleIn(frame, fps, 0);
@@ -29,7 +28,6 @@ export const CTAScene: React.FC<{ durationInFrames: number }> = ({ durationInFra
         overflow: 'hidden',
       }}
     >
-      {/* Full-bleed lime glow — more intense for the final CTA */}
       <div
         style={{
           position: 'absolute',
@@ -43,7 +41,6 @@ export const CTAScene: React.FC<{ durationInFrames: number }> = ({ durationInFra
         }}
       />
 
-      {/* Scan grid */}
       <div
         style={{
           position: 'absolute',
@@ -57,7 +54,6 @@ export const CTAScene: React.FC<{ durationInFrames: number }> = ({ durationInFra
         }}
       />
 
-      {/* Corner brackets — HUD style */}
       {[
         { top: 60, left: 80, borderLeft: true, borderTop: true },
         { top: 60, right: 80, borderRight: true, borderTop: true },
@@ -84,7 +80,6 @@ export const CTAScene: React.FC<{ durationInFrames: number }> = ({ durationInFra
         />
       ))}
 
-      {/* Content */}
       <div
         style={{
           display: 'flex',
@@ -96,7 +91,6 @@ export const CTAScene: React.FC<{ durationInFrames: number }> = ({ durationInFra
           gap: 0,
         }}
       >
-        {/* Logo */}
         <div
           style={{
             display: 'flex',
@@ -147,7 +141,6 @@ export const CTAScene: React.FC<{ durationInFrames: number }> = ({ durationInFra
           </span>
         </div>
 
-        {/* Headline */}
         <div
           style={{
             fontFamily: FONT_HEADLINE,
@@ -180,7 +173,6 @@ export const CTAScene: React.FC<{ durationInFrames: number }> = ({ durationInFra
           </div>
         </div>
 
-        {/* URL */}
         <div
           style={{
             fontFamily: FONT_BODY,
@@ -194,7 +186,6 @@ export const CTAScene: React.FC<{ durationInFrames: number }> = ({ durationInFra
           startlineau.com.au
         </div>
 
-        {/* Divider */}
         <div
           style={{
             width: 280,
@@ -205,7 +196,6 @@ export const CTAScene: React.FC<{ durationInFrames: number }> = ({ durationInFra
           }}
         />
 
-        {/* CTA button */}
         <div
           style={{
             display: 'inline-flex',
@@ -228,7 +218,6 @@ export const CTAScene: React.FC<{ durationInFrames: number }> = ({ durationInFra
           <span style={{ fontSize: 20, lineHeight: 1 }}>→</span>
         </div>
 
-        {/* Fine print */}
         <div
           style={{
             fontFamily: FONT_BODY,

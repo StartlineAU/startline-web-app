@@ -9,20 +9,10 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
-// Issue #374: reporting goes through a reason overlay and reaches the admin
-// Reported tab, an edited review replaces its card instead of duplicating it,
-// and reviews can be filtered by event.
-//
-// Harper Jones (the "athlete" bypass identity) does the reporting, on a review
-// this suite owns. Nothing here touches a seeded review or another run's data,
-// so the spec repeats cleanly and running it against a shared dev database
-// cannot delete work it did not create.
 const ATHLETE_EMAIL = "harper.jones@startline.test";
-const APEX_REVIEW = "seed-review-007"; // Apex, "Challenging but rewarding"
-/** Owned by nobody (userId null), so Harper is allowed to report it. */
+const APEX_REVIEW = "seed-review-007";
 const REPORT_TARGET = "e2e-review-reported";
 
-// Reviews this run created through the API, so cleanup removes only our own.
 const createdReviewIds: string[] = [];
 
 async function athleteId(): Promise<string> {
@@ -52,10 +42,8 @@ async function seedReportTarget(): Promise<void> {
 
 async function cleanUp(): Promise<void> {
   const userId = await athleteId();
-  // Deleting a review cascades to its reports, so only our own rows go.
   await prisma.review.deleteMany({ where: { id: { in: [REPORT_TARGET, ...createdReviewIds] } } });
   createdReviewIds.length = 0;
-  // Both routes allow 10 an hour per user; repeat local runs would hit that.
   await prisma.$executeRaw`DELETE FROM "rate_limits" WHERE "key" IN (${`review:${userId}`}, ${`review-report:${userId}`})`;
 }
 
@@ -112,8 +100,6 @@ test.describe("review moderation (#374)", () => {
   });
 
   test("Report opens a reason overlay and the admin sees it under Reported", async ({ page, browser }) => {
-    // Three cold dev-server compiles in one test (organiser page, admin
-    // dashboard, admin reviews): on CI they alone can exhaust 45s.
     test.slow();
     await signInAsAthlete(page);
     await seedReportTarget();
@@ -121,8 +107,6 @@ test.describe("review moderation (#374)", () => {
 
     const card = page.locator(`[data-review-id="${REPORT_TARGET}"]`);
     const dialog = page.getByRole("dialog", { name: "Report review" });
-    // The cards are server-rendered: a click before hydration does nothing,
-    // so keep clicking until the overlay is actually up.
     await expect(async () => {
       if (!(await dialog.isVisible())) await card.getByRole("button", { name: "Report" }).click();
       await expect(dialog).toBeVisible({ timeout: 2000 });
@@ -193,7 +177,6 @@ test.describe("review moderation (#374)", () => {
 
     await expect(reviews.getByText(/^Showing \d+ of \d+ reviews$/)).toBeVisible();
     await expect(reviews.getByText("Challenging but rewarding")).toBeVisible();
-    // seed-review-003 is on a different event and must drop out.
     await expect(reviews.getByText("Brilliant event, will be back")).toHaveCount(0);
   });
 });

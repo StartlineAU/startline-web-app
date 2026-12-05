@@ -7,7 +7,6 @@ import {
   type TicketForRules,
 } from "@/lib/refund-ticket-rules";
 
-// Wednesday 4 Nov 2026, 01:00 UTC.
 const WED = new Date("2026-11-04T01:00:00.000Z");
 
 const ticket = (over: Partial<TicketForRules> = {}): TicketForRules => ({
@@ -19,7 +18,6 @@ const ticket = (over: Partial<TicketForRules> = {}): TicketForRules => ({
 
 describe("addBusinessDays", () => {
   it("counts Monday to Friday only", () => {
-    // Wed + 3 business days = Mon (Thu, Fri, Mon).
     expect(addBusinessDays(WED, 3).toISOString()).toBe("2026-11-09T01:00:00.000Z");
   });
 

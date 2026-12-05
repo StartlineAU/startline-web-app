@@ -49,7 +49,6 @@ interface Wave {
   date?: string;
   closes?: string;
   startTime?: string;
-  /** Team ticket: members per team. `price` is per person, `qty` counts teams. */
   teamSize?: number;
 }
 
@@ -83,7 +82,6 @@ interface ProfilePrefill {
   emergencyContactPhone: string;
 }
 
-// The saved details "Save to my profile" can fill in (email always exists).
 const PROFILE_FIELDS = [
   "firstName", "lastName", "mobile", "dateOfBirth", "gender", "emergencyContactName", "emergencyContactPhone",
 ] as const;
@@ -100,7 +98,6 @@ function savedContactIsSelf(p: ProfilePrefill): boolean {
 
 interface WaveAvailability {
   label: string;
-  /** Tickets, or teams on a team ticket. */
   qty: number | null;
   confirmed: number;
   teamSize?: number | null;
@@ -113,8 +110,6 @@ interface Availability {
 
 const PLATFORM_FEE_PCT = 0.0395;
 const PLATFORM_FEE_FIXED = 1.45;
-// Show a "limited remaining" nudge once a tier (or the event) is at or below
-// this many spots — enough urgency without exposing precise sales figures.
 const LOW_STOCK_THRESHOLD = 10;
 
 function todayIso(): string {
@@ -137,29 +132,18 @@ function formatEventDate(dateStr: string, timeStr?: string): string {
   }
 }
 const money = (n: number) => `$${n.toFixed(2)}`;
-/** "$0.00" reads like a mistake on a free ticket, so say what it means. */
 const priceLabel = (n: number) => (n > 0 ? money(n) : "Free");
 
-/** "2 × General", or "2 teams × Pairs" for a team ticket. */
 function tierLineLabel(t: { label: string; qty: number; teamSize: number | null }): string {
   if (t.teamSize) return `${t.qty} team${t.qty === 1 ? "" : "s"} × ${t.label} (${t.qty * t.teamSize} people)`;
   return t.qty > 1 ? `${t.qty} × ${t.label}` : t.label;
 }
 
-/**
- * Whether ticket slot `index` is a team member other than its team's first:
- * the only slots whose details can be added after checkout.
- */
 function isTeammateSlot(teams: (number | undefined)[], index: number): boolean {
   const team = teams[index];
   return team != null && teams.indexOf(team) !== index;
 }
 
-/**
- * Keep already-entered details attached to the right ticket when the buyer
- * goes back and changes quantities: match previous participants to the new
- * ticket list by tier first, then fill remaining slots positionally.
- */
 function reconcileParticipants(
   prev: RegistrationFormData[],
   prevWaves: string[],
@@ -178,8 +162,6 @@ const stepperBtnCls =
 
 export default function RegisterPage() {
   const params = useParams();
-  // A new event is a new wizard: clear the block and every other per-event
-  // field rather than carrying them across an in-app navigation.
   return <RegisterContent key={String(params.id)} />;
 }
 
@@ -194,10 +176,6 @@ function RegisterContent() {
   const [error, setError] = useState("");
   const [isSignInOpen, setIsSignInOpen] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  // Turnstile only works on hostnames whitelisted on the widget; Amplify
-  // preview URLs are dynamic and can't be enumerated, so hide it there (the
-  // server fails open for those hosts). Start hidden to keep SSR/hydration in
-  // sync, then reveal once we know the real hostname.
   const [showTurnstile, setShowTurnstile] = useState(false);
   useEffect(() => {
     startTransition(() => {
@@ -205,20 +183,13 @@ function RegisterContent() {
     });
   }, []);
 
-  // Tickets chosen on step 1: wave label → quantity. Locked once the buyer
-  // moves on; changing it means going Back to this step.
   const [quantities, setQuantities] = useState<Record<string, number>>(() =>
     preselectedWave ? { [preselectedWave]: 1 } : {}
   );
-  // Wave label per participant, aligned with `participants` (set on Continue).
   const [ticketWaves, setTicketWaves] = useState<string[]>([]);
-  // Team ticket members: the index of each participant's team in `teamNames`,
-  // aligned with `participants`. Undefined on an individual ticket.
   const [ticketTeams, setTicketTeams] = useState<(number | undefined)[]>([]);
   const [teamNames, setTeamNames] = useState<string[]>([]);
   const [teamNameErrors, setTeamNameErrors] = useState<Record<number, string>>({});
-  // Team members whose details the buyer will add later from Activity,
-  // aligned with `participants`. Only a member other than a team's first can be.
   const [detailsLater, setDetailsLater] = useState<boolean[]>([]);
   const [participants, setParticipants] = useState<RegistrationFormData[]>(() => [createEmptyParticipant()]);
   const [openTicket, setOpenTicket] = useState(0);
@@ -228,31 +199,19 @@ function RegisterContent() {
   const [emergencyContactErrors, setEmergencyContactErrors] = useState<EmergencyContactErrors>({});
 
   const [clientSecret, setClientSecret] = useState("");
-  // The authoritative total, returned by /api/checkout. Null until it answers.
   const [serverTotal, setServerTotal] = useState<number | null>(null);
   const [processing, setProcessing] = useState(false);
   const [confirmed, setConfirmed] = useState<{ ref: string; email: string; tierSummary: string; count: number; amount: string; free: boolean; later: number } | null>(null);
-  // A duplicate can still lose the race against another tab. If the confirm
-  // request says so, move to the same gate the precheck would have shown.
   const [rsvpBlockedAfterSubmit, setRsvpBlockedAfterSubmit] = useState(false);
 
   const prefilledRef = useRef(false);
-  // Signed-in only: the buyer's saved details, and which ticket (if any) is
-  // theirs. Every other ticket is for a guest and starts blank.
   const [profile, setProfile] = useState<ProfilePrefill | null>(null);
   const [selfIndex, setSelfIndex] = useState<number | null>(null);
-  // Set on confirmation when the buyer's own ticket holds details their
-  // profile lacks; the confirmation screen offers to save them.
   const [profileOffer, setProfileOffer] = useState<ProfileUpdate | null>(null);
 
-  // A free RSVP is one ticket for the signed-in account, so the tier is chosen
-  // directly rather than through the quantity steppers.
   const [freeRsvpWave, setFreeRsvpWave] = useState(preselectedWave);
-  // The server tells us which account email the RSVP used; use that on the
-  // confirmation screen even if the profile request is still in flight.
   const rsvpEmailRef = useRef("");
 
-  // ── Load event ──
   const fetchEvent = useCallback(async (signal: AbortSignal) => {
     const response = await fetch(`/api/events?ids=${encodeURIComponent(eventId)}`, { signal });
     if (!response.ok) return null;
@@ -262,7 +221,6 @@ function RegisterContent() {
 
   const { data: event, loading } = useApiResource<EventData | null>(fetchEvent, { key: eventId });
 
-  // ── Load live availability (cap + per-tier confirmed counts) ──
   const fetchAvailability = useCallback(async (signal: AbortSignal) => {
     const response = await fetch(`/api/events/${eventId}/availability`, { signal });
     return response.ok ? await response.json() as Availability : null;
@@ -274,8 +232,6 @@ function RegisterContent() {
 
   useEffect(() => {
     if (!availability) return;
-    // Trim any preselected/held quantities that exceed what's actually left
-    // (e.g. a `?wave=` deep link into a now-sold-out or nearly-full tier).
     const byLabel: Record<string, WaveAvailability> = {};
     for (const wave of availability.waves) byLabel[wave.label] = wave;
     startTransition(() => {
@@ -285,7 +241,6 @@ function RegisterContent() {
         const next: Record<string, number> = {};
         for (const [label, qty] of Object.entries(prev)) {
           const wave = byLabel[label];
-          // A team ticket's quantity is teams; the event cap is people.
           const size = teamSizeOf(wave) ?? 1;
           const tierLeft = wave && wave.qty != null ? Math.max(0, wave.qty - wave.confirmed) : Infinity;
           const capLeft = availability.cap != null ? Math.max(0, availability.cap - availability.confirmed - running) : Infinity;
@@ -299,7 +254,6 @@ function RegisterContent() {
     });
   }, [availability]);
 
-  // ── Prefill first participant from profile (signed-in) ──
   useEffect(() => {
     if (status !== "authenticated" || prefilledRef.current) return;
     prefilledRef.current = true;
@@ -328,9 +282,6 @@ function RegisterContent() {
             ? formatPhoneForDisplay(profile.emergencyContactPhone)
             : "",
         };
-        // A saved emergency contact that is the account holder themselves
-        // (older profiles could store one) must not be prefilled: it would
-        // only fail validation as "someone other than a participant" (#532).
         if (savedContactIsSelf(prefill)) {
           prefill.emergencyContactName = "";
           prefill.emergencyContactPhone = "";
@@ -348,10 +299,7 @@ function RegisterContent() {
       .catch(() => {});
   }, [status]);
 
-  // ── Derived selection / pricing ──
   const openWaves = useMemo(() => (event?.waves ?? []).filter((w) => waveIsOpen(w)), [event]);
-  // `qty` is tickets, or teams on a team ticket; `people` is who those are for.
-  // The price is per person either way, so a team costs price x size.
   const tierLines = useMemo(
     () =>
       openWaves
@@ -363,25 +311,21 @@ function RegisterContent() {
         .filter((t) => t.qty > 0),
     [openWaves, quantities]
   );
-  // People in the order: one participant form, and one entry, each.
   const totalTickets = tierLines.reduce((sum, t) => sum + t.people, 0);
   const sizeOfWave = useCallback(
     (label: string) => teamSizeOf(event?.waves?.find((w) => w.label === label)) ?? 1,
     [event]
   );
 
-  // ── Live availability (spots left) ──
   const availByWave = useMemo(() => {
     const map: Record<string, WaveAvailability> = {};
     for (const w of availability?.waves ?? []) map[w.label] = w;
     return map;
   }, [availability]);
-  // Spots left across the whole event (Infinity when uncapped or still loading).
   const eventRemaining =
     availability && availability.cap != null
       ? Math.max(0, availability.cap - availability.confirmed)
       : Infinity;
-  // Tickets (or teams) left in a single tier, bounded by the event cap.
   const waveRemaining = useCallback(
     (label: string): number => {
       const w = availByWave[label];
@@ -393,33 +337,19 @@ function RegisterContent() {
   const eventSoldOut = eventRemaining <= 0;
 
   const athletePaysFee = event?.feeStructure === "athlete";
-  // The service fee is a share of a sale, so a free tier carries none of it —
-  // mirrors calculatePlatformFee on the server (issue #308).
   const feeTotal = athletePaysFee
     ? tierLines.reduce((sum, t) => sum + (t.price > 0 ? (t.price * PLATFORM_FEE_PCT + PLATFORM_FEE_FIXED) * t.people : 0), 0)
     : 0;
   const subtotal = tierLines.reduce((sum, t) => sum + t.price * t.people, 0);
 
-  // What the entry alone costs. The refund policy applies to the entry, never
-  // to anything else, and entryPaidCents reads only these figures.
   const ticketTotal = subtotal + feeTotal;
   const total = ticketTotal;
 
-  // A free order: tickets chosen, nothing to pay. It skips Stripe entirely and
-  // is written by /api/registrations/free when the athlete confirms.
   const freeOrder = totalTickets > 0 && total === 0;
   const totalLabel = priceLabel(total);
   const tierSummary = tierLines.map(tierLineLabel).join(", ");
 
-  // Refund position at the moment of paying, in dollars rather than in principle.
-  // A free event has no policy to state — nothing is paid, so nothing comes back
-  // — and both surfaces below take an empty list as "say nothing" (issue #304).
   const freeEvent = isFreeEvent(event?.waves);
-  // A fully free event on Startline is an RSVP: one seat for the signed-in
-  // account, no participant form and no card. A free tier on a mixed-price
-  // event keeps the standard flow because there are still paid tiers.
-  // A team ticket needs every member's details, so an event that sells one
-  // keeps the standard flow even when it is free.
   const hasTeamTier = (event?.waves ?? []).some((w) => teamSizeOf(w) !== null);
   const freeRsvp = freeEvent && event?.registrationType === "startline" && !hasTeamTier;
   const openFreeWaves = useMemo(() => (freeRsvp ? openWaves : []), [freeRsvp, openWaves]);
@@ -427,11 +357,8 @@ function RegisterContent() {
     if (freeRsvpWave && openFreeWaves.some((w) => w.label === freeRsvpWave)) return freeRsvpWave;
     return openFreeWaves.length === 1 ? openFreeWaves[0].label : "";
   }, [freeRsvpWave, openFreeWaves]);
-  // One free tier needs no picker, so the confirmation is the first step.
   const freeRsvpDisplayStep = freeRsvp && openFreeWaves.length === 1 ? 1 : step;
 
-  // Check for an existing entry before offering the RSVP confirm. This is the
-  // same identity and status rule the POST applies inside its transaction.
   const fetchRsvpStatus = useCallback(async (signal: AbortSignal) => {
     const response = await fetch(
       `/api/registrations/free/rsvp?eventId=${encodeURIComponent(eventId)}`,
@@ -451,9 +378,6 @@ function RegisterContent() {
     enabled: status === "authenticated" && freeRsvp,
   });
 
-  // Whether this organisation has blocked the signed-in athlete (#571). A
-  // failed check lets the form through: the server refuses a blocked entry
-  // whatever the page shows.
   const fetchEntryBlock = useCallback(async (signal: AbortSignal) => {
     const response = await fetch(`/api/events/${eventId}/entry-block`, { signal });
     if (!response.ok) return { blocked: false };
@@ -466,9 +390,6 @@ function RegisterContent() {
   const entryBlockPending = status === "authenticated" && !confirmed && (entryBlockLoading || !entryBlock);
 
   const rsvpBlocked = Boolean(rsvpStatus?.alreadyRegistered || rsvpBlockedAfterSubmit);
-  // Fail closed while the answer is still pending. The extra !rsvpStatus
-  // covers the render before useApiResource flips loading on for a newly
-  // enabled check, which would otherwise flash the review step.
   const rsvpCheckPending =
     freeRsvp &&
     status === "authenticated" &&
@@ -495,8 +416,6 @@ function RegisterContent() {
 
   const refundTiers = parseTiers(event?.refundTiers);
   const refundLines = freeEvent ? [] : describeTiersWithDates(refundTiers, event?.eventDate ?? "");
-  // A reminder rather than a computed quote: the organiser's policy is listed in
-  // full under "entry terms & waiver" right below it.
   const refundHeadline = freeEvent
     ? ""
     : "Please review the organiser's refund policy under entry terms & waiver before you pay.";
@@ -504,7 +423,6 @@ function RegisterContent() {
   const isMulti = participants.length > 1;
   const sharedContactActive = isMulti && useSharedContact;
 
-  // Profile fields the buyer hasn't saved yet, which their own ticket can fill.
   const missingProfileFields = useMemo(
     () => (profile ? PROFILE_FIELDS.filter((f) => !profile[f]) : []),
     [profile]
@@ -526,8 +444,6 @@ function RegisterContent() {
     });
   };
 
-  // What the buyer's own ticket could add to their profile so the next
-  // checkout prefills. Only fills gaps; never overwrites a saved value.
   const buildProfileUpdate = (): ProfileUpdate | null => {
     if (selfIndex == null || missingProfileFields.length === 0) return null;
     const p = participants[selfIndex];
@@ -544,7 +460,6 @@ function RegisterContent() {
       if (f === "firstName" || f === "lastName") continue;
       if (entered[f].trim()) body[f] = entered[f].trim();
     }
-    // Name is one field on the profile; only write it when none is saved.
     if (profile && !profile.firstName && !profile.lastName) {
       const name = `${p.firstName} ${p.lastName}`.trim();
       if (name) body.name = name;
@@ -560,9 +475,6 @@ function RegisterContent() {
     setError("");
   };
 
-  // A tier is sold out when it (or the whole event) has no confirmed capacity
-  // left. Steppers can add only up to what remains in the tier, the event, and
-  // the per-order maximum.
   const waveSoldOut = (label: string): boolean => {
     if (eventSoldOut || eventRemaining < sizeOfWave(label)) return true;
     const w = availByWave[label];
@@ -572,7 +484,6 @@ function RegisterContent() {
     !!freeRsvpWaveLabel && (eventSoldOut || waveSoldOut(freeRsvpWaveLabel));
   const freeRsvpReady = !!freeRsvpWaveLabel && !freeRsvpSoldOut;
   const canIncrement = (label: string): boolean => {
-    // One more of a team ticket adds a whole team of people.
     const size = sizeOfWave(label);
     if (totalTickets + size > MAX_REGISTRATION_PARTICIPANTS) return false;
     if (totalTickets + size > eventRemaining) return false;
@@ -606,7 +517,6 @@ function RegisterContent() {
     [participants, sharedContactActive]
   );
 
-  // ── Participant handlers ──
   const updateParticipant = (index: number, field: keyof RegistrationFormData, value: string | boolean) => {
     setParticipants((prev) => prev.map((p, i) => (i === index ? { ...p, [field]: value } : p)));
     setFieldErrors((prev) => {
@@ -634,23 +544,18 @@ function RegisterContent() {
     setEmergencyContactErrors({});
   };
 
-  // The order as both the paid and the free endpoint want it.
   const orderPayload = useCallback(
     () => ({
       eventId,
       waveLabel: ticketWaves[0],
       turnstileToken: turnstileToken ?? undefined,
       participants: participants.map((p, i) =>
-        // A member left for later sends no details: whatever was half-typed
-        // into their form stays on this device.
         detailsLater[i] === true && isTeammateSlot(ticketTeams, i)
           ? { ...createEmptyParticipant(), waveLabel: ticketWaves[i], team: ticketTeams[i], detailsLater: true }
           : {
               ...p,
               waveLabel: ticketWaves[i],
               ...(ticketTeams[i] != null ? { team: ticketTeams[i] } : {}),
-              // The buyer's own ticket, so their profile lists this race once
-              // rather than once per ticket they paid for (#592).
               ...(i === selfIndex ? { isSelf: true } : {}),
             }),
       ...(teamNames.length > 0 && { teams: teamNames.map((name) => ({ name: normaliseTeamName(name) })) }),
@@ -659,7 +564,6 @@ function RegisterContent() {
     [eventId, ticketWaves, ticketTeams, teamNames, detailsLater, participants, sharedContactActive, sharedEmergencyContact, turnstileToken, selfIndex]
   );
 
-  // ── Checkout (create PaymentIntent) ──
   const startCheckout = useCallback(async () => {
     setError("");
     setProcessing(true);
@@ -675,9 +579,6 @@ function RegisterContent() {
         setProcessing(false);
         return;
       }
-      // The checkout route returns the amount it actually created the
-      // PaymentIntent for. Adopt it as the confirmed total so the figure on the
-      // pay screen can never disagree with the figure on the card.
       if (typeof data.amount === "number") setServerTotal(data.amount);
       setClientSecret(data.clientSecret);
     } catch {
@@ -686,17 +587,12 @@ function RegisterContent() {
     setProcessing(false);
   }, [orderPayload]);
 
-  // ── Free registration (no PaymentIntent, written on confirm) ──
-  // Returns the new registration id to build a reference from, or null when the
-  // attempt failed and the error banner explains why.
   const submitFreeRegistration = useCallback(async (): Promise<string | null> => {
     setError("");
     try {
       const res = await fetch("/api/registrations/free", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // Only reachable from the review step's confirm button, which needs the
-        // terms box ticked.
         body: JSON.stringify({ ...orderPayload(), acceptedTerms: true }),
       });
       const data = (await res.json()) as { registrationIds?: string[]; error?: string };
@@ -711,10 +607,6 @@ function RegisterContent() {
     }
   }, [orderPayload]);
 
-  // ── Free RSVP (signed-in, account is the attendee) ──
-  // The request carries only the tier and the terms acceptance. The server
-  // reads the name and email from the session, so nothing here can change who
-  // the registration belongs to.
   const submitFreeRsvp = useCallback(async (): Promise<string | null> => {
     setError("");
     if (!freeRsvpWaveLabel) {
@@ -759,7 +651,6 @@ function RegisterContent() {
     }
   }, [eventId, freeRsvpWaveLabel, turnstileToken]);
 
-  // ── Step navigation ──
   const goToTicket = () => {
     setStep(0);
     setError("");
@@ -767,8 +658,6 @@ function RegisterContent() {
   };
   const goToDetails = () => {
     if (!event || totalTickets === 0) return;
-    // One ticket slot per person, in tier display order. A team ticket adds a
-    // slot for every member, all pointing at the same team.
     const nextWaves: string[] = [];
     const nextTeams: (number | undefined)[] = [];
     let teamCount = 0;
@@ -783,20 +672,16 @@ function RegisterContent() {
         }
       }
     }
-    // Names already typed stay with their team position.
     setTeamNames((prev) => Array.from({ length: teamCount }, (_, i) => prev[i] ?? ""));
     setTeamNameErrors({});
     setTicketTeams(nextTeams);
     const kept = matchPreviousTickets(participants.length, ticketWaves, nextWaves);
     setParticipants((prev) => reconcileParticipants(prev, ticketWaves, nextWaves));
-    // A teammate starts as "add details later": the buyer only has to name
-    // themselves. A slot that keeps its earlier choice keeps it.
     setDetailsLater(nextWaves.map((_, i) => {
       if (!isTeammateSlot(nextTeams, i)) return false;
       const from = kept[i];
       return from != null ? detailsLater[from] ?? true : true;
     }));
-    // The buyer's own ticket follows its details; if it was dropped, none is theirs.
     if (selfIndex != null) {
       const moved = kept.indexOf(selfIndex);
       setSelfIndex(moved >= 0 ? moved : null);
@@ -812,7 +697,6 @@ function RegisterContent() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const goToReview = () => {
-    // Every team needs a name, and two teams in one order cannot share it.
     const nameErrors: Record<number, string> = {};
     const seenNames = new Set<string>();
     teamNames.forEach((raw, i) => {
@@ -823,7 +707,6 @@ function RegisterContent() {
       seenNames.add(name.toLowerCase());
     });
     setTeamNameErrors(nameErrors);
-    // Members left for later have nothing to check yet.
     const namedIndexes = participants.map((_, i) => i).filter((i) => !isLater(i));
     const { errors: namedErrors, emergencyContactErrors: ecErrors, firstMessage } = validateParticipants(
       namedIndexes.map((i) => participants[i]),
@@ -849,8 +732,6 @@ function RegisterContent() {
     setError("");
     setStep(2);
     window.scrollTo({ top: 0, behavior: "smooth" });
-    // A free order has no PaymentIntent to prepare — the review step renders
-    // straight away and the registration is written when they confirm.
     if (!freeOrder) startCheckout();
   };
   const goToNextTicket = (index: number) => {
@@ -871,8 +752,6 @@ function RegisterContent() {
     }
     setOpenTicket(index + 1);
   };
-  // `reference` is the PaymentIntent id on a paid order, the first registration
-  // id on a free one. Either way it is only ever shown back to the athlete.
   const onConfirmed = (reference: string) => {
     const ref = "SL-" + reference.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase();
     setProfileOffer(freeRsvp ? null : buildProfileUpdate());
@@ -881,8 +760,6 @@ function RegisterContent() {
       email: rsvpEmailRef.current || profile?.email || participants[0].email,
       tierSummary: freeRsvp ? freeRsvpWaveLabel : tierSummary,
       count: freeRsvp ? 1 : participants.length,
-      // The server's own total where it gave one, so the receipt can never
-      // disagree with what the card was charged.
       amount: freeRsvp ? "Free" : serverTotal != null ? priceLabel(serverTotal) : totalLabel,
       free: freeRsvp || freeOrder,
       later: freeRsvp ? 0 : laterCount,
@@ -890,15 +767,11 @@ function RegisterContent() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Someone else's ticket says which email reaches their profile (#592). A
-  // signed-in buyer's own ticket is "Me"; on a guest checkout the first ticket
-  // is the buyer's.
   const guestEmailHint = (index: number) => {
     const isBuyers = status === "authenticated" && profile ? index === selfIndex : index === 0;
     return isBuyers ? undefined : GUEST_EMAIL_HINT;
   };
 
-  // ── Signed-in: whose ticket this is ──
   const renderTicketHolder = (index: number) => {
     if (status !== "authenticated" || !profile) return null;
     const isSelf = selfIndex === index;
@@ -911,7 +784,6 @@ function RegisterContent() {
     );
   };
 
-  // ── Review rows ──
   const reviewRows: ReviewRow[] = useMemo(() => {
     const rows: ReviewRow[] = tierLines.map((t) => ({
       label: tierLineLabel(t),
@@ -944,7 +816,6 @@ function RegisterContent() {
     return rows;
   }, [participants, tierLines, ticketWaves, ticketTeams, teamNames, detailsLater, sharedContactActive, sharedEmergencyContact]);
 
-  // ── Loading / not-found ──
   if (loading || status === "loading" || rsvpCheckPending || entryBlockPending) {
     return (
       <PageShellSkeleton maxWidth="max-w-[1100px]">
@@ -1025,8 +896,6 @@ function RegisterContent() {
     );
   }
 
-  // A free RSVP belongs to an account, so there is no guest path. Ask the
-  // visitor to sign in instead of showing a form whose details we would ignore.
   if (freeRsvp && status !== "authenticated") {
     return (
       <div className="min-h-screen bg-dark-darker">
@@ -1067,7 +936,6 @@ function RegisterContent() {
   const dateLabel = formatEventDate(event.eventDate, event.startTime);
   const locationLabel = formatEventPlace(event);
 
-  // ── Confirmation screen ──
   if (confirmed) {
     return (
       <div className="min-h-screen bg-dark-darker">
@@ -1128,10 +996,6 @@ function RegisterContent() {
     );
   }
 
-  // ── Existing RSVP gate ──
-  // A live (or refund-pending) entry means there is nothing to confirm. Send
-  // the athlete to the entry they already hold rather than showing a review
-  // step whose only possible outcome is a 409.
   if (freeRsvp && status === "authenticated" && rsvpBlocked) {
     return (
       <div className="min-h-screen bg-dark-darker">
@@ -1165,8 +1029,6 @@ function RegisterContent() {
     );
   }
 
-  // A failed check must not let the athlete through to a confirm button we
-  // cannot prove is safe.
   if (freeRsvp && status === "authenticated" && rsvpStatusError) {
     return (
       <div className="min-h-screen bg-dark-darker">
@@ -1216,7 +1078,6 @@ function RegisterContent() {
         </Link>
 
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-7 items-start">
-          {/* ── LEFT: form ── */}
           <div>
             <div className="mb-7">
               <div className="font-headline text-[10px] font-bold uppercase tracking-[0.25em] text-primary mb-2.5">
@@ -1241,7 +1102,6 @@ function RegisterContent() {
               </div>
             )}
 
-            {/* ── STEP 0a: Choose a free tier ── */}
             {freeRsvpDisplayStep === 0 && freeRsvp && (
               <>
                 <div className="bg-dark border border-dark-lighter rounded-[14px] p-6">
@@ -1323,7 +1183,6 @@ function RegisterContent() {
               </>
             )}
 
-            {/* ── STEP 0b: Select tickets (standard registration) ── */}
             {step === 0 && !freeRsvp && (
               <>
                 <div className="bg-dark border border-dark-lighter rounded-[14px] p-6">
@@ -1446,7 +1305,6 @@ function RegisterContent() {
               </>
             )}
 
-            {/* ── STEP 1a: Confirm a free RSVP ── */}
             {freeRsvpDisplayStep === 1 && freeRsvp && (
               <ReviewPayStep
                 free
@@ -1470,7 +1328,6 @@ function RegisterContent() {
               />
             )}
 
-            {/* ── STEP 1b: Your details (standard registration) ── */}
             {step === 1 && !freeRsvp && (
               <>
                 {status !== "authenticated" && (
@@ -1707,9 +1564,6 @@ function RegisterContent() {
                   </button>
                   <div className="flex items-center gap-3">
                     <span className="font-headline text-[10px] uppercase tracking-[0.15em] text-muted-dark">2 / 3</span>
-                    {/* Never disabled: goToReview marks every invalid field and
-                        scrolls to the first one. A greyed-out button gave no
-                        reason, e.g. an emergency phone matching the athlete's (#374). */}
                     <button type="button" onClick={goToReview} className={continueBtnCls}>
                       Continue <ArrowRight className="w-3.5 h-3.5" />
                     </button>
@@ -1718,9 +1572,6 @@ function RegisterContent() {
               </>
             )}
 
-            {/* ── STEP 2: Review & pay ── */}
-            {/* A free order goes straight to review: there is no PaymentIntent
-                to wait on, and confirming writes the registration. */}
             {step === 2 && !freeRsvp && freeOrder && (
               <ReviewPayStep
                 free
@@ -1743,9 +1594,6 @@ function RegisterContent() {
             {step === 2 && !freeRsvp && !freeOrder && (
               !clientSecret ? (
                 error && !processing ? (
-                  // Checkout could not start (e.g. the event sold out mid-session).
-                  // Offer recovery instead of an endless spinner. The message is
-                  // already shown in the error banner above.
                   <div className="bg-dark border border-dark-lighter rounded-[14px] p-8 text-center">
                     <p className="text-[13px] text-muted mb-6">We couldn&apos;t start your payment.</p>
                     <div className="flex flex-wrap justify-center gap-3">
@@ -1787,9 +1635,6 @@ function RegisterContent() {
                   }}
                   onConfirmed={onConfirmed}
                   onNotConfirmed={(message) => {
-                    // The hold is released and this PaymentIntent is spent.
-                    // Dropping it shows the "couldn't start" panel, whose Try
-                    // again starts a fresh checkout and re-checks capacity.
                     setClientSecret("");
                     setServerTotal(null);
                     setError(message);
@@ -1801,7 +1646,6 @@ function RegisterContent() {
             )}
           </div>
 
-          {/* ── RIGHT: order summary ── */}
           <OrderSummary
             eventTitle={event.title}
             dateLabel={dateLabel}

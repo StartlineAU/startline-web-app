@@ -28,12 +28,6 @@ interface Preview {
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
-/**
- * Confirm cancelling an event. Cancelling replaces deleting once an event has
- * entries, and refunds every athlete everything they paid, booking fee
- * included. Shared by the organiser listings and the admin events page; only
- * the API base differs.
- */
 export function CancelEventDialog({
   event,
   apiBase,
@@ -41,14 +35,12 @@ export function CancelEventDialog({
   onCancelled,
 }: {
   event: { id: string; title: string } | null;
-  /** "/api/organiser/events" or "/api/admin/events". */
   apiBase: string;
   onClose: () => void;
   onCancelled: (summary: CancelSummary) => void;
 }) {
   return (
     <Dialog open={!!event} onOpenChange={(open) => { if (!open) onClose(); }}>
-      {/* Keyed so each event opens with a clean form and its own preview. */}
       {event && (
         <CancelEventForm key={event.id} event={event} apiBase={apiBase} onClose={onClose} onCancelled={onCancelled} />
       )}
@@ -102,8 +94,6 @@ function CancelEventForm({
     }
   };
 
-  // Until the preview loads, assume money is involved. Once it shows no paid
-  // entries, nothing is refunded and the copy must not promise a refund.
   const refunds = preview === null || preview.paidEntries > 0;
 
   return (

@@ -10,7 +10,6 @@ interface ShareEventButtonProps {
   slug?: string;
   title: string;
   className?: string;
-  /** Render a full labelled button rather than the bare icon (issue #309). */
   label?: string;
 }
 
@@ -31,7 +30,6 @@ export default function ShareEventButton({ eventId, slug, title, className = "",
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback for older browsers
       const input = document.createElement("input");
       input.value = url;
       document.body.appendChild(input);
@@ -49,14 +47,12 @@ export default function ShareEventButton({ eventId, slug, title, className = "",
 
   async function nativeShare() {
     const url = eventUrl(eventId, slug);
-    // Prefer the explicit menu in desktop browsers so Copy link is always available.
     if (navigator.share && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
       try {
         await navigator.share({ title, text: title, url });
         setOpen(false);
         return;
       } catch {
-        // User cancelled or share failed — fall through to menu
       }
     }
     toggleMenu();
@@ -131,7 +127,6 @@ export default function ShareEventButton({ eventId, slug, title, className = "",
               onClick={() => setOpen(false)}
               className="w-full flex items-center gap-3 px-4 py-3 font-headline text-[12px] font-bold uppercase tracking-widest text-white/70 hover:text-white hover:bg-white/10 transition-colors"
             >
-              {/* Lucide v1 removed brand icons; the label carries the brand. */}
               <Share2 className="w-4 h-4" />
               Facebook
             </a>

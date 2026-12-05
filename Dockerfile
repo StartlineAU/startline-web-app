@@ -24,7 +24,6 @@ COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/prisma ./prisma
-# Non-root runtime; /app must stay writable for local-disk uploads (public/uploads).
 RUN chown -R app:app /app
 USER app
 EXPOSE 3000

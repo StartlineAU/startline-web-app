@@ -9,8 +9,6 @@ const ACTIVE_ORG_COOKIE = "startline_active_org";
 
 const switchOrgSchema = z.object({ organiserId: z.string().min(1).max(255) });
 
-// POST /api/organiser/switch-org
-// Body: { organiserId } — validates the user is a member, sets the active-org cookie.
 export async function POST(req: NextRequest) {
   const session = await getServerSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });

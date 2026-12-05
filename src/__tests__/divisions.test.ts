@@ -27,7 +27,6 @@ describe("formatDivisionLabel", () => {
     });
 
   it("does not touch a K that is part of a word", () => {
-    // "10Kg" is not a distance, and neither is a bare word starting with K.
     expect(formatDivisionLabel("10Kg Carry")).toBe("10Kg Carry");
     expect(formatDivisionLabel("Kayak")).toBe("Kayak");
   });

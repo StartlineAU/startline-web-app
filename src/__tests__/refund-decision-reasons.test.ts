@@ -58,7 +58,6 @@ describe("changeOfMindQuote", () => {
     expect(
       changeOfMindQuote({ ...entry, soldRefundTiers: null, startsAtUtc }, lastDay),
     ).toEqual({ percent: 0, cents: 0 });
-    // The day before, outside the cutoff, the always-refundable policy still pays.
     expect(
       changeOfMindQuote({ ...entry, soldRefundTiers: null, startsAtUtc }, new Date("2026-12-29T21:00:00Z")),
     ).toEqual({ percent: 100, cents: 5000 });

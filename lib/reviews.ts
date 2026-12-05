@@ -26,7 +26,6 @@ export type PublicReview = {
   createdAt: string;
 };
 
-/** Batch organiser rating aggregates for the given IDs (published reviews only). */
 export async function getOrganiserRatings(
   organiserIds: string[]
 ): Promise<Map<string, OrganiserRating>> {
@@ -46,7 +45,6 @@ export async function getOrganiserRatings(
       if (rating) map.set(row.organiserId, rating);
     }
   } catch {
-    // DB unavailable — leave map empty
   }
   return map;
 }

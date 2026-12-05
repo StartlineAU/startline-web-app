@@ -7,7 +7,7 @@ describe("uploadSizeError", () => {
   it("accepts a file exactly at the cap", () => {
     expect(uploadSizeError("document", 15 * MB)).toBeNull();
     expect(uploadSizeError("cover", 25 * MB)).toBeNull();
-    expect(uploadSizeError("video", 200 * MB)).toBeNull(); // not a type: no cap applies, the type check refuses it
+    expect(uploadSizeError("video", 200 * MB)).toBeNull();
   });
 
   it("rejects a file one byte over the cap with the type's message", () => {
@@ -33,9 +33,6 @@ describe("uploadSizeError", () => {
   });
 });
 
-// No GIF anywhere on the site (#338). The sniffer still knows the signature,
-// so re-allowing it would be verified rather than waved through by its
-// default-true branch.
 describe("image uploads", () => {
   it("takes still photos only, for every image type", () => {
     for (const type of ["logo", "cover", "photo", "avatar"] as const) {

@@ -1,10 +1,3 @@
-// Start waves and bib numbers are opt-in per event (#566). Every surface that
-// shows or writes either one asks here rather than reading the columns, so the
-// "private until shared" promise holds in one place.
-//
-//   OFF      hidden everywhere; the data is kept, so turning it back on restores it
-//   PRIVATE  the organiser can set it up; athletes see nothing
-//   SHARED   athletes see their wave or bib
 
 export const RACE_FEATURE_MODES = ["OFF", "PRIVATE", "SHARED"] as const;
 export type RaceFeatureMode = (typeof RACE_FEATURE_MODES)[number];
@@ -24,7 +17,6 @@ export const organiserSeesBibs = (e: BibFeature) => e.bibMode !== "OFF";
 export const athleteSeesWaves = (e: WaveFeature) => e.waveMode === "SHARED";
 export const athleteSeesBibs = (e: BibFeature) => e.bibMode === "SHARED";
 
-/** An athlete's start wave and bib, nulled unless the organiser has shared them. */
 export function athleteRaceFields(
   event: RaceFeatures,
   reg: { startWaveLabel: string | null; bibNumber: string | null },
@@ -35,7 +27,6 @@ export function athleteRaceFields(
   };
 }
 
-/** Race day is ready once every feature that is on has been filled in. */
 export function raceDayReady(
   event: RaceFeatures,
   counts: { total: number; withWave: number; withBib: number; wavesConfigured: number },

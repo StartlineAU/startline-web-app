@@ -11,9 +11,7 @@ export interface RefundRequestEmailProps {
   eventDate: string | null
   reason: string
   eventUrl: string
-  /** The organiser decides; Startline is told so it can issue the refund. */
   audience: 'organiser' | 'admin'
-  /** When the organiser's window to respond closes, already formatted. */
   respondBy: string
 }
 

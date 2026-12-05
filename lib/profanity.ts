@@ -6,23 +6,7 @@ import {
   pattern,
 } from "obscenity";
 
-/**
- * Shared profanity matcher for user-supplied public text (usernames, display
- * names).
- *
- * This replaces the previous `bad-words` filter, which only ever compared whole
- * whitespace-delimited tokens against its word list. That meant any slur became
- * invisible the moment it was glued to another word ("<slur>fucker" was one
- * unknown token, so it passed), and it saw through neither leetspeak ("fvck")
- * nor stretched characters ("fuuuck"). `obscenity` matches inside compounds and
- * normalises both of those classes of obfuscation before matching.
- */
 
-/**
- * Slurs the bundled English dataset does not carry. Kept unbounded (matched
- * anywhere in the string) so they cannot be evaded by padding, with the
- * innocuous words that contain them whitelisted below.
- */
 const SUPPLEMENTARY_TERMS: readonly string[] = [
   "spic",
   "wetback",
@@ -30,12 +14,7 @@ const SUPPLEMENTARY_TERMS: readonly string[] = [
   "coon",
 ];
 
-/**
- * Legitimate words and names that contain a blacklisted substring. Without
- * these, real surnames and Australian place names are rejected.
- */
 const WHITELISTED_TERMS: readonly string[] = [
-  // Surnames containing "dick", "penis", "cum" or "fag"
   "dickinson",
   "dickens",
   "dickson",
@@ -44,12 +23,10 @@ const WHITELISTED_TERMS: readonly string[] = [
   "cummins",
   "fagan",
   "fagin",
-  // Place names
   "penistone",
   "coonabarabran",
   "coonawarra",
   "coonamble",
-  // Everyday words
   "raccoon",
   "racoon",
   "cocoon",
@@ -79,17 +56,9 @@ const matcher = new RegExpMatcher({
   ...englishRecommendedTransformers,
 });
 
-/**
- * True when `text` contains profanity, including inside a longer word and after
- * common obfuscation (leetspeak, repeated characters, confusable glyphs).
- */
 export function containsProfanity(text: string): boolean {
   if (!text) return false;
 
-  // Separators are a bypass on their own ("f-u-c-k", "f.u.c.k"), so the
-  // stripped form is checked alongside the original. Checking both means a
-  // separator can neither hide a match nor manufacture one across a boundary
-  // that the original text does not have.
   const stripped = text.replace(/[^a-zA-Z0-9]/g, "");
 
   return matcher.hasMatch(text) || (stripped !== text && matcher.hasMatch(stripped));

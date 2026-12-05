@@ -6,7 +6,6 @@ describe("escapeCsvCell", () => {
     "turns a formula-looking cell into text: %s",
     (value) => {
       const cell = escapeCsvCell(value);
-      // Quoting may wrap it, but the content must start with the apostrophe.
       expect(cell.replace(/^"/, "").startsWith("'")).toBe(true);
     },
   );

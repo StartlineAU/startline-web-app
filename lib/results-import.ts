@@ -1,10 +1,8 @@
 import { isValidRaceTime, normaliseRaceTime } from "@/lib/race-results";
 
-/** Values produced by a CSV/TSV parser or `read-excel-file`. */
 export type ImportCell = string | number | boolean | Date | null | undefined;
 
 export type ParsedResultRow = {
-  /** 1-based row number in the source sheet, for pointing organisers at it. */
   sourceRow: number;
   registrationId?: string;
   email?: string;
@@ -13,15 +11,12 @@ export type ParsedResultRow = {
   placement?: string;
   isPersonalBest?: boolean;
   isTopResult?: boolean;
-  /** Set when the row is usable but needs the organiser to fix a value. */
   error?: string;
 };
 
 export type ParsedResultsTable = {
   rows: ParsedResultRow[];
-  /** Source header labels, kept for the preview copy. */
   header: string[];
-  /** Set when no usable result table could be found. */
   error?: string;
 };
 
@@ -50,11 +45,6 @@ export type ResultChange = {
   isTopResult?: boolean;
 };
 
-/**
- * Build the minimal PATCH row for a reviewed import. Unchanged fields are
- * omitted so a blank cell in the file keeps whatever is already saved. A field
- * the organiser deliberately clears is sent as `null`.
- */
 export function buildResultChange(
   registrationId: string,
   saved: SavedResultValues,
@@ -125,14 +115,11 @@ function formatDateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Excel stores times as a fraction of a day; read-excel-file may return a Date. */
 function timeFromCell(value: ImportCell): string | undefined {
   if (value == null || value === "") return undefined;
 
   if (value instanceof Date) {
     const year = value.getUTCFullYear();
-    // read-excel-file turns a formatted time into a Date anchored at the Excel
-    // epoch. Subtracting that epoch keeps hours past 24 intact for ultras.
     const epoch = year <= 1900
       ? Date.UTC(1899, 11, 30)
       : year <= 1904
@@ -145,8 +132,6 @@ function timeFromCell(value: ImportCell): string | undefined {
   }
 
   if (typeof value === "number" && value > 0 && value < 3) {
-    // Up to 72 hours covers ultra events while not turning an ambiguous bare
-    // figure such as "41" into a time.
     const totalMilliseconds = Math.round(value * 86_400_000);
     return formatDuration(
       Math.floor(totalMilliseconds / 1000),
@@ -215,11 +200,6 @@ function findHeaderRow(rows: ImportCell[][]): number {
   return bestIndex;
 }
 
-/**
- * Turn a raw sheet/table into result rows. The header may not be the first row:
- * Startline's registration workbook puts a merged wave heading above each group,
- * and timing-system exports often have a title block.
- */
 export function parseResultsTable(rows: ImportCell[][]): ParsedResultsTable {
   const headerIndex = findHeaderRow(rows);
   if (headerIndex === -1) {
@@ -261,7 +241,6 @@ export function parseResultsTable(rows: ImportCell[][]): ParsedResultsTable {
 
     const registrationId = valueForField("registrationId", indexes.registrationId, cells);
     const email = valueForField("email", indexes.email, cells);
-    // A grouped section heading such as "WAVE A" has neither of the match keys.
     if (!registrationId && !email) continue;
 
     const distance = valueForField("distance", indexes.distance, cells);

@@ -11,7 +11,6 @@ interface ChangeListProps {
   changes: ChangeLine[]
 }
 
-/** Before and after for each changed field: old value struck, new value bold. */
 export function ChangeList({ title, changes }: ChangeListProps) {
   return (
     <div className="sl-gutter" style={{ padding: '0 40px' }}>

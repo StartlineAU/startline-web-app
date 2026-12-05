@@ -38,7 +38,6 @@ export async function GET() {
           },
           select: { id: true },
         },
-        // The latest claim invitation, for an organisation an admin set up.
         invites: {
           where: { role: "OWNER", acceptedAt: null },
           orderBy: { createdAt: "desc" },
@@ -74,8 +73,6 @@ const optionalText = (max: number) => z.string().trim().max(max).optional().defa
 
 const createOrganiserSchema = z.object({
   orgName:      z.string().trim().min(1, "Organisation name is required.").max(200),
-  // The address the claim invitation goes to, and the organisation's account
-  // email until someone claims it.
   email:        z.string().trim().max(255).email("Enter a valid email for the organiser."),
   contactName:  optionalText(200),
   contactEmail: z.union([z.literal(""), z.string().trim().max(255).email("Enter a valid contact email.")]).optional().default(""),
@@ -86,12 +83,6 @@ const createOrganiserSchema = z.object({
   sendInvite:   z.boolean().optional().default(false),
 });
 
-// POST /api/admin/organisers
-// Creates an organisation for an organiser who is not on Startline yet, so an
-// admin can list its events. Nobody is a member and it is marked pendingClaim;
-// with sendInvite it also emails the organiser a link to claim it as Owner
-// (lib/organiser-claim.ts). Verified by default: the admin is vouching for it,
-// so events posted for it publish straight away.
 export async function POST(req: NextRequest) {
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });

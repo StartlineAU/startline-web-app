@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// getServerSession's cookie path. The cookie names, LastAuthUser included, are
-// chosen by the client, so identity may only come from verified tokens that
-// belong to this app client and to the same subject.
 
 const mocks = vi.hoisted(() => ({
   jar: new Map<string, string>(),
@@ -63,7 +60,6 @@ describe("getServerSession from Amplify cookies", () => {
   });
 
   it("never takes the email from LastAuthUser", async () => {
-    // Own valid access token filed under the victim's address, no id token.
     signIn("victim@example.com", "attacker-access");
     expect(await loadSession()).toBeNull();
   });

@@ -4,8 +4,6 @@ import { getAdminSession } from "@/lib/amplify-server";
 import { idParams } from "@/lib/schemas";
 import { EVENT_CHANGE_HISTORY_ORDER, serializeEventChange } from "@/lib/event-change-log";
 
-// GET /api/admin/events/[id]/changes — the event's change log, newest first,
-// with who made each change. Read-only, like the organiser's view of it.
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

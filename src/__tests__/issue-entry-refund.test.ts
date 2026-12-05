@@ -24,7 +24,6 @@ vi.mock("@/lib/stripe", () => ({
 import { issueEntryRefund, RefundError } from "@/lib/issue-entry-refund";
 import { eventPayoutCents } from "@/lib/payout";
 
-// $100 ticket, $5.40 booking fee paid by the athlete on top.
 const entry = {
   id: "reg-1",
   status: "REFUND_REQUESTED",
@@ -57,8 +56,6 @@ beforeEach(() => {
 describe("issueEntryRefund — the reviewed policy refund", () => {
   it("reuses a refund an earlier attempt already made, at the amount Stripe holds", async () => {
     mocks.retrievePaymentIntent.mockResolvedValue({ latest_charge: charge(true) });
-    // A $50 refund reached Stripe, then the process died before recording it.
-    // The entry has since been re-approved as a full refund.
     mocks.listRefunds.mockResolvedValue({
       data: [
         { id: "re_other", amount: 999, status: "succeeded", metadata: { registrationId: "reg-9", reason: "entry_refund" } },

@@ -3,25 +3,17 @@ import { colors, fonts, labelStyle, size, tableReset } from './tokens'
 export interface DetailItem {
   label: string
   value: React.ReactNode
-  /** Span both columns, for long values like a message or an address. */
   wide?: boolean
 }
 
 interface DetailCardProps {
-  /** Small label above the title, e.g. "Event". */
   eyebrow?: string
   title?: string
-  /** One line under the title, e.g. the organiser. */
   subtitle?: string
   items: DetailItem[]
-  /** Keep line breaks in values (messages, review text). */
   preWrap?: boolean
 }
 
-/**
- * The nested well (design.md §2: surfaces step up as you nest): optional
- * title, then label/value pairs two to a row. Values wrap rather than truncate.
- */
 export function DetailCard({ eyebrow, title, subtitle, items, preWrap }: DetailCardProps) {
   const rows: DetailItem[][] = []
   for (const item of items) {

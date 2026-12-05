@@ -9,7 +9,6 @@ import { useSettings } from "@/context/SettingsContext";
 
 export type PublicProfileData = {
   username: string;
-  /** Heading text: the handle, or a fallback for owners who have not set one. */
   displayName: string;
   bio: string | null;
   profilePicUrl: string | null;
@@ -64,9 +63,6 @@ export default function ProfilePageClient({ profile, isOwner }: Props) {
   );
 }
 
-/* The owner's way back from a wrong "Me" ticket or a race added by mistake
-   (#598). The entry itself is untouched: it stays in Activity and with the
-   organiser, and can be added again from there. */
 function RemoveFromProfile({
   registrationId,
   eventTitle,

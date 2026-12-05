@@ -6,7 +6,6 @@ import { idParams } from "@/lib/schemas";
 import { withUniqueSlug } from "@/lib/slugs";
 import { eventTimeData } from "@/lib/event-time";
 
-/** POST /api/organiser/events/[id]/duplicate — copy listing fields into a new DRAFT (+7 days). */
 export async function POST(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

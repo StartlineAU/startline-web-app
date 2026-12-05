@@ -7,7 +7,6 @@ import {
   signEntryRefund,
 } from "@/lib/entry-claim-token";
 
-// The "Add to my profile" link in a confirmation email (#598).
 
 describe("entry claim tokens", () => {
   const row = { id: "reg-1", athleteEmail: "Racer@X.test" };
@@ -51,7 +50,6 @@ describe("entry claim tokens", () => {
     const claim = signEntryClaim({ registrationId: row.id, athleteEmail: row.athleteEmail });
     const read = readEntryRefund(refund);
     expect(read && entryClaimMatches(read, row)).toBe(true);
-    // A refund link never adds a race to a profile, and a profile link never opens a refund.
     expect(readEntryClaim(refund)).toBeNull();
     expect(readEntryRefund(claim)).toBeNull();
   });

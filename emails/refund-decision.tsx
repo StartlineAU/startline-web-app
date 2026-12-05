@@ -5,13 +5,6 @@ import { DetailCard, type DetailItem } from './components/detail-card'
 import { NoteBox } from './components/note-box'
 import { CtaButton } from './components/cta-button'
 
-/**
- * Where an athlete's refund request has got to (#492):
- * - requested: Startline has it and the organiser is deciding.
- * - refunded: approved and the money is on its way.
- * - approved: approved, but Startline is still issuing it.
- * - declined: the organiser said no, and why.
- */
 export type RefundDecisionOutcome = 'requested' | 'refunded' | 'approved' | 'declined'
 
 export interface RefundDecisionEmailProps {
@@ -19,20 +12,11 @@ export interface RefundDecisionEmailProps {
   greeting: string
   eventTitle: string
   organiserName: string
-  /** Formatted amount: the refund issued, or the policy quote on a request. */
   amount: string | null
-  /** True when everything paid comes back, booking fee included. */
   full: boolean
-  /** The organiser's reason, already labelled. */
   reasonLabel?: string | null
-  /** The note to the athlete from whoever decided. */
   note?: string | null
-  /**
-   * Who made the decision. Startline decides when the organiser let the window
-   * pass or was overridden; the email must not put that on the organiser.
-   */
   decidedBy?: 'organiser' | 'startline'
-  /** When the organiser should decide by, already formatted. */
   respondBy?: string | null
   ticketRef: string
   activityUrl: string

@@ -36,11 +36,6 @@ const STATUS: Record<RaceFeatureMode, string> = {
 
 type Confirm = { feature: Feature; to: RaceFeatureMode } | null;
 
-/**
- * Start waves and bib numbers are opt-in and independent (#566). Each has its
- * own card, always shown, that says who can see it and offers the next step:
- * Set up, Share with athletes, or Hide / Turn off.
- */
 export default function RaceFeatureControls({
   modes,
   onChange,

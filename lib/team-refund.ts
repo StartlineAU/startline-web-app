@@ -8,27 +8,11 @@ export interface TeamRefundResult {
   failed: { id: string; athleteName: string; error: string }[];
 }
 
-/**
- * How much each teammate gets back:
- * - `percent`: the same share of the ticket price as the team's refund. A
- *   member with no frozen quote takes this entry's percentage (or an earlier
- *   member's when resuming); with no percentage on record they get back what
- *   they paid.
- * - `ticket`: their whole ticket price, booking fee kept (goodwill).
- * - `full`: everything they paid, booking fee included (#492).
- */
 export type TeamRefundMode =
   | { kind: "percent"; percent: number | null }
   | { kind: "ticket" }
   | { kind: "full" };
 
-/**
- * Refund every other member of a team whose place is still held. A team is
- * refunded as one.
- *
- * Each member is its own Stripe refund with its own idempotency key, and one
- * failing does not stop the rest, so a retry only has the failures left to do.
- */
 export async function refundTeammates(
   teamId: string,
   excludeId: string,
@@ -63,7 +47,6 @@ export async function refundTeammates(
           select: refundEntrySelect,
         });
       } else if (mate.refundAmountCents == null && teamPercent != null) {
-        // The same share of the ticket price; the booking fee is not refunded.
         const refundAmountCents = Math.round((mate.amountCents * teamPercent) / 100);
         entry = await prisma.registration.update({
           where: { id: mate.id },

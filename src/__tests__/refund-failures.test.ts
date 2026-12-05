@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type Stripe from "stripe";
 
-// A refund Stripe accepted can fail days later (a closed card). The entry must
-// not stay plain REFUNDED and admins must hear about it (#636).
 
 const mocks = vi.hoisted(() => ({
   registration: { findMany: vi.fn(), updateMany: vi.fn() },

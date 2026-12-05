@@ -5,10 +5,6 @@ import {
 } from "./sign-in-methods";
 import type { SocialProvider } from "./social-providers";
 
-/**
- * The dev/E2E bypass identities have no Cognito user. These fixed snapshots
- * let Settings → Login & security render the #389 states without AWS.
- */
 export function simulatedSignInMethods(
   bypass: string,
   enabledProviders: SocialProvider[] = [],

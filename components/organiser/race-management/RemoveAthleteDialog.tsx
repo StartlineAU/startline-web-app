@@ -42,10 +42,6 @@ const REPLACEMENT_FIELDS = [
   ["emergencyContactPhone", "Emergency contact phone", "tel"],
 ] as const;
 
-/**
- * Remove from event (#571): the reason, an optional note, the refund for a paid
- * entry and an optional block. Owners and managers both see it.
- */
 export default function RemoveAthleteDialog({
   eventId,
   registration,
@@ -62,7 +58,6 @@ export default function RemoveAthleteDialog({
   const [shareNote, setShareNote] = useState(false);
   const [keepFee, setKeepFee] = useState(false);
   const [block, setBlock] = useState(false);
-  // Team members only: hand the place to someone else instead of emptying it.
   const [replace, setReplace] = useState(false);
   const [replacement, setReplacement] = useState(EMPTY_REPLACEMENT);
   const [saving, setSaving] = useState(false);
@@ -83,11 +78,9 @@ export default function RemoveAthleteDialog({
     onClose();
   };
 
-  // A place nobody has been named for yet has no one to replace.
   const canReplace = Boolean(registration?.team && !registration.detailsPending);
   const replacing = canReplace && replace;
   const paidCents = registration?.removalRefundCents ?? 0;
-  // A handed-over place stays paid for, so there is no refund to choose.
   const paid = paidCents > 0 && !replacing;
   const canKeepFee = paid && reason !== "" && refundOptional(reason);
   const refund: "FULL" | "NONE" = canKeepFee && keepFee ? "NONE" : "FULL";
@@ -138,8 +131,6 @@ export default function RemoveAthleteDialog({
 
   return (
     <Dialog open={!!registration} onOpenChange={(open) => { if (!open) close(); }}>
-      {/* The replacement's details make this taller than a laptop screen, and a
-          centred dialog that overflows puts its buttons out of reach. */}
       <DialogContent data-testid="remove-athlete-dialog" className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
 
         <DialogHeader>

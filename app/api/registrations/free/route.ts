@@ -15,19 +15,6 @@ import {
 } from "@/lib/registration-confirm";
 import { reportCaught } from "@/lib/error-reporting";
 
-/**
- * POST — register for an event that costs nothing.
- *
- * The paid flow only ever creates registrations from the Stripe webhook, which
- * never fires when there is no payment, so a free order is written here
- * instead. Everything else is identical: the order goes through the same
- * validation, pricing, capacity, email-verification and guest-account work as a
- * paid one, and whether it is free is decided by pricing the tiers from the
- * database, never by the request.
- *
- * Unlike checkout, this endpoint commits: it is called when the athlete accepts
- * the terms and confirms, not when the review step opens.
- */
 export async function POST(req: NextRequest) {
   try {
     const parsedBody = checkoutSchema.safeParse(await req.json());
@@ -38,7 +25,6 @@ export async function POST(req: NextRequest) {
       );
     }
     const body = parsedBody.data;
-    // This endpoint commits the entry, so it is the point of acceptance.
     if (body.acceptedTerms !== true) {
       return NextResponse.json(
         { error: "Accept the terms and the event waiver to register." },
@@ -49,8 +35,6 @@ export async function POST(req: NextRequest) {
     const botBlocked = await assertTurnstile(req, body, "free-registration");
     if (botBlocked) return botBlocked;
 
-    // No card stands between a bot and a seat on a free event, so the rate limit
-    // is the barrier instead.
     const blocked = await rateLimit(req, {
       prefix: "free-registration",
       limit: 10,
@@ -98,8 +82,6 @@ export async function POST(req: NextRequest) {
       teams,
     });
 
-    // Both a full event and an entry that already exists are conflicts with the
-    // current state rather than bad requests.
     if (!outcome.ok) {
       return NextResponse.json({ error: outcome.error }, { status: 409 });
     }

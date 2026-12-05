@@ -129,9 +129,6 @@ describe("PATCH /api/admin/events/[id] — edit history", () => {
   });
 });
 
-// An admin edits through the same editor as the organiser, so the same refund
-// rules apply: a changed policy freezes what was already sold under the old
-// one, and refundFollowsOrg is honoured rather than dropped.
 describe("PATCH /api/admin/events/[id] — refund policy", () => {
   const ORG_TIERS = [{ daysBefore: 7, percent: 100 }];
   const OWN_TIERS = [{ daysBefore: 0, percent: 100 }];
@@ -145,12 +142,9 @@ describe("PATCH /api/admin/events/[id] — refund policy", () => {
     expect(res.status).toBe(200);
     expect(updateData()).toMatchObject({ refundFollowsOrg: false, refundTiers: OWN_TIERS, refundPolicy: "Stricter." });
     expect(mocks.executeRaw).toHaveBeenCalledTimes(1);
-    // The freeze runs before the event's tiers are overwritten.
     expect(mocks.executeRaw.mock.invocationCallOrder[0]).toBeLessThan(mocks.eventUpdate.mock.invocationCallOrder[0]);
   });
 
-  // The path the admin editor can reach: its refund card is read-only, but a
-  // free event is saved with no tiers, so making every ticket free changes them.
   it("freezes entries already sold when the tickets are made free", async () => {
     existing({ refundFollowsOrg: false, refundTiers: ORG_TIERS });
     const res = await patch({ waves: [{ label: "General", price: "0" }], refundFollowsOrg: false, refundTiers: [] });

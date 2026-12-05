@@ -7,7 +7,6 @@ import type { EventChangeHistoryEntry } from "@/lib/event-change-log";
 
 interface EventChangeHistoryProps {
   eventId: string;
-  /** "/api/organiser" or "/api/admin". */
   apiBase: string;
 }
 
@@ -17,12 +16,6 @@ function formatWhen(iso: string) {
   });
 }
 
-/**
- * The event's change log, read-only. Each entry says when, who, and what each
- * field went from and to, so the original details are on record if anyone
- * disputes them. Changes to date, time, location or type are tagged, since
- * they are the ones that gave registered athletes a full refund.
- */
 export default function EventChangeHistory({ eventId, apiBase }: EventChangeHistoryProps) {
   const load = useCallback(async (signal: AbortSignal) => {
     const res = await fetch(`${apiBase}/events/${eventId}/changes`, { signal });

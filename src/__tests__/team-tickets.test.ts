@@ -159,8 +159,6 @@ describe("event payload team sizes", () => {
     expect(parsed.success).toBe(false);
   });
 
-  // The format follows the tickets (#541): a stale "individual" is accepted
-  // here and rewritten from the tickets by withTicketFormat on save.
   it("accepts a team ticket whatever format the payload claims", () => {
     const parsed = eventPayloadSchema.safeParse({
       ...base,

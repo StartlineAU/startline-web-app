@@ -2,12 +2,6 @@ import { describe, expect, it } from "vitest";
 import { usernameAsTyped, usernameForSave, validateUsername } from "@/lib/username-validation";
 import { containsProfanity } from "@/lib/profanity";
 
-/**
- * The slur reported in issue #286 is kept base64-encoded so the literal does
- * not sit in the source tree. `SLUR` is the word the reporter used; `BYPASS` is
- * the exact string that defeated the old `bad-words` filter by gluing another
- * word onto the end of it.
- */
 const SLUR = Buffer.from("bmlnZ2Vy", "base64").toString();
 const BYPASS = `${SLUR}fucker`;
 
@@ -102,9 +96,6 @@ describe("containsProfanity", () => {
   });
 });
 
-// Issue #591: a typed space becomes a hyphen, and that hyphen sat at the end of
-// the field until the next word was typed, so the field warned about a
-// character it had inserted itself.
 describe("username drafts", () => {
   it("turns a typed space into a hyphen and keeps it for the next word", () => {
     expect(usernameAsTyped("John ")).toBe("john-");

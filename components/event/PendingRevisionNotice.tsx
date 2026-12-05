@@ -11,10 +11,6 @@ interface RevisionLine {
   to: string;
 }
 
-/**
- * Shown on a live event while an unverified organiser's edit is waiting.
- * The listing athletes see is the last approved version.
- */
 export default function PendingRevisionNotice({ eventId }: { eventId: string }) {
   const router = useRouter();
   const [revision, setRevision] = useState<{ lines: RevisionLine[] } | null>(null);

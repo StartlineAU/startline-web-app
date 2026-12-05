@@ -82,7 +82,6 @@ describe("POST /api/public/reviews/[organiserId]", () => {
     }));
   });
 
-  // #637: the entry must be the reviewer's own, by the refund rule.
   it("counts an entry linked to the account, or carrying its email, and never the buyer's account", async () => {
     await post();
     const where = mocks.registrationFindFirst.mock.calls[0][0].where;

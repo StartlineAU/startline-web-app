@@ -1,14 +1,7 @@
-/**
- * Browser side of /api/checkout/status (#569). After the athlete confirms the
- * card, the payment is only authorised: the entry is saved and the card
- * captured a moment later on the server. This waits for that outcome instead of
- * assuming the place is secured.
- */
 
 export type EntryOutcome =
   | { state: "confirmed" }
   | { state: "not_confirmed"; charged: boolean; message: string }
-  /** Still waiting when we stopped looking. The athlete is emailed either way. */
   | { state: "timeout" };
 
 export const STILL_CONFIRMING_MESSAGE =
@@ -37,7 +30,6 @@ export async function waitForEntry(
           return { state: "not_confirmed", charged: Boolean(body.charged), message: body.message ?? "" };
         }
       }
-      // pending, a rate limit or a server hiccup: look again shortly.
     } catch {
       if (signal?.aborted) break;
     }

@@ -14,7 +14,6 @@ import { z } from "zod";
 
 const mfaActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("enable") }),
-  // Turning it off is a security downgrade, so it takes the password and a code.
   z.object({
     action: z.literal("disable"),
     password: z.string().min(1).max(256).optional(),
@@ -46,10 +45,8 @@ function stepUpError(error: unknown) {
 export async function POST(req: NextRequest) {
   const session = await getServerSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
-  // Verifying a code and changing a password both take guesses; cap them.
   const limited = await rateLimit(req, { prefix: "user-mfa", limit: 10, windowSeconds: 900, identifier: session.sub });
   if (limited) return limited;
-  // Any change here may change the admin MFA answer; ask Cognito afresh.
   forgetAdminAuthenticator(session.sub);
 
   const parsed = mfaActionSchema.safeParse(await req.json());
@@ -58,17 +55,12 @@ export async function POST(req: NextRequest) {
   }
   const body = parsed.data;
 
-  // Cognito decides whether sign-in asks for a code, so read the real state
-  // rather than the database label: setup needs a password, and turning it off
-  // needs the password and a code while the authenticator app is on.
   const methods = await getSessionSignInMethods(session);
   if (!methods) {
     return NextResponse.json({ error: "Could not read your sign-in methods." }, { status: 503 });
   }
 
   if (body.action === "disable") {
-    // Admin access requires the authenticator app (lib/admin-mfa.ts), so an
-    // admin cannot turn it off here.
     if (session.groups.includes("admins") && methods.mfaRequired) {
       return NextResponse.json(
         { error: "Admin accounts must keep an authenticator app." },
@@ -129,8 +121,6 @@ async function handleAction(
   email: string,
 ) {
   switch (body.action) {
-    // Brings the app's label in line with Cognito after a setup that happened
-    // during sign-in. It records what Cognito says, never more.
     case "enable": {
       await prisma.user.update({
         where: { id: userId },
@@ -140,8 +130,6 @@ async function handleAction(
     }
 
     case "disable": {
-      // The flag alone is only a label: Cognito decides whether sign-in asks
-      // for a code, so it has to be told first.
       const accessToken = await getAccessToken();
       if (!accessToken) return NextResponse.json({ error: "No session." }, { status: 401 });
       await cognito.send(new SetUserMFAPreferenceCommand({
@@ -152,7 +140,6 @@ async function handleAction(
         where: { id: userId },
         data: { mfaEnabled: false },
       });
-      // The codes only open the door this just removed.
       await clearRecoveryCodes(userId);
       await sendAccountSecurityNotice(email, "The authenticator app was turned off for your account.");
       return NextResponse.json({ ok: true });
@@ -183,7 +170,6 @@ async function handleAction(
         where: { id: userId },
         data: { mfaEnabled: true },
       });
-      // Shown once, here. Nothing else can read them back.
       const recoveryCodes = await issueRecoveryCodes(userId);
       return NextResponse.json({ ok: true, recoveryCodes });
     }

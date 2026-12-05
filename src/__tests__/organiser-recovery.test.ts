@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// What an organiser still owes after their event was paid out (#636).
 
 const mocks = vi.hoisted(() => ({
   event: { findMany: vi.fn() },
@@ -71,7 +70,6 @@ describe("summariseRecovery", () => {
     ]);
 
     expect(summary).toMatchObject({ owedCents: 20500, recoveredCents: 5000, outstandingCents: 15500 });
-    // The open dispute owes nothing yet, so it is not listed.
     expect(summary.lines.map((l) => l.adjustmentId)).toEqual(["a", "b", "c"]);
   });
 });

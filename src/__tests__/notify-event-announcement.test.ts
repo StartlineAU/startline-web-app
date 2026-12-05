@@ -45,9 +45,7 @@ describe("notifyEventAnnouncement (#625)", () => {
   it("flags each account with an unread update tied to the announcement, and emails", async () => {
     await expect(notifyEventAnnouncement(input)).resolves.toBe(1);
 
-    // Only confirmed entries are told.
     expect(mocks.registrationFindMany.mock.calls[0][0].where).toEqual({ eventId: "evt-1", status: "CONFIRMED" });
-    // Accounts are matched on the lower-cased address, case-insensitively.
     expect(mocks.userFindMany.mock.calls[0][0].where).toEqual({
       email: { in: ["harper@example.com"], mode: "insensitive" },
     });

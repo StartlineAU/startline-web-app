@@ -14,9 +14,7 @@ export interface CheckInWindowData {
   state: CheckInState;
   opensAt: string | null;
   closesAt: string | null;
-  /** The organiser opened check-in earlier than the default. */
   custom: boolean;
-  /** Minutes before the start that check-in opens. It moves with the event. */
   leadMinutes: number;
 }
 
@@ -39,7 +37,6 @@ const OPTIONS: SelectOption[] = [
 
 const CUSTOM = "custom";
 
-/** "3 days", "5 hours", "90 minutes": a lead that isn't one of the presets. */
 export function formatLead(minutes: number): string {
   const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   if (minutes >= 24 * 60 && minutes % (24 * 60) === 0) return unit(minutes / (24 * 60), "day");
@@ -48,11 +45,6 @@ export function formatLead(minutes: number): string {
   return unit(minutes, "minute");
 }
 
-/**
- * The menu, with the lead in force selected. "Now" is stored as the lead from
- * that moment to the start, so it shows as its own length afterwards: if the
- * event moves, so does check-in, and "Now" would no longer be true.
- */
 function menu(checkIn: CheckInWindowData): { value: string; options: SelectOption[] } {
   const lead = checkIn.custom ? checkIn.leadMinutes : CHECK_IN_OPENS_MINUTES_BEFORE;
   if ((CHECK_IN_LEAD_OPTIONS as readonly number[]).includes(lead)) {
@@ -64,12 +56,6 @@ function menu(checkIn: CheckInWindowData): { value: string; options: SelectOptio
   };
 }
 
-/**
- * Lets the organiser open athlete check-in earlier than the default hour
- * before start (#543). It can only move the opening earlier; the default is
- * the latest it can be. The choice is a lead before the start, so moving the
- * event moves check-in with it.
- */
 export default function CheckInOpeningCard({
   eventId,
   timeZone,

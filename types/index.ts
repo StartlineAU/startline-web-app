@@ -31,7 +31,6 @@ export interface TicketDrop {
   qty?: number;
   closes?: string;
   startTime?: string;
-  /** Team ticket: members per team. `price` is per person. */
   teamSize?: number;
 }
 
@@ -44,7 +43,6 @@ export interface UserEvent {
   endDate?: string;
   time: string;
   endTime?: string;
-  /** Persisted lifecycle status. Public discovery never includes ended events. */
   status?: "DRAFT" | "PENDING" | "APPROVED" | "IN_PROGRESS" | "REJECTED" | "ARCHIVED" | "CANCELLED";
   timeZone?: string;
   startsAtUtc?: string | null;
@@ -66,7 +64,6 @@ export interface UserEvent {
   refundPolicy?: string;
   refundTiers?: unknown;
   image: string;
-  /** CSS object-position for `image`: the part of the cover the organiser chose to keep (#586). */
   coverPosition?: string | null;
   registrationUrl: string | null;
   registrationType: string;
@@ -179,6 +176,3 @@ export const DATE_RANGE_OPTIONS = [
   { value: "next-3",     label: "Next 3 Months" },
   { value: "all",        label: "All Upcoming" },
 ] as const;
-
-// backward compat for utils.ts
-

@@ -1,10 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-// Middleware verifies the Cognito access token before it will let anyone past
-// the waitlist. The keys never change in a test, so the verifier is replaced
-// with one that returns whatever payload the case needs — including throwing,
-// which is what a stale or tampered token does.
 const { jwtVerify } = vi.hoisted(() => ({ jwtVerify: vi.fn() }));
 
 vi.mock("jose", () => ({
@@ -43,7 +39,6 @@ function request(
   return new NextRequest(new URL(`https://${host}${path}`), { headers });
 }
 
-/** A rewrite response carries the destination in this header. */
 function rewriteTarget(res: Response): string | null {
   return res.headers.get("x-middleware-rewrite");
 }
@@ -147,7 +142,6 @@ describe("athlete host in waitlist mode", () => {
       const res = await middleware(request(path));
       expect(passedThrough(res), path).toBe(true);
     }
-    // Not verified: an anonymous caller never reaches Cognito.
     expect(jwtVerify).not.toHaveBeenCalled();
   });
 });

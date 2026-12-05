@@ -3,9 +3,6 @@
 import { useEffect } from "react";
 import { reportClientError } from "@/lib/report-client-error";
 
-// Replaces the root layout when the layout itself throws, so nothing from it
-// (stylesheet, fonts) can be relied on. Inline styles only, kept to the
-// design system's dark ink and signal green.
 export default function GlobalError({
   error,
   reset,

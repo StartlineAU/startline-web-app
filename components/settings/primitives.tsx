@@ -58,8 +58,6 @@ export function Switch({
   );
 }
 
-// The right-hand pane: a heading, a scrolling body and, for forms, a footer
-// that stays put while the body scrolls.
 export function SectionShell({
   title, description, children, footer,
 }: { title: string; description?: string; children: React.ReactNode; footer?: React.ReactNode }) {

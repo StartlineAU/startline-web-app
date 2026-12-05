@@ -21,11 +21,9 @@ const schema = z.object({
   eventName: z.string().trim().max(200).optional(),
   eventDate: z.string().trim().max(20).optional(),
   eventId: z.string().trim().max(80).optional(),
-  /** The entry to refund. Needs the athlete or buyer signed in, or `refundToken` (#492). */
   registrationId: z.string().trim().min(1).max(80).optional(),
   reason: z.string().trim().min(1).max(5000),
   turnstileToken: z.string().max(4000).optional(),
-  /** From a confirmation email's "Request a refund" link. Proves the entry on its own. */
   refundToken: z.string().max(600).optional(),
 });
 
@@ -38,11 +36,6 @@ const DUE_FORMAT = new Intl.DateTimeFormat("en-AU", {
   timeZone: "Australia/Sydney",
 });
 
-/**
- * The entry being refunded, if the caller may ask for it: the athlete or the
- * buyer, signed in (lib/own-entry.ts), or anyone holding the confirmation
- * email's refund link for exactly this entry.
- */
 async function loadRefundableEntry(
   id: string,
   session: { sub: string; email: string } | null,
@@ -78,14 +71,9 @@ export async function POST(request: NextRequest) {
   const { name, email, requestType, eventName, eventDate, reason, refundToken } = parsed.data;
   const session = await getUserSession().catch(() => null);
 
-  // A confirmation email's link stands for one entry, and proves it on its own
-  // for an athlete whose sign-in address is not the one they were entered under.
   const linked = refundToken ? await refundLinkEntry(refundToken) : null;
   const registrationId = parsed.data.registrationId ?? linked?.registrationId;
 
-  // Every refund is for one entry (#492, #614). The entry decides the event,
-  // and the policy quote is taken now, so the organiser decides on a number the
-  // athlete has already been shown.
   if (requestType === "refund" && !registrationId) {
     if (refundToken) {
       return NextResponse.json(
@@ -100,7 +88,6 @@ export async function POST(request: NextRequest) {
     : null;
   if (requestType === "refund") {
     if (!entry) {
-      // A link that no longer verifies is reported as such, not as a missing sign-in.
       if (refundToken && !linked && !session) {
         return NextResponse.json(
           { error: "That refund link no longer matches its entry. Sign in and choose the entry instead." },
@@ -114,9 +101,6 @@ export async function POST(request: NextRequest) {
           )
         : NextResponse.json({ error: "Sign in to request a refund." }, { status: 401 });
     }
-    // Nothing to decide: a cancelled event refunds everyone in full on its own.
-    // Checked before the entry's status, which the cancellation has already
-    // moved to REFUNDED when its refund went through.
     if (entry.event.status === "CANCELLED") {
       return NextResponse.json(
         { error: "This event was cancelled. Everything you paid, booking fee included, is being refunded to your original payment method automatically." },
@@ -138,17 +122,12 @@ export async function POST(request: NextRequest) {
         { status: 409 },
       );
     }
-    // Once the event is over the organiser may already have been paid out, so
-    // a late claim is handled by Startline staff, not raised as a request the
-    // organiser decides (lib/refund-policy.ts, `eventHasEnded`).
     if (eventHasEnded(entry.event)) {
       return NextResponse.json(
         { error: "This event has finished, so it can't be refunded here. If it didn't go ahead as advertised, contact Startline through the Contact page." },
         { status: 409 },
       );
     }
-    // Paid, but not through Stripe: approving would release the place and
-    // report a $0 refund. Those are matched and refunded by hand.
     if (!entry.stripePaymentIntentId) {
       return NextResponse.json(
         { error: "This entry was not paid online, so it cannot be refunded here. Contact Startline through the Contact page." },
@@ -158,7 +137,6 @@ export async function POST(request: NextRequest) {
   }
   const eventId = entry?.eventId ?? parsed.data.eventId;
 
-  // Resolve the event when the athlete picked one, so the right organisation sees it.
   const event = eventId
     ? await prisma.event.findUnique({
         where: { id: eventId },
@@ -174,15 +152,8 @@ export async function POST(request: NextRequest) {
       })
     : null;
 
-  // No 24-hour block here. Inside the cutoff the change-of-mind quote is zero
-  // (changeOfMindQuote), but the athlete can still ask: a changed or undelivered
-  // event is owed a refund under the Australian Consumer Law whenever it is
-  // raised, and the organiser can still choose goodwill.
 
   const eventTitle = event?.title ?? eventName ?? "";
-  // A request made through an email link is recorded against the entry's own
-  // address, so staff can find the entry and replies go to the inbox the link
-  // proved.
   const ticketEmail = linked && entry?.id === linked.registrationId ? linked.athleteEmail : email;
   const ticketData = {
     name,
@@ -207,9 +178,6 @@ export async function POST(request: NextRequest) {
       startsAtUtc: event.startsAtUtc,
     });
     quote = q;
-    // The entry is held for the request, and drops out of the payout until it
-    // is decided. Conditional on CONFIRMED, so a second tab or a refund issued
-    // in between does not get a second ticket.
     const created = await prisma.$transaction(async (tx) => {
       const claimed = await tx.registration.updateMany({
         where: { id: entry.id, status: "CONFIRMED" },
@@ -255,7 +223,6 @@ export async function POST(request: NextRequest) {
 
   const sends: Promise<void>[] = [];
   if (requestType === "refund") {
-    // The athlete hears that it arrived and what happens next.
     sends.push(sendRefundDecisionEmail(ticketEmail, {
       outcome: "requested",
       athleteName: entry?.athleteName ?? name,

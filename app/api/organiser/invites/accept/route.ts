@@ -11,14 +11,6 @@ const acceptSchema = z.object({ token: z.string().min(1).max(200) });
 class InviteRaceError extends Error {}
 class AlreadyClaimedError extends Error {}
 
-// POST /api/organiser/invites/accept
-// Body: { token }. Makes the signed-in account a member of the inviting
-// organisation with the invitation's role, if it was sent to that account's
-// address. A MANAGER invitation comes from an Owner. An OWNER invitation is an
-// admin's invitation to claim an organisation nobody owns yet
-// (lib/organiser-claim.ts), and is refused once it has an Owner. The
-// session's email is the account's verified address (lib/user-session.ts), so
-// holding the link is not enough to join as someone else.
 export async function POST(req: NextRequest) {
   const session = await getUserSession();
   if (!session) return NextResponse.json({ error: "Sign in to accept this invitation." }, { status: 401 });
@@ -66,8 +58,6 @@ export async function POST(req: NextRequest) {
     if (!check.allowed) return NextResponse.json({ error: check.reason }, { status: 409 });
 
     await prisma.$transaction(async (tx) => {
-      // Claim the invitation first, so two tabs accepting at once make one
-      // membership.
       const claimed = await tx.organiserInvite.updateMany({
         where: { id: invite.id, acceptedAt: null },
         data: { acceptedAt: new Date() },
@@ -75,14 +65,11 @@ export async function POST(req: NextRequest) {
       if (claimed.count !== 1) throw new InviteRaceError();
 
       if (invite.role === "OWNER") {
-        // Clearing the flag is the claim itself: only one acceptance can flip
-        // it, and none can once the organisation has been handed over.
         const handedOver = await tx.organiser.updateMany({
           where: { id: invite.organiserId, pendingClaim: true, members: { none: { role: "OWNER" } } },
           data: { pendingClaim: false },
         });
         if (handedOver.count !== 1) throw new AlreadyClaimedError();
-        // Other links to claim it stop working.
         await tx.organiserInvite.deleteMany({
           where: { organiserId: invite.organiserId, role: "OWNER", acceptedAt: null, id: { not: invite.id } },
         });

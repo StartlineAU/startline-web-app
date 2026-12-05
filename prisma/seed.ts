@@ -1,8 +1,5 @@
 import "dotenv/config";
 import { config as loadEnvLocal } from "dotenv";
-// Next.js loads `.env.local` (gitignored, holds the staging Cognito pool + any
-// local overrides) with higher precedence than `.env`. Mirror that here so
-// `prisma db seed` reaches the same staging auth pool the app uses.
 loadEnvLocal({ path: ".env.local", override: true });
 import { randomBytes } from "crypto";
 import { PrismaClient } from "@prisma/client";
@@ -29,21 +26,8 @@ function seedCoords(city: string, state: string, coords?: [number, number]) {
   return { latitude, longitude };
 }
 
-// Tier close dates are relative to seed time so the seeded catalogue stays
-// valid (open/closed tiers) no matter when the seed is (re)run.
-/**
- * The day the fixture dates below were written against. Every absolute date in
- * this file is a date "as at" this day, and seedDate shifts it by however long
- * ago that was.
- *
- * Without the shift the fixtures rot: a seed written with an event ten days out
- * eventually seeds it in the past, the lifecycle worker archives it, and every
- * test that registers for it or looks for it in the listing fails for reasons
- * that have nothing to do with the code (#338).
- */
 const SEED_REFERENCE_DAY = "2026-09-10";
 
-/** A fixture date, moved forward by the seed file's age. */
 function seedDate(planned: string): string {
   const day = 86_400_000;
   const drift = Math.floor((Date.now() - Date.parse(`${SEED_REFERENCE_DAY}T00:00:00Z`)) / day);
@@ -60,14 +44,6 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
-/**
- * Slug lookup using this seed's Prisma client.
- *
- * Do not import uniqueSlug from lib/slugs here: it pulls in lib/prisma, whose
- * client is constructed while ESM evaluates static imports — before
- * loadEnvLocal() below has supplied DATABASE_URL. The resulting client tried to
- * authenticate without a password and broke the seed partway through.
- */
 async function uniqueSlug(title: string): Promise<string> {
   const base = slugify(title);
   const existing = await prisma.event.findMany({
@@ -88,24 +64,14 @@ const region       = process.env.NEXT_PUBLIC_AWS_REGION ?? "ap-southeast-2";
 const userPoolId   = process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID ?? "";
 const userPoolName = userPoolId.split("_").pop() ?? "unknown";
 
-// The seed only creates users, sets their password and adds the admin to the
-// `admins` group in a Cognito pool named here (comma-separated pool ids). Your
-// own development pool belongs on the list; the shared staging pool and the
-// production pool never do. Against any other pool the seed only reads the
-// existing users' subs, so a reseed can no longer recreate a known admin login
-// on a shared pool or reset a password someone rotated.
 const cognitoWritePools = (process.env.SEED_COGNITO_WRITE_POOLS ?? "")
   .split(",")
   .map((pool) => pool.trim())
   .filter(Boolean);
 const mayWriteCognito = Boolean(userPoolId) && cognitoWritePools.includes(userPoolId);
 
-// Never a constant in this public repository. SEED_PASSWORD keeps it stable
-// across reseeds of your own pool; otherwise each run makes a new one and
-// prints it.
 function seedPassword(): string {
   if (process.env.SEED_PASSWORD) return process.env.SEED_PASSWORD;
-  // Cognito's policy wants upper, lower, a digit and a symbol.
   return `Sl-${randomBytes(12).toString("base64url")}9a!`;
 }
 const PASSWORD = seedPassword();
@@ -119,20 +85,15 @@ type SeedUser = {
 };
 
 const SEED_USERS: SeedUser[] = [
-  // Core test identities — emails are relied on by e2e + auth bypass, don't change
   { email: "marcus.stirling@startline.test",       isAdmin: true,  displayName: "Marcus Stirling" },
   { email: "sarah.mitchell@startline.test",    isAdmin: false, displayName: "Sarah Mitchell" },
   { email: "jade.nguyen@startline.test",         isAdmin: false, displayName: "Jade Nguyen" },
   { email: "tom.whitfield@startline.test",       isAdmin: false, displayName: "Tom Whitfield" },
-  // Apex Endurance Events co-managers
   { email: "jack.obrien@startline.test",  isAdmin: false, displayName: "Jack O'Brien" },
   { email: "priya.sharma@startline.test", isAdmin: false, displayName: "Priya Sharma" },
-  // Coastal Fitness Collective co-managers
   { email: "liam.oconnor@startline.test", isAdmin: false, displayName: "Liam O'Connor" },
   { email: "chloe.bennett@startline.test", isAdmin: false, displayName: "Chloe Bennett" },
-  // Manager on both Apex and Coastal
   { email: "avery.quinn@startline.test", isAdmin: false, displayName: "Avery Quinn" },
-  // Regular athletes (no organiser membership)
   { email: "harper.jones@startline.test",  isAdmin: false, displayName: "Harper Jones" },
   { email: "mateo.silva@startline.test",   isAdmin: false, displayName: "Mateo Silva" },
   { email: "aria.kapoor@startline.test",   isAdmin: false, displayName: "Aria Kapoor" },
@@ -141,7 +102,6 @@ const SEED_USERS: SeedUser[] = [
   { email: "lucas.tan@startline.test",     isAdmin: false, displayName: "Lucas Tan" },
 ];
 
-// Deterministic profile photos for each seed user (Unsplash portraits).
 const PROFILE_PICS: Record<string, string> = {
   "marcus.stirling@startline.test":  "https://images.unsplash.com/photo-1560250097-0b93528c311a?w=200&q=80",
   "sarah.mitchell@startline.test":   "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&q=80",
@@ -160,12 +120,9 @@ const PROFILE_PICS: Record<string, string> = {
   "lucas.tan@startline.test":        "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=200&q=80",
 };
 
-// Disciplines the site lists (#536). Seed events keep their original sport for
-// photos and copy, but are stored under a supported discipline.
 const SUPPORTED_DISCIPLINES = new Set(["running", "run_club", "functional_fitness", "other"]);
 const seedDiscipline = (d: string) => (SUPPORTED_DISCIPLINES.has(d) ? d : "other");
 
-// Discipline-appropriate cover photos for events that don't have one set.
 const DISCIPLINE_COVERS: Record<string, string> = {
   running:   "https://images.unsplash.com/photo-1552674605-db6ffd4facb5?w=1200&q=80",
   run_club:  "https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=1200&q=80",
@@ -177,7 +134,6 @@ const DISCIPLINE_COVERS: Record<string, string> = {
   functional_fitness: "https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=1200&q=80",
 };
 
-// Photo galleries per discipline (reused across events).
 const DISCIPLINE_PHOTOS: Record<string, string[]> = {
   running:   ["https://images.unsplash.com/photo-1552674605-db6ffd4facb5?w=1200&q=80", "https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=1200&q=80", "https://images.unsplash.com/photo-1452626038306-9aae5e071dd3?w=1200&q=80"],
   cycling:   ["https://images.unsplash.com/photo-1541625602330-2277a4c46182?w=1200&q=80", "https://images.unsplash.com/photo-1511994298241-608e28f14fde?w=1200&q=80", "https://images.unsplash.com/photo-1534787238916-9ba6764efd4f?w=1200&q=80"],
@@ -188,9 +144,6 @@ const DISCIPLINE_PHOTOS: Record<string, string[]> = {
   functional_fitness: ["https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=1200&q=80", "https://images.unsplash.com/photo-1517836357463-d25dfeac3438?w=1200&q=80", "https://images.unsplash.com/photo-1541534741688-6078c6bfb5c5?w=1200&q=80"],
 };
 
-// Emails removed from SEED_USERS over time — cleaned out of Cognito on reseed so
-// the pool doesn't accumulate stale accounts (AGENTS.md: "old Cognito users not
-// auto-removed"). Best-effort: missing users are ignored.
 const LEGACY_SEED_EMAILS = [
   "alex.turner@startline.test",
   "emma.reid@startline.test",
@@ -198,14 +151,12 @@ const LEGACY_SEED_EMAILS = [
   "zoe.anderson@startline.test",
   "riley.smith@startline.test",
   "isla.murphy@startline.test",
-  // Core identities were renamed to name-based emails (issue #109)
   "admin@startline.test",
   "organiser@startline.test",
   "user@startline.test",
   "member@startline.test",
 ];
 
-// Who manages each organiser. Keyed by the creator's email.
 const MEMBER_ROSTER: Record<string, { email: string; role: "OWNER" | "MANAGER" }[]> = {
   "sarah.mitchell@startline.test": [
     { email: "sarah.mitchell@startline.test",    role: "OWNER" },
@@ -251,9 +202,6 @@ async function ensureCognitoUsers(): Promise<void> {
         Username: user.email,
         GroupName: "admins",
       }));
-      // Usually fails for a new user, who has no authenticator app yet. That is
-      // not a hole: admin access requires one (lib/admin-mfa.ts), and the admin
-      // login sets it up on first sign-in.
       try {
         await cognito.send(new AdminSetUserMFAPreferenceCommand({
           UserPoolId: userPoolId,
@@ -268,9 +216,6 @@ async function ensureCognitoUsers(): Promise<void> {
   console.log(`  Cognito: ${created} created, ${SEED_USERS.length - created} already existed`);
 }
 
-// Deletes Cognito accounts for emails that were removed from SEED_USERS, so the
-// pool doesn't keep stale seed identities (AGENTS.md: old Cognito users not
-// auto-removed). Best-effort — missing users are ignored.
 async function removeLegacyCognitoUsers(): Promise<void> {
   for (const email of LEGACY_SEED_EMAILS) {
     try {
@@ -314,9 +259,6 @@ async function fetchCognitoSubs(): Promise<{
   return { subsByEmail, adminSubs };
 }
 
-// Hosts the seed is allowed to truncate without being asked twice. Everything
-// else — RDS, or anything reached through a tunnel — is treated as somebody's
-// real data.
 const LOCAL_DB_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "host.docker.internal", "db", "postgres"]);
 
 function databaseHost(): string {
@@ -328,15 +270,7 @@ function databaseHost(): string {
   }
 }
 
-// The seed truncates users, organisers, events and registrations before it
-// writes, and in a pool listed in SEED_COGNITO_WRITE_POOLS it creates 15
-// Cognito accounts that all share PASSWORD — one of
-// them in the `admins` group. Running it against a deployed environment wipes
-// real accounts and leaves signed-in browsers holding a valid Cognito session
-// with no matching user row, which is what turned "publish event" into a 401
-// (issue #302). Remote targets therefore need an explicit ALLOW_REMOTE_SEED.
 function assertSeedTargetIsSafe(): void {
-  // Production is never seeded, whatever else is set.
   if (process.env.ENV === "prod" || process.env.NODE_ENV === "production") {
     throw new Error("Refusing to seed: this is a production environment (ENV=prod or NODE_ENV=production).");
   }
@@ -370,8 +304,6 @@ async function main() {
 
   assertSeedTargetIsSafe();
 
-  // CI (e2e) uses the __e2e_bypass cookie keyed on mock subs — never touch
-  // Cognito there.
   const forceMockSubs = process.env.CI === "true";
 
   if (!userPoolId) {
@@ -390,9 +322,6 @@ async function main() {
   }
 
   let subsByEmail: Record<string, string> = {};
-  // CI (e2e) runs against a real DB but uses the __e2e_bypass cookie, whose
-  // identities are keyed on the mock `dev-bypass-*` subs. Force mock subs in
-  // CI so the bypass users exist locally; only contact Cognito otherwise.
   if (userPoolId && !forceMockSubs) {
     try {
       const result = await fetchCognitoSubs();
@@ -401,12 +330,9 @@ async function main() {
       console.warn("  Fetching Cognito subs skipped:", (e as Error).message?.split("\n")[0]);
     }
   }
-  // When Cognito isn't reachable, use mock subs so seed still populates the DB
   if (Object.keys(subsByEmail).length === 0) {
     console.warn("  Using mock Cognito subs (no real Cognito pool reachable)");
     subsByEmail = {};
-    // e2e bypass identities are keyed on these subs in lib/amplify-server.ts —
-    // keep them stable regardless of the user's email address.
     const CORE_MOCK_SUBS: Record<string, string> = {
       "marcus.stirling@startline.test": "dev-bypass-admin",
       "sarah.mitchell@startline.test":  "dev-bypass-organiser",
@@ -422,8 +348,6 @@ async function main() {
 
   await prisma.adminAuditLog.deleteMany();
   await prisma.registration.deleteMany();
-  // Payout records no longer cascade from their event (RESTRICT), so they go
-  // before the events. Attempts cascade from their operation.
   await prisma.payoutOperation.deleteMany();
   await prisma.savedEvent.deleteMany();
   await prisma.organiserFollow.deleteMany();
@@ -438,7 +362,6 @@ async function main() {
   await prisma.organiser.deleteMany();
   console.log("  Cleared existing data");
 
-  // ── Admin ────────────────────────────────────────────────────────────
   const adminRecords: { id: string; email: string; name: string | null }[] = [];
   for (const user of SEED_USERS) {
     if (!user.isAdmin) continue;
@@ -451,7 +374,6 @@ async function main() {
   }
   console.log(`  Admins: ${adminRecords.length}`);
 
-  // ── Users ────────────────────────────────────────────────────────
   const userBySub: Record<string, string> = {};
   for (const user of SEED_USERS) {
     const sub = subsByEmail[user.email];
@@ -495,7 +417,6 @@ async function main() {
   }
   console.log(`  Users: ${SEED_USERS.length}`);
 
-  // ── Organiser ────────────────────────────────────────────────────────
   const orgSub = subsByEmail["sarah.mitchell@startline.test"];
   let orgRecord: { id: string; email: string; orgName: string | null } | null = null;
 
@@ -512,7 +433,6 @@ async function main() {
           contactName: "Test Organiser",
           contactEmail: "sarah.mitchell@startline.test",
           phone: "+61 400 000 000",
-          // Shows the Instagram row locally. Coastal has none, for the empty case.
           instagram: "apexendurance.test",
           abn: "51 824 753 556",
           bio: "Melbourne-based crew behind The Apex Throwdown and the Hybrid Hustle Series. We've been putting on functional fitness and endurance events across Victoria since 2019 — athlete-first programming, tight heat schedules, and a finish-line party worth staying for.",
@@ -521,7 +441,6 @@ async function main() {
           photos: [],
         },
       });
-      // Apex roster (includes creator as OWNER) — issue #109
       for (const m of MEMBER_ROSTER["sarah.mitchell@startline.test"]) {
         const memberUserId = userBySub[subsByEmail[m.email]];
         if (!memberUserId) continue;
@@ -545,8 +464,6 @@ async function main() {
     return;
   }
 
-  // Second organiser — links to the plain jade.nguyen@startline.test account so we
-  // have more than one organiser to browse. No new Cognito user needed.
   const coastalUserId = userBySub[subsByEmail["jade.nguyen@startline.test"]];
   let coastalOrg: { id: string } | null = null;
   if (coastalUserId) {
@@ -568,7 +485,6 @@ async function main() {
       },
     });
     coastalOrg = { id: coastalRecord.id };
-    // Coastal roster (includes creator as OWNER) — issue #109
     for (const m of MEMBER_ROSTER["jade.nguyen@startline.test"]) {
       const memberUserId = userBySub[subsByEmail[m.email]];
       if (!memberUserId) continue;
@@ -583,15 +499,10 @@ async function main() {
 
   const platformFeeCents = (amountCents: number) =>
     Math.round(amountCents * 0.0395) + 145;
-  // Seeded entries are athlete-pays single-ticket orders, so Stripe's fee is
-  // estimated on ticket + booking fee, as checkout would (#470).
   const stripeFeeCents = (amountCents: number) =>
     estimateStripeFeeCents(amountCents + platformFeeCents(amountCents));
 
-  // ── Events ───────────────────────────────────────────────────────────
 
-  // Fully populated example event — exercises every field the listing wizard
-  // collects, so the public event page can be reviewed with realistic data.
   const apexThrowdown = {
     status: "APPROVED" as const,
     title: "The Apex Throwdown 2026",
@@ -625,7 +536,6 @@ async function main() {
       { label: "General",    price: "115", closes: isoDaysFromNow(-30),  startTime: "",      qty: 150 },
       { label: "Late Entry", price: "135", closes: isoDaysFromNow(14),   startTime: "09:00", qty: 90  },
     ],
-    // Organiser-built start waves (heats) banded by estimated finish time.
     startWaves: [
       { id: "sw-a", label: "Wave A", startTime: "07:30", capacity: null, finishMin: null, finishMax: 50, genders: [], ageMin: null, ageMax: null },
       { id: "sw-b", label: "Wave B", startTime: "07:45", capacity: null, finishMin: 51, finishMax: 75, genders: [], ageMin: null, ageMax: null },
@@ -655,9 +565,6 @@ async function main() {
     create: { id: "seed-event-001", slug: await uniqueSlug(apexThrowdown.title), organiserId: org.id, ...apexThrowdown, ...apexTimes },
   });
 
-  // Mirror the event's JSON start waves into the StartWave table — the new source
-  // of truth. Idempotent via the (eventId, label) unique key. Registrations below
-  // link to these by id as well as carrying the denormalised label.
   const startWaveIdByLabel: Record<string, string> = {};
   for (let i = 0; i < apexThrowdown.startWaves.length; i++) {
     const w = apexThrowdown.startWaves[i];
@@ -752,7 +659,6 @@ async function main() {
     { id: "seed-event-026", status: "APPROVED" as const, title: "Spartan Trifecta Weekend",      discipline: "hybrid",    eventDate: seedDate("2026-11-28"), startTime: "06:00", endTime: "17:00", venue: "Sunningdale Trails",              city: "Canberra", state: "act", org: "coastal", format: "individual", level: "open",  categories: ["Sprint", "Super", "Beast", "Ultra"], cap: 3000, waves: [{ label: "Sprint", price: "110" }, { label: "Beast", price: "180" }, { label: "Trifecta Pass", price: "320" }], description: "A full Spartan weekend across the Canberra trails." },
     { id: "seed-event-027", status: "APPROVED" as const, title: "Tough Mudder Sydney",          discipline: "hybrid",    eventDate: seedDate("2026-07-18"), startTime: "08:00", endTime: "16:00", venue: "Penrith Whitewater Stadium",      city: "Sydney",   state: "nsw", org: "coastal", format: "both", level: "open",  categories: ["Classic", "Team"], cap: 4000, waves: [{ label: "Classic", price: "130" }, { label: "Team (4+)", price: "110" }], description: "The iconic mud run with 25+ obstacles at Penrith Whitewater." },
 
-    // Apex Endurance — previous events (past dates for the organiser archive carousel)
     { id: "seed-event-040", status: "APPROVED" as const, title: "The Apex Throwdown 2025",       discipline: "crossfit",  eventDate: seedDate("2025-08-16"), startTime: "07:30", endTime: "17:00", venue: "Melbourne Sports & Aquatic Centre", city: "Melbourne", state: "vic", coords: [-37.8686, 144.9686] as [number, number], format: "individual", level: "open", categories: ["Scaled", "RX", "Elite"], cap: 400, waves: [{ label: "Early Bird", price: "95" }, { label: "General", price: "115" }], description: "The third edition of Victoria's premier functional fitness competition.", coverImageUrl: "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=1200&q=80" },
     { id: "seed-event-041", status: "APPROVED" as const, title: "Hybrid Hustle Series — Round 1", discipline: "hybrid",   eventDate: seedDate("2025-11-08"), startTime: "08:00", endTime: "14:00", venue: "Kokoda Track Memorial Walkway", city: "Scoresby", state: "vic", format: "individual", level: "open", categories: ["Open Male", "Open Female"], cap: 150, waves: [{ label: "General Entry", price: "75" }], description: "Season opener for the Hybrid Hustle Series through the Dandenongs.", coverImageUrl: "https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=1200&q=80" },
     { id: "seed-event-042", status: "APPROVED" as const, title: "Hybrid Hustle Series — Round 2", discipline: "hybrid",   eventDate: seedDate("2026-02-14"), startTime: "08:00", endTime: "14:00", venue: "You Yangs Regional Park", city: "Little River", state: "vic", format: "individual", level: "open", categories: ["Open Male", "Open Female", "Masters 40+"], cap: 180, waves: [{ label: "General Entry", price: "80" }], description: "Round 2 pushed athletes through the You Yangs trails and granite climbs.", coverImageUrl: "https://images.unsplash.com/photo-1552674605-db6ffd4facb5?w=1200&q=80" },
@@ -773,8 +679,6 @@ async function main() {
         ...eventTimeData({ eventDate: e.eventDate, startTime: e.startTime, endTime: e.endTime, state: e.state }),
         venue: e.venue, city: e.city, state: e.state, ...seedCoords(e.city, e.state, "coords" in e ? e.coords : undefined), format: e.format, level: e.level, categories: e.categories,
         cap: e.cap, waves: e.waves, registrationType: "startline", feeStructure: "athlete",
-        // Bulk events share the default policy so every seeded event quotes the
-        // athlete a real refund amount rather than falling through to nothing.
         refundTiers: DEFAULT_REFUND_TIERS,
         coverImageUrl: "coverImageUrl" in e && e.coverImageUrl
           ? e.coverImageUrl
@@ -787,7 +691,6 @@ async function main() {
 
   console.log(`  Events: ${4 + seedEvents.length} (including 1 pending, 1 draft, 1 rejected, 6 past Apex events)`);
 
-  // ── Reviews ──────────────────────────────────────────────────────────
 
   await prisma.review.upsert({
     where:  { id: "seed-review-001" },
@@ -849,7 +752,6 @@ async function main() {
   }
   console.log(`  Reviews: ${2 + extraReviews.length}`);
 
-  // A couple of reviews for the coastal organiser so its rating populates.
   if (coastalOrg) {
     const coastalEvent = await prisma.event.findUnique({ where: { id: "seed-event-017" }, select: { id: true, title: true } });
     const coastalReviews = [
@@ -876,7 +778,6 @@ async function main() {
     }
   }
 
-  // ── Registrations ────────────────────────────────────────────────────
 
   const athleteNames = [
     "Alex Turner", "Bree Collins", "Cameron Nguyen", "Dana Wilson",
@@ -896,11 +797,9 @@ async function main() {
     const wave = waveOptions[i % waveOptions.length];
     const amountCents = wave.price * 100;
     const email = name.toLowerCase().replace(/[^a-z]+/g, ".") + "@example.com";
-    // Demo pace/age/gender data so organisers can try sorting athletes into waves.
-    const estimatedFinishMinutes = 32 + i * 6; // 32, 38, 44 … a clean spread
+    const estimatedFinishMinutes = 32 + i * 6;
     const gender = ["Male", "Female", "Non-binary"][i % 3];
     const dateOfBirth = `${1980 + ((i * 3) % 30)}-06-15`;
-    // Start wave banded by finish time (matches the seeded startWaves conditions).
     const startWaveLabel =
       estimatedFinishMinutes <= 50 ? "Wave A" : estimatedFinishMinutes <= 75 ? "Wave B" : "Wave C";
 
@@ -960,10 +859,6 @@ async function main() {
   }
   console.log(`  Registrations: ${regCount}`);
 
-  // ── Seeded-user race history ────────────────────────────────────────────
-  // jade.nguyen@startline.test gets a spread of completed events (different
-  // disciplines + states) so the profile KStats and timeline have data.
-  // marcus.stirling@startline.test gets a couple so an admin account has history too.
   const userSeedId = userBySub[subsByEmail["jade.nguyen@startline.test"] ?? ""];
   const adminSeedId = userBySub[subsByEmail["marcus.stirling@startline.test"] ?? ""];
   const organiserSeedId = userBySub[subsByEmail["sarah.mitchell@startline.test"] ?? ""];
@@ -981,15 +876,11 @@ async function main() {
     { id: "seed-history-user-004", userId: userSeedId, eventId: "seed-event-022", resultPlacement: "24th", resultTime: null },
     { id: "seed-history-user-005", userId: userSeedId, eventId: "seed-event-006", resultPlacement: "157th", resultTime: "04:28:51" },
     { id: "seed-history-user-006", userId: userSeedId, eventId: "seed-event-024", resultPlacement: "19th", resultTime: null },
-    // On the Apex Throwdown board so the race-management e2e can enter a result
-    // for a profile-linked athlete and assert it renders on her public profile.
     { id: "seed-history-user-007", userId: userSeedId, eventId: "seed-event-001", resultPlacement: null, resultTime: null },
     { id: "seed-history-admin-001", userId: adminSeedId, eventId: "seed-event-041", resultPlacement: "3rd", resultTime: "01:23:40" },
     { id: "seed-history-admin-002", userId: adminSeedId, eventId: "seed-event-043", resultPlacement: "DNF", resultTime: null },
     { id: "seed-history-organiser-001", userId: organiserSeedId, eventId: "seed-event-040", resultPlacement: "5th", resultTime: "02:01:12" },
     { id: "seed-history-organiser-002", userId: organiserSeedId, eventId: "seed-event-044", resultPlacement: "2nd", resultTime: "00:39:58" },
-    // Upcoming and unraced, so the athlete-side refund-request flow has something
-    // it is actually allowed to act on (past events can no longer be refunded).
     { id: "seed-history-organiser-003", userId: organiserSeedId, eventId: "seed-event-005", resultPlacement: null, resultTime: null },
   ];
 
@@ -1004,7 +895,6 @@ async function main() {
       create: {
         id: h.id,
         userId: h.userId,
-        // The account's own race, so it shows on their profile (#592).
         athleteUserId: h.userId,
         eventId: h.eventId,
         organiserId: owner,
@@ -1019,7 +909,6 @@ async function main() {
         platformFeeCents: 0,
         feeStructure: "athlete",
         status: "CONFIRMED",
-        // Race-management result fields (public profile table)
         resultTime: h.resultTime ?? null,
         resultPlacement: h.resultPlacement ?? null,
         resultDistance: "5K",
@@ -1029,9 +918,6 @@ async function main() {
   }
   if (historyCount > 0) console.log(`  Seeded-user race history: ${historyCount}`);
 
-  // ── Athlete race history (new regular users) ─────────────────────────────
-  // Give the extra athletes a couple of completed races each so their
-  // profile KStats / timeline aren't empty.
   const athleteHistory: { email: string; eventId: string; resultPlacement: string; resultTime: string | null }[] = [
     { email: "harper.jones@startline.test",  eventId: "seed-event-005", resultPlacement: "43rd",  resultTime: "00:48:22" },
     { email: "harper.jones@startline.test",  eventId: "seed-event-010", resultPlacement: "DNF",   resultTime: null },
@@ -1076,14 +962,9 @@ async function main() {
   }
   if (athleteHistoryCount > 0) console.log(`  Athlete race history: ${athleteHistoryCount}`);
 
-  // ── Organiser follows ────────────────────────────────────────────────
-  // user@ and admin@ follow Apex. organiser@ (the E2E bypass user) owns
-  // Apex so cannot follow it — it follows Coastal instead, which gives the
-  // /activity "Following" tab a row for that account.
   const followerUserIds = [
     userBySub[subsByEmail["jade.nguyen@startline.test"] ?? ""],
     userBySub[subsByEmail["marcus.stirling@startline.test"] ?? ""],
-    // New athletes + co-managers follow Apex too
     ...["harper.jones", "mateo.silva", "aria.kapoor", "oscar.ngata", "jack.obrien", "priya.sharma"]
       .map((u) => userBySub[subsByEmail[`${u}@startline.test`] ?? ""]),
   ].filter(Boolean) as string[];
@@ -1113,12 +994,11 @@ async function main() {
   }
   console.log(`  Organiser follows: ${followCount}`);
 
-  // ── Saved events ───────────────────────────────────────────────────────
   if (userSeedId) {
     const savedEventIds = [
-      "seed-event-001", // The Apex Throwdown 2026
-      "seed-event-005", // Sydney Harbour 10K
-      "seed-event-017", // Noosa Triathlon 2026
+      "seed-event-001",
+      "seed-event-005",
+      "seed-event-017",
     ];
     let savedCount = 0;
     for (const eventId of savedEventIds) {
@@ -1132,7 +1012,6 @@ async function main() {
     console.log(`  Saved events: ${savedCount}`);
   }
 
-  // ── Athlete race results (user@startline.test public profile demo) ──
   const athleteUserSub = subsByEmail["user@startline.test"];
   const athleteUserId = athleteUserSub ? userBySub[athleteUserSub] : null;
   if (athleteUserId) {
@@ -1181,7 +1060,6 @@ async function main() {
     console.log(`  Athlete race results (demo): ${athleteResults.length}`);
   }
 
-  // ── Notifications ────────────────────────────────────────────────────
 
   const notifications = [
     { type: "EVENT_APPROVED" as const, title: "Event approved", body: `"${event1.title}" is live on Startline.`, eventId: event1.id, read: true },
@@ -1204,7 +1082,6 @@ async function main() {
   }
   console.log(`  Notifications: ${notifications.length}`);
 
-  // ── Announcements ────────────────────────────────────────────────────
 
   const announcements = [
     { eventId: event1.id, title: "Workout 1 released!", body: "Check your athlete portal for details." },
@@ -1228,7 +1105,6 @@ async function main() {
   }
   console.log(`  Announcements: ${announcements.length}`);
 
-  // ── Waitlist ─────────────────────────────────────────────────────────
 
   const waitlistEmails = [
     "alex.turner@example.com", "bree.collins@example.com", "cameron.nguyen@example.com",
@@ -1244,7 +1120,6 @@ async function main() {
   }
   console.log(`  Waitlist subscribers: ${waitlistEmails.length}`);
 
-  // ── Admin Audit Log ────────────────────────────────────────────────────
 
   const adminId = adminRecords[0].id;
   const auditEntries = [
@@ -1264,14 +1139,9 @@ async function main() {
   }
   console.log(`  Admin audit log entries: ${auditEntries.length}`);
 
-  // ── Race features (#566) ──────────────────────────────────────────────
-  // Waves and bibs are opt-in. Mirror the migration's backfill: events the
-  // seed gave waves or bibs show them to athletes (the Apex Throwdown board),
-  // and every other event opens on the simple registrations view.
   const waveEvents = await prisma.startWave.findMany({ select: { eventId: true }, distinct: ["eventId"] });
   const bibEvents = [
     ...(await prisma.registration.findMany({ where: { bibNumber: { not: null } }, select: { eventId: true }, distinct: ["eventId"] })),
-    // A team entry's bib lives on the team.
     ...(await prisma.team.findMany({ where: { bibNumber: { not: null } }, select: { eventId: true }, distinct: ["eventId"] })),
   ];
   await prisma.event.updateMany({ where: { id: { in: waveEvents.map((w) => w.eventId) } }, data: { waveMode: "SHARED" } });

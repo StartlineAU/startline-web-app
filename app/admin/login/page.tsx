@@ -18,7 +18,6 @@ export default function AdminLoginPage() {
   const [error,    setError]    = useState("");
   const [loading,  setLoading]  = useState(false);
 
-  // Force-change-password challenge (admin-created accounts)
   const [needsNewPassword, setNeedsNewPassword] = useState(false);
   const [newPassword,      setNewPassword]      = useState("");
   const [showNewPw,        setShowNewPw]        = useState(false);
@@ -28,16 +27,12 @@ export default function AdminLoginPage() {
   const [totpSetupSecret,  setTotpSetupSecret]  = useState<string | null>(null);
   const [showSetupKey,     setShowSetupKey]     = useState(false);
   const [setupKeyCopied,   setSetupKeyCopied]   = useState(false);
-  // Setting up an authenticator for a signed-in admin who had none, as opposed
-  // to answering Cognito's own setup challenge during sign-in.
   const [enrolling,        setEnrolling]        = useState(false);
 
   const portalHost = usePortalHost();
   const forgotPasswordHref = email.trim()
     ? `/auth/forgot-password?email=${encodeURIComponent(email.trim())}`
     : "/auth/forgot-password";
-  // Admin accounts cannot link Google or Apple, so a lost authenticator is a
-  // full lockout. Recovery runs on the customer portal.
   const recoveryHref = customerHref(
     `/auth/recovery${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ""}`,
     portalHost,
@@ -56,8 +51,6 @@ export default function AdminLoginPage() {
     const res = await fetch("/api/admin/auth/session", { method: "POST" }).catch(() => null);
     const data = (await res?.json().catch(() => null)) as { code?: string; error?: string } | null;
     if (res?.status === 403 && data?.code === "MFA_REQUIRED") {
-      // Admin access needs an authenticator app. Set one up now, on this
-      // signed-in session, rather than sending the admin away.
       const setup = await setUpTOTP();
       setTotpSetupUri(setup.getSetupUri("Startline", email).toString());
       setTotpSetupSecret(setup.sharedSecret);

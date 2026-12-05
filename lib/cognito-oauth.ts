@@ -4,8 +4,6 @@ import { cognitoProviderName, type SocialProvider } from "./social-providers";
 
 const region     = process.env.NEXT_PUBLIC_AWS_REGION ?? "ap-southeast-2";
 const userPoolId = process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID ?? "";
-// Linking runs through its own app client, so the pre sign-up trigger can tell it
-// apart from a sign-in (aws_cognito_user_pool_client.link in startline-infra).
 const linkClientId = process.env.NEXT_PUBLIC_COGNITO_LINK_CLIENT_ID ?? "";
 
 export const LINK_CALLBACK_PATH = "/auth/link/callback";
@@ -20,9 +18,6 @@ export const LINK_COOKIES = {
 
 export const LINK_COOKIE_MAX_AGE = 10 * 60;
 
-// Proof that the password and authenticator code were checked for this link. An
-// account with an authenticator app is only linked back with this grant, and it
-// is signed, so a cookie someone sets by hand cannot stand in for the check.
 export function signLinkGrant(
   { state, sub, provider }: { state: string; sub: string; provider: SocialProvider },
   now = Date.now(),
@@ -111,8 +106,6 @@ export type CognitoTokens = {
   accessToken?: string;
 };
 
-// A public app client has no secret, so the code is redeemed with the PKCE
-// verifier the browser kept in an httpOnly cookie.
 export async function exchangeLinkCode({
   code,
   verifier,
@@ -161,9 +154,6 @@ function getJwks(): ReturnType<typeof createRemoteJWKSet> | null {
   return jwks;
 }
 
-// The token comes from Cognito's token endpoint over HTTPS, but it is still
-// verified as a token for this pool and client: the callback is a public URL,
-// and a forged id_token must not decide which account gets linked.
 export async function verifyCognitoIdToken(idToken: string): Promise<JWTPayload | null> {
   const set = getJwks();
   if (!set) return null;

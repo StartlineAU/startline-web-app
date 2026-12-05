@@ -109,7 +109,6 @@ describe("loadAthleteTicket", () => {
     const ticket = await loadAthleteTicket(session, "evt-1");
 
     expect(ticket?.event.organiser.contact).toEqual({ name: "Jade Nguyen", email: null, phone: null, instagram: null });
-    // Hidden details must not travel to the browser under any other key.
     const json = JSON.stringify(ticket);
     expect(json).not.toContain("hello@coastal.test");
     expect(json).not.toContain("0400 111 222");

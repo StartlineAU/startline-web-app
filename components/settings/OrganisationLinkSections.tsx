@@ -9,9 +9,6 @@ import { usePortalHost } from "@/lib/use-portal-host";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorNote, SectionShell } from "@/components/settings/primitives";
 
-// Payments and Members each have a full page in the organiser portal. These
-// sections say where things stand and link there, so the settings menu does
-// not grow a second copy of either.
 
 const linkCls = "inline-flex items-center gap-2 border border-primary/40 bg-primary/10 text-primary font-headline text-[11px] font-bold uppercase tracking-widest px-5 py-2.5 rounded-md hover:bg-primary/20 transition-colors";
 
@@ -29,7 +26,6 @@ function useActiveOrganisation<T>(url: string): { data: T | null; failed: boolea
   return { data, failed };
 }
 
-// ── Payments ────────────────────────────────────────────────────────────────
 
 type PaymentsProfile = {
   stripeAccountId: string | null;
@@ -88,7 +84,6 @@ export function PaymentsSection() {
   );
 }
 
-// ── Members ─────────────────────────────────────────────────────────────────
 
 type MembersResponse = {
   members: { id: string; role: string; user: { name: string | null; email: string } }[];

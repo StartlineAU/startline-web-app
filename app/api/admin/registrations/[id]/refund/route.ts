@@ -32,15 +32,7 @@ export async function POST(
       return NextResponse.json({ error: "Registration not found." }, { status: 404 });
     }
 
-    // No 24-hour cutoff here. The cutoff limits what the change-of-mind policy
-    // owes, and is applied when the athlete asks (changeOfMindQuote). An admin
-    // refund is Startline's own decision: it may be an Australian Consumer Law
-    // refund, which is owed inside 24 hours too, or the retry of a team refund
-    // that stopped part-way (#609).
 
-    // A team entry already refunded, with teammates still holding places, is
-    // a team refund that stopped part-way. Asking again finishes it rather
-    // than failing on this entry's status.
     const resumingTeam =
       registration.status === "REFUNDED" &&
       !!registration.teamId &&
@@ -51,8 +43,6 @@ export async function POST(
     let result: Awaited<ReturnType<typeof issueEntryRefund>> | null = null;
     if (!resumingTeam) {
       result = await issueEntryRefund(registration);
-      // Logged before the teammates are touched: this refund has happened
-      // whatever happens to theirs.
       await writeAuditLog({
         adminId: session.sub,
         action: "REFUND_REGISTRATION",
@@ -69,8 +59,6 @@ export async function POST(
       });
     }
 
-    // A team is refunded as one: every other member still holding a place is
-    // refunded too, at the same share of what they paid as this entry got.
     const team = registration.teamId
       ? await refundTeammates(registration.teamId, registration.id, { kind: "percent", percent: registration.refundPercent })
       : { refunded: [], failed: [] };
@@ -91,8 +79,6 @@ export async function POST(
       teamFailed: team.failed,
     };
     if (team.failed.length > 0) {
-      // This entry (and any teammates listed) are refunded. The rest are not,
-      // and refunding this entry again picks them up.
       return NextResponse.json(
         {
           ...body,

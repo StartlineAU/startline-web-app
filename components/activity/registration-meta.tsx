@@ -5,7 +5,6 @@ import type { CheckInState } from "@/lib/check-in-window";
 
 export type RegStatus = "CONFIRMED" | "REFUND_REQUESTED" | "REFUNDED" | "REMOVED";
 
-/** One of the athlete's entries, as GET /api/user/registrations returns it. */
 export type RegMeta = {
   id: string;
   eventId: string;
@@ -23,30 +22,13 @@ export type RegMeta = {
   refundPercent: number;
   outsidePolicy: boolean;
   teamName: string | null;
-  /** A team place bought "details later": its member still needs naming. */
   detailsPending: boolean;
-  /** The event was cancelled: the entry is refunded in full, booking fee included. */
   eventCancelled?: boolean;
-  /** This entry is on the athlete's public race history. */
   onProfile?: boolean;
-  /**
-   * This place is the athlete's own, not one they bought for someone else on
-   * a group or team purchase. Only their own entry can be refunded.
-   */
   ownEntry?: boolean;
-  /** The athlete or the buyer of this place, so they can ask for its refund. */
   canRefund?: boolean;
-  /** The event's last day has passed: a refund is no longer asked for on the Refunds page. */
   eventEnded?: boolean;
-  /**
-   * Someone else entered the athlete under their email. Race history is
-   * opt-in (#598), so Activity offers it rather than adding it for them.
-   */
   canAddToProfile?: boolean;
-  /**
-   * The review form for this race, when the athlete can still review its
-   * organiser (#637). Null once reviewed, or when the race was not theirs.
-   */
   reviewHref?: string | null;
 };
 
@@ -68,13 +50,8 @@ function formatCheckInTime(iso: string, timeZone: string) {
   });
 }
 
-/**
- * Withdrawal is the athlete's action, so the copy names them rather than
- * saying "cancelled", which can be mistaken for the event being cancelled.
- */
 export function withdrawnCopy(meta: RegMeta): { heading: string; detail: string | null; refundIssued: boolean } {
   const freeEntry = meta.paidCents === 0;
-  // The organiser took the entry out (#571): the athlete did not withdraw.
   if (meta.status === "REMOVED") {
     const refunded = !freeEntry && meta.refundAmountCents > 0;
     return {
@@ -102,8 +79,6 @@ export function withdrawnCopy(meta: RegMeta): { heading: string; detail: string 
   if (freeEntry) {
     return { heading: "You withdrew from this event.", detail: "Your spot has been released.", refundIssued };
   }
-  // A paid entry waiting on a refund request (#492). The place is still held:
-  // a declined request puts the entry back as it was.
   return {
     heading: "Refund requested.",
     detail: meta.refundAmountCents > 0

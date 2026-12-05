@@ -15,7 +15,6 @@ export interface ReviewReminderEmailProps {
   sentTo: string
 }
 
-/** To the athlete, the morning after their race: review the organiser (#637). */
 export function ReviewReminderEmail({
   greeting,
   eventTitle,

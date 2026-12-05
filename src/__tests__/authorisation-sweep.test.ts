@@ -135,7 +135,6 @@ describe("sweepUncapturedAuthorisations (#638)", () => {
     const result = await sweepUncapturedAuthorisations(NOW);
     expect(result.skipped).toEqual(["pi_moved"]);
     expect(result.confirmed).toEqual(["pi_live"]);
-    // The fresh copy is what gets confirmed, not the search snapshot.
     expect(mocks.confirmPaidOrder).toHaveBeenCalledTimes(1);
     expect(mocks.confirmPaidOrder.mock.calls[0][0]).toMatchObject({ id: "pi_live", amount_capturable: 6000 });
   });

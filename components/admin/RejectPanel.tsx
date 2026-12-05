@@ -9,7 +9,6 @@ interface RejectPanelProps {
   loading: boolean;
 }
 
-/** The rejection reason form, shared by the events queue and the event preview. */
 export default function RejectPanel({ onConfirm, onCancel, loading }: RejectPanelProps) {
   const [reason, setReason] = useState("");
   return (

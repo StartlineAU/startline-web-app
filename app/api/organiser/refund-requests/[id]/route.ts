@@ -32,10 +32,6 @@ const bodySchema = z.discriminatedUnion("action", [
   }),
 ]);
 
-// PATCH — the organisation's decision on a refund ticket. This is the decision
-// (#570): Startline overrides only as a recorded exception. The reason picks
-// how much goes back (#492), and approving a ticket raised from an entry issues
-// the refund straight away (lib/refund-ticket-outcome.ts).
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -82,15 +78,11 @@ export async function PATCH(
   }
 
   const status = action === "approve" ? "APPROVED" : "DECLINED";
-  // Conditional on OPEN so an admin decision that lands in between is not
-  // overwritten. The loser of the race gets the same 409 as a late click.
   const written = await prisma.supportTicket.updateMany({
     where: { id, status: "OPEN" },
     data: {
       status,
       organiserDecision: status,
-      // session.sub is the organisation. actorEmail is the owner or manager
-      // who clicked (#610).
       organiserDecidedById: auth.session.sub,
       organiserDecidedByEmail: auth.actorEmail ?? null,
       organiserDecidedAt: new Date(),
@@ -108,7 +100,6 @@ export async function PATCH(
     return NextResponse.json({ id, status });
   }
   if (!ticket.registrationId) {
-    // Not linked to an entry: Startline matches it and issues it by hand.
     await notifyApprovedWithoutEntry(id);
     return NextResponse.json({ id, status, issued: false });
   }

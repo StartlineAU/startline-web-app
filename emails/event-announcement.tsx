@@ -9,16 +9,10 @@ export interface EventAnnouncementEmailProps {
   eventTitle: string
   organiserName: string
   announcementTitle: string
-  /** Plain text with one line per paragraph or list item. */
   body: string
   activityUrl: string
 }
 
-/**
- * To an athlete entered in the event: the organiser posted an announcement.
- * The same announcement sits on the athlete's ticket in Activity, so the
- * button goes there rather than to the public event page.
- */
 export function EventAnnouncementEmail({
   greeting,
   eventTitle,

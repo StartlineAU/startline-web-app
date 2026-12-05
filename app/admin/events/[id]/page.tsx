@@ -21,11 +21,6 @@ function formatSubmitted(date: Date) {
   return date.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
 }
 
-/**
- * An event exactly as athletes will see it, at any status (issue #321). The
- * review queue only shows a title and a thumbnail, which is not enough to judge
- * a listing, and the public page 404s until the event is approved.
- */
 export default async function AdminEventPreviewPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getAdminSession();
   if (!session) redirect("/admin/login");

@@ -13,9 +13,6 @@ export interface CreatedOrganisation {
   inviteUrl: string | null;
 }
 
-// Sets up an organisation for an organiser who is not on Startline yet, so its
-// events can be listed now and the organiser can claim it later
-// (POST /api/admin/organisers, lib/organiser-claim.ts).
 export default function AddOrganisationModal({
   onClose,
   onCreated,

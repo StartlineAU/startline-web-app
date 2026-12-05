@@ -1,7 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** Pulsing block used to build content-fetch skeletons. */
 export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
@@ -12,7 +11,6 @@ export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>
   );
 }
 
-/** Eyebrow + title + subtitle, optional action pills on the right. */
 export function PageHeaderSkeleton({
   actions = 2,
   className,
@@ -38,7 +36,6 @@ export function PageHeaderSkeleton({
   );
 }
 
-/** Table-shaped rows for admin / organiser list panels. */
 export function TableSkeleton({
   rows = 6,
   cols = 4,
@@ -69,7 +66,6 @@ export function TableSkeleton({
   );
 }
 
-/** Stacked cards for listings / registration grids. */
 export function CardListSkeleton({
   count = 3,
   className,
@@ -100,7 +96,6 @@ export function CardListSkeleton({
   );
 }
 
-/** Full-page shell used while a route's primary data is fetching. */
 export function PageShellSkeleton({
   children,
   maxWidth = "max-w-[1240px]",

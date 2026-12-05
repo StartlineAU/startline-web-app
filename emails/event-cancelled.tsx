@@ -6,16 +6,12 @@ import { CtaButton } from './components/cta-button'
 export interface EventCancelledEmailProps {
   eventTitle: string
   eventDate: string | null
-  /** Formatted dollars, e.g. "$54.95". Null for a free entry. */
   refundAmount: string | null
   reason: string | null
-  /** Who gave the reason: "the organiser", or "Startline" when an admin cancelled. */
   reasonFrom?: string
-  /** The cancelled event's own page, which carries the cancellation notice. */
   eventUrl: string
 }
 
-/** To an athlete: the event is off, and anything they paid is coming back. A free entry is told only that it is released. */
 export function EventCancelledEmail({
   eventTitle,
   eventDate,

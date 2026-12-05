@@ -49,9 +49,6 @@ describe("map-events helpers", () => {
   });
 });
 
-// Only the selected pin draws the card carrying More Info and Register, so this
-// is what decides whether an organiser profile's map can be clicked through to
-// an event at all (#338).
 describe("nextMapSelection", () => {
   it("opens the pin that was clicked", () => {
     expect(nextMapSelection(null, "e1")).toBe("e1");

@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 
-// #570: the organiser decides, Startline issues. These cover the two PATCH
-// routes; the rules themselves are in refund-ticket-rules.test.ts.
 
 const mocks = vi.hoisted(() => ({
   getAdminSession: vi.fn(),
@@ -17,8 +15,6 @@ const mocks = vi.hoisted(() => ({
   notifyApprovedWithoutEntry: vi.fn(),
 }));
 
-// What a decision does to the entry and the money is tested in
-// refund-ticket-outcome.test.ts. Here: that the routes call it correctly.
 vi.mock("@/lib/refund-ticket-outcome", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/refund-ticket-outcome")>()),
   issueTicketRefund: mocks.issueTicketRefund,
@@ -42,7 +38,6 @@ import { PATCH as adminPatch } from "@/app/api/admin/refund-requests/[id]/route"
 import { PATCH as organiserPatch } from "@/app/api/organiser/refund-requests/[id]/route";
 
 const ID = "6f1d2c1e-8a8b-4c3e-9d1e-1a2b3c4d5e6f";
-// Long enough ago that the organiser's three business days have passed.
 const OLD = new Date("2026-01-05T00:00:00.000Z");
 
 const ticket = (over: Record<string, unknown> = {}) => ({
@@ -147,7 +142,6 @@ describe("organiser PATCH", () => {
   it("needs a reason", async () => {
     mocks.supportTicket.findUnique.mockResolvedValue(ticket());
     expect((await call(organiserPatch, { action: "approve" })).status).toBe(400);
-    // A decline reason cannot approve, and the other way round.
     expect((await call(organiserPatch, { action: "approve", reason: "OUTSIDE_POLICY" })).status).toBe(400);
     expect((await call(organiserPatch, { action: "decline", reason: "GOODWILL", note: "x" })).status).toBe(400);
     expect(mocks.supportTicket.updateMany).not.toHaveBeenCalled();
@@ -242,7 +236,6 @@ describe("admin PATCH", () => {
       adminDecidedById: "admin-1",
       adminNote: "Date moved a week.",
     });
-    // The organiser's own decision is never touched.
     expect(write.data).not.toHaveProperty("organiserDecision");
 
     expect(mocks.writeAuditLog).toHaveBeenCalledWith(expect.objectContaining({

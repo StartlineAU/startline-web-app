@@ -7,11 +7,6 @@ const LINKS = [
   { href: "/cookies", label: "Cookies" },
 ];
 
-/**
- * The waitlist is the only page production serves, so it carries the legal
- * links and the contact address itself. Sits in the stage's bottom padding,
- * clear of the panel.
- */
 export function LegalFooter() {
   return (
     <footer className="absolute inset-x-0 bottom-0 z-[1] px-4 pb-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-headline text-[10px] uppercase tracking-widest text-muted-dark">

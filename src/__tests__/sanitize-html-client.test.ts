@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 import { sanitizeRichTextClient } from "@/lib/sanitize-html-client";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 
-// The listing editor and its preview write an organiser's description into
-// the page for admins and co-members. These payloads must come out inert.
 describe("sanitizeRichTextClient", () => {
   it("keeps the allowed rich-text subset unchanged", () => {
     const html =

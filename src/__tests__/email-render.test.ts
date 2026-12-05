@@ -27,10 +27,6 @@ import {
 import { formatEmailDate, formatEmailTime, googleCalendarUrl } from "@/lib/email-format";
 import { formatEventPlace } from "@/lib/event-place";
 
-// Every transactional email in the app goes through `render` from
-// @react-email/render, which converts the HTML body to text with html-to-text.
-// These tests cover both halves of that conversion, so an upgrade of either
-// package is caught here rather than in a sent email.
 
 const data = {
   eventId: "evt-42",
@@ -65,7 +61,6 @@ describe("registration confirmation email", () => {
     expect(text).not.toContain("<");
   });
 
-  // Issue #512: the email showed `2026-11-21`, `07:00` and `, Melbourne vic`.
   it("formats the stored date, time and place", async () => {
     const { subject, html, text } = await buildRegistrationConfirmationEmail({
       ...data,
@@ -135,9 +130,6 @@ describe("email formatting", () => {
   });
 });
 
-// Every email, rendered the way it is sent. Guards the issue #512 regressions
-// across the board: no SVG images (Gmail and Outlook drop them), no gradient
-// CTA (Outlook paints nothing), the shared header and footer on every email.
 const opts = { environment: "prod", siteUrl: "https://startlineau.com" };
 const allEmails: [string, () => Promise<{ html: string; text: string }>][] = [
   ["registration", () => buildRegistrationConfirmationEmail({ ...data, eventDate: "2026-11-21", startTime: "07:00" })],
@@ -196,8 +188,6 @@ describe.each(allEmails)("%s email", (_name, build) => {
   });
 });
 
-// #571: an athlete removed by the organiser is told why, and what happens to
-// their money and to future entries.
 describe("team details needed email", () => {
   it("opens the event's team places in Activity, not the bare Activity page (#622)", async () => {
     const { html, text } = await buildTeamDetailsNeededEmail(

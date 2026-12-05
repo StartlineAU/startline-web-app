@@ -12,9 +12,6 @@ import {
 } from "@/lib/platform-fee";
 
 describe("calculatePlatformFee", () => {
-  // The fee is a share of a sale, not a subscription: charging the fixed
-  // component on a free ticket would bill the athlete A$1.45 to enter a free
-  // event, or hand Stripe a fee bigger than the charge (issue #308).
   it("charges nothing on a free ticket", () => {
     expect(calculatePlatformFee(0)).toBe(0);
   });
@@ -24,14 +21,13 @@ describe("calculatePlatformFee", () => {
   });
 
   it("applies the percentage plus the fixed fee", () => {
-    const amount = 10000; // $100.00
+    const amount = 10000;
     expect(calculatePlatformFee(amount)).toBe(
       Math.round(amount * PLATFORM_FEE_PERCENT) + PLATFORM_FEE_FIXED_CENTS
     );
   });
 
   it("rounds the percentage component to the nearest cent", () => {
-    // 3.95% of $3.33 → 13.15 → 13, plus 145 fixed.
     expect(calculatePlatformFee(333)).toBe(13 + PLATFORM_FEE_FIXED_CENTS);
   });
 
@@ -72,10 +68,6 @@ describe("calculateTotalWithFee — free ticket", () => {
 });
 
 
-// The paid ticket path must not move a cent. The one deliberate change to this
-// function is #308's free-ticket case: a $0 ticket now yields a $0 fee rather
-// than the bare fixed component, which is the bug that stopped athletes
-// registering for free events. Guarded just below.
 describe("ticket fee lock", () => {
   it("still charges the fixed component on every paid ticket", () => {
     expect(PLATFORM_FEE_FIXED_CENTS).toBe(145);
@@ -88,26 +80,14 @@ describe("ticket fee lock", () => {
   });
 });
 
-// ─── One booking fee per ticket ──────────────────────────────────────────────
-//
-// The rule as the business states it: an athlete pays 3.95% of the ticket plus
-// one $1.45, not a separate Startline fee per ticket. Checkout accumulates the
-// fee per ticket (lib/checkout-order.ts), so this mirrors that accumulation.
 function basketFeeCents(ticketCents: number[]): number {
   return ticketCents.reduce((sum, c) => sum + calculatePlatformFee(c), 0);
 }
 
 describe("booking fee across a whole basket", () => {
-  // Stated explicitly rather than left to be discovered: the fixed component is
-  // per TICKET, not per order, because it covers per-registration cost. A family
-  // of four pays four of them.
   it("charges the fixed component once per ticket in a group booking", () => {
     const four = basketFeeCents([6500, 6500, 6500, 6500]);
     expect(four).toBe(4 * calculatePlatformFee(6500));
-    // Per line, not over the total: the percentage is rounded once per ticket,
-    // so four $65 tickets take 4 x 257c, which is a cent more than rounding
-    // 3.95% of $260 in one go. Stating it this way keeps the assertion about
-    // the fixed component rather than about rounding.
     expect(four - 4 * Math.round(6500 * PLATFORM_FEE_PERCENT)).toBe(4 * PLATFORM_FEE_FIXED_CENTS);
   });
 
@@ -116,11 +96,9 @@ describe("booking fee across a whole basket", () => {
   });
 });
 
-// ─── Organisers absorb the Stripe processing fee (#470) ─────────────────────
 
 describe("estimateStripeFeeCents", () => {
   it("charges the domestic rate on the amount charged", () => {
-    // 1.75% of A$53.43 = 93.5c, rounded to 94c, plus 30c.
     expect(estimateStripeFeeCents(5343)).toBe(124);
     expect(estimateStripeFeeCents(5000)).toBe(118);
   });
@@ -136,7 +114,6 @@ describe("applicationFeeCents", () => {
     expect(applicationFeeCents(5343, 343, 124)).toBe(467);
   });
 
-  // Stripe rejects an application fee larger than the charge.
   it("never exceeds the amount charged", () => {
     expect(applicationFeeCents(100, 149, 32)).toBe(100);
   });
@@ -181,9 +158,6 @@ describe("ticketFeeBreakdown — the issue's A$50 example", () => {
 });
 
 describe("ticketFeeBreakdown — a team ticket is one payment", () => {
-  // A$40 per person, team of 4: four booking fees, but one Stripe fee on the
-  // A$172.12 charge. Pricing one ticket and multiplying by four would count
-  // Stripe's fixed 30c four times and show the organiser 89c too little.
   it("athlete pays: one Stripe fee on the whole team", () => {
     expect(ticketFeeBreakdown(4000, "athlete", 4)).toEqual({
       athletePaysCents: 17212,
@@ -216,7 +190,6 @@ describe("ticketFeeBreakdown — a team ticket is one payment", () => {
       }));
       expect(nets.reduce((a, b) => a + b, 0)).toBe(team.organiserReceivesCents);
     }
-    // The rounding remainder lands on the first member, the captain.
     expect(allocateStripeFeeCents(331, [4303, 4303, 4303, 4303])).toEqual([85, 82, 82, 82]);
   });
 });

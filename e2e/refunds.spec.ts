@@ -1,7 +1,5 @@
 import { test, expect } from "@playwright/test";
 
-// Refunds have their own page (it was Support). Only a signed-in athlete can
-// pick an entry, because the list is the places they raced or paid for.
 
 test("the old Support address lands on Refunds and keeps the event", async ({ page }) => {
   await page.goto("/support?event=seed-event-017");

@@ -1,8 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { organiserLogin } from "./helpers";
 
-// #536: the site lists three disciplines (Running, Run Clubs, Other) and the
-// About page is a single short column ending in a Contact link.
 
 const REMOVED = ["CrossFit", "Hybrid", "Cycling", "Swimming", "Triathlon"];
 
@@ -22,7 +20,6 @@ test.describe("reduced disciplines", () => {
     expect(res.status()).toBe(200);
     const body = await res.json();
 
-    // The seed's swims, rides and throwdowns are stored as "other".
     expect(body.events.length).toBeGreaterThan(0);
     for (const e of body.events) expect(e.discipline).toBe("other");
   });
@@ -42,7 +39,6 @@ test.describe("reduced disciplines", () => {
     await organiserLogin(page);
     await page.goto("/organiser/new-listing");
 
-    // The disciplines live in the Category dropdown behind the banner pill (#579).
     await page.getByRole("button", { name: "Choose category" }).click();
     const list = page.getByRole("listbox", { name: "Category" });
     for (const name of ["Running", "Run Club", "Functional Fitness", "Other"]) {
@@ -83,7 +79,6 @@ test.describe("about page (#539)", () => {
     expect(org.logo).toMatch(/^https:\/\/.+\/images\/logo\.png$/);
     expect(org.sameAs).toContain("https://www.instagram.com/startlineau/");
 
-    // The FAQ lives on /faq, not here.
     expect(schemas.some((s) => s["@type"] === "FAQPage")).toBe(false);
     await expect(page.locator("main details")).toHaveCount(0);
   });

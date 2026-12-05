@@ -22,7 +22,6 @@ describe("event announcement email", () => {
     expect(html).toContain("Line two.");
     expect(html).toContain("https://startlineau.com/activity");
     expect(text).toContain("Line one.");
-    // Organiser-controlled text is escaped.
     expect(html).toContain("Apex &lt;Endurance&gt;");
     expect(html).toContain("Start times &lt;changed&gt;");
   });
@@ -58,13 +57,9 @@ describe("announcementNotificationUserIds (#625)", () => {
   it("flags the announcement once per account that sees the entry in Activity", () => {
     const ids = announcementNotificationUserIds(
       [
-        // Bought by a parent for a child with their own linked account.
         { userId: "parent", athleteUserId: "child", athleteEmail: "child@example.com" },
-        // A second entry on the parent's account.
         { userId: "parent", athleteUserId: null, athleteEmail: "parent@example.com" },
-        // Bought by a guest; the athlete has an account under that email.
         { userId: null, athleteUserId: null, athleteEmail: " Harper@Example.com " },
-        // A guest with no account anywhere.
         { userId: null, athleteUserId: null, athleteEmail: "guest@example.com" },
       ],
       [

@@ -58,8 +58,6 @@ export async function GET(
   try {
     const event = await prisma.event.findUnique({ where: { id } });
     if (!event) return NextResponse.json({ error: "Not found." }, { status: 404 });
-    // The editor writes this into the admin's page as HTML, and an organiser
-    // wrote it. Rows saved before sanitise-on-write may still carry markup.
     return NextResponse.json({
       ...event,
       description: event.description != null ? sanitizeHtml(event.description) : null,
@@ -69,7 +67,6 @@ export async function GET(
   }
 }
 
-// PATCH /api/admin/events/[id] — edit any event, regardless of status.
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -88,7 +85,6 @@ export async function PATCH(
       { status: 400 },
     );
   }
-  // The format follows the tickets (#541).
   const body = withTicketFormat(parsedBody.data);
   const { submit, ...data } = body;
 
@@ -101,8 +97,6 @@ export async function PATCH(
     if (!existing) {
       return NextResponse.json({ error: "Event not found." }, { status: 404 });
     }
-    // Cancelling is final. An edit would send the event back to review (or
-    // live), reopening sales while its entries are being refunded.
     if (existing.status === "CANCELLED") {
       return NextResponse.json(
         { error: "This event is cancelled and can't be edited.", code: "CANCELLED" },
@@ -110,7 +104,6 @@ export async function PATCH(
       );
     }
 
-    // A ticket's team size is fixed once it has entries, for admins too.
     const teamTierError = await checkTeamTierChange(id, existing, { waves: data.waves, format: data.format });
     if (teamTierError) return NextResponse.json({ error: teamTierError }, { status: 409 });
 
@@ -124,12 +117,9 @@ export async function PATCH(
       }
     }
 
-    // A real place, not spaces or symbols (#530).
     const locationError = await checkEventLocation(data, { submit, saved: existing });
     if (locationError) return NextResponse.json({ error: locationError }, { status: 400 });
 
-    // Live events stay live after an admin edit; everything else re-enters the
-    // review queue. Archived events stay archived rather than reopening.
     const submittedAs = submit
       ? existing.status === "APPROVED" || existing.status === "IN_PROGRESS"
         ? "APPROVED"
@@ -147,10 +137,6 @@ export async function PATCH(
     });
     const nextStatus = effectiveEventStatus({ status: submittedAs, ...times });
 
-    // The refund policy, by the same rules as an organiser's edit. Writing the
-    // payload's tiers straight through skipped the freeze, so entries already
-    // sold were quoted against the new policy, and ignored refundFollowsOrg, so
-    // the next organisation save overwrote an admin's own policy for the event.
     const { refundTiers, refundPolicy, refundFollowsOrg, refundTiersChanged } =
       await resolveEventRefundPolicy({ organiserId: existing.organiserId, existing, requested: data });
 
@@ -188,15 +174,11 @@ export async function PATCH(
       coverPosition:     data.coverPosition     ?? undefined,
       informationPdfs:   data.informationPdfs === undefined ? undefined : data.informationPdfs,
       photos:            Array.isArray(data.photos) ? data.photos : undefined,
-      // Undefined leaves the choice alone; null hands it back to the organisation.
       showContactName:   data.showContactName,
       showContactEmail:  data.showContactEmail,
       showContactPhone:  data.showContactPhone,
     };
 
-    // Same change log as an organiser edit (app/api/organiser/events/[id]/route.ts).
-    // An admin moving the date of an event athletes have paid for is no less a
-    // change for those athletes: it is recorded and they are emailed.
     const wasDraft = existing.status === "DRAFT";
     const leavingDraft = wasDraft && nextStatus !== "DRAFT";
     const changes = wasDraft
@@ -207,10 +189,7 @@ export async function PATCH(
     const changeId = randomUUID();
     let superseded = 0;
     const updated = await prisma.$transaction(async (tx) => {
-      // A direct admin edit is the review. A queued organiser revision would
-      // otherwise apply on top of it and overwrite this change.
       superseded = await supersedePendingRevision(tx, id);
-      // Entries already sold keep the policy they were sold under (terms 3.4).
       if (refundTiersChanged) await freezeEventRefundTiers(tx, id);
       const updated = await tx.event.update({
         where: { id },

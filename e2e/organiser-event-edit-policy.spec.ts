@@ -52,8 +52,6 @@ test.afterEach(async () => {
 });
 
 test.describe("organiser event edit policy", () => {
-  // Published events are editable again (#490). Every edit is logged, and a
-  // material change with paid entrants needs confirming: see event-edit.spec.ts.
   test("opens a published event in the wizard and keeps it live on save", async ({ page }) => {
     await organiserLogin(page);
     const title = `E2E Published Edit ${Date.now()}`;

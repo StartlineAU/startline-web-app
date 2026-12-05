@@ -3,21 +3,7 @@ import prisma from "@/lib/prisma";
 import { listAdminReviewRecipients } from "@/lib/admin-notification-recipients";
 import { sendPaymentAdjustmentEmails } from "@/lib/email";
 
-/**
- * Refunds that fail after Stripe accepted them (#636).
- *
- * A refund can be created successfully and move to `failed` later, typically
- * days afterwards when the card turns out to be closed or expired. Stripe then
- * sends `charge.refund.updated`. Until this module nothing listened, so the
- * entry stayed REFUNDED and the athlete never got the money.
- *
- * A failed refund is flagged on the entry (`refundFailedAt`) and every admin is
- * emailed. It is not retried automatically: a refund to a closed card fails
- * again, so an admin contacts the athlete and returns the money another way,
- * then marks it resolved on /admin/payouts.
- */
 
-/** Stripe's failure_reason codes, in words an admin can act on. */
 const FAILURE_REASON: Record<string, string> = {
   charge_for_pending_refund_disputed: "the charge was disputed while the refund was pending",
   declined: "the card issuer declined it",
@@ -33,29 +19,12 @@ export function describeRefundFailure(reason: string | null | undefined): string
   return FAILURE_REASON[reason] ?? reason.replace(/_/g, " ");
 }
 
-/**
- * Entries that a refund id belongs to. A Startline refund records its id on the
- * entry as it is made: stripeRefundId for a reviewed or refused refund and for
- * a dashboard refund matched to entries, cancelRefundId for a cancellation. One
- * dashboard refund can cover several entries of a group booking.
- */
 function entriesOfRefund(refundId: string) {
   return { OR: [{ stripeRefundId: refundId }, { cancelRefundId: refundId }] };
 }
 
 const formatAud = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
-/**
- * Handle `charge.refund.updated`. Only a move to `failed` matters here; every
- * other status change is ignored. Safe to receive more than once: an entry or
- * adjustment is flagged once, and admins are emailed only by the delivery that
- * flagged something.
- *
- * A refund made in the Stripe dashboard is also a PaymentAdjustment. When it
- * fails, the money never left, so it is marked failed and its unallocated
- * cents are zeroed: it is then not taken off the payout, not matched to
- * entries later, and not counted as owed by the organiser.
- */
 export async function handleRefundUpdated(refund: Stripe.Refund, now: Date = new Date()): Promise<void> {
   if (refund.status !== "failed") return;
 
@@ -85,7 +54,6 @@ export async function handleRefundUpdated(refund: Stripe.Refund, now: Date = new
     data: { refundFailedAt: now, unallocatedCents: 0 },
   });
 
-  // Nothing of ours, or a concurrent delivery got there first and alerts.
   if (flagged.count === 0 && adjustment.count === 0) return;
 
   try {
@@ -123,8 +91,6 @@ export async function handleRefundUpdated(refund: Stripe.Refund, now: Date = new
       ],
     });
   } catch (err) {
-    // The flag is what matters and it is written. A failed email must not make
-    // Stripe redeliver an event that has been recorded.
     console.error("Failed refund alert could not be sent:", err);
   }
 }
@@ -136,15 +102,12 @@ export interface FailedRefund {
   eventId: string;
   eventTitle: string;
   organiserName: string | null;
-  /** The refund that failed: the cancellation's, or the reviewed one's. */
   refundId: string | null;
-  /** What the entry was refunded, which the athlete never received. */
   refundCents: number | null;
   failedAt: string;
   reason: string;
 }
 
-/** Failed refunds no admin has resolved yet, newest first, for /admin/payouts. */
 export async function getUnresolvedFailedRefunds(): Promise<FailedRefund[]> {
   const rows = await prisma.registration.findMany({
     where: { refundFailedAt: { not: null }, refundFailureResolvedAt: null },
@@ -177,7 +140,6 @@ export async function getUnresolvedFailedRefunds(): Promise<FailedRefund[]> {
   }));
 }
 
-/** Mark a failed refund dealt with. False when there was nothing open to resolve. */
 export async function resolveFailedRefund(registrationId: string, now: Date = new Date()): Promise<boolean> {
   const result = await prisma.registration.updateMany({
     where: { id: registrationId, refundFailedAt: { not: null }, refundFailureResolvedAt: null },

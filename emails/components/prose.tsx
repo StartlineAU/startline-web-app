@@ -3,14 +3,9 @@ import { colors, fonts, size } from './tokens'
 interface ProseProps {
   children: React.ReactNode
   muted?: boolean
-  /** Extra space above, for a paragraph that follows a card. */
   spaced?: boolean
 }
 
-/**
- * A body paragraph in Inter, sentence case. Pass one string where the copy
- * mixes in values: JSX splits adjacent text with `<!-- -->` markers.
- */
 export function Prose({ children, muted, spaced }: ProseProps) {
   return (
     <p

@@ -43,8 +43,6 @@ export async function GET() {
         const { _count, ...rest } = event;
         return {
           ...rest,
-          // Derive the display state too, so an event is not shown as upcoming
-          // between its start time and the worker's next tick.
           status: effectiveEventStatus({ status: rest.status, startsAtUtc: rest.startsAtUtc, endsAtUtc: rest.endsAtUtc }, now),
           registrationCount: _count.registrations,
         };
@@ -75,14 +73,9 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
-  // The format follows the tickets (#541).
   const body = withTicketFormat(parsed.data);
   const { submit, organiserId: requestedOrganiserId } = body;
 
-  // Multi-org scoping: the organiser portal sends the active organiserId (the
-  // same one the listing pages resolve) so create/list always agree. Verify
-  // membership when it differs from the resolved active organiser, then use it
-  // for the ABN gate and APPROVED/PENDING decision too.
   let organiserId = session.sub;
   let verified    = session.verified;
   if (requestedOrganiserId && requestedOrganiserId !== session.sub) {
@@ -118,16 +111,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // A real place, not spaces or symbols (#530).
   const locationError = await checkEventLocation(body, { submit });
   if (locationError) return NextResponse.json({ error: locationError }, { status: 400 });
 
-  // A missing ABN no longer blocks the organiser from finishing their event.
-  // It used to reject the whole submission at the last step, after five steps
-  // and an image upload, which read as losing the work. It now costs the event
-  // its auto-approval instead: the listing saves, and an admin has to add the
-  // missing detail before it can go live. A free event takes no money, so it
-  // never needs one (lib/event-approval.ts).
   const registrationType = body.registrationType ?? "startline";
   let abnOk = true;
   if (takesPayments(registrationType, body.waves)) {
@@ -138,16 +124,10 @@ export async function POST(req: NextRequest) {
     abnOk = hasAbn(org?.abn);
   }
 
-  // Verified organisers normally skip review. Not a paid listing without an
-  // ABN: auto-approving would put it live with no ABN attached, which is the
-  // outcome the requirement exists to prevent, and the admin would never see it.
   const eventStatus = submit
     ? (verified && abnOk ? "APPROVED" : "PENDING")
     : "DRAFT";
 
-  // Persist the status the event should have right now, not just the status
-  // the review queue implies. Publishing an event whose start has already
-  // passed must not briefly make it look bookable.
   const orgRefund = await prisma.organiser.findUnique({
     where: { id: organiserId },
     select: { refundTiers: true, refundPolicy: true },
@@ -164,8 +144,6 @@ export async function POST(req: NextRequest) {
 
   try {
     const event = await withUniqueSlug(body.title ?? "", (slug) =>
-      // The event and its baseline change-log row commit together, so an event
-      // published at creation has its original details on record from the start.
       prisma.$transaction(async (tx) => {
       const created = await tx.event.create({
       data: {
@@ -195,7 +173,6 @@ export async function POST(req: NextRequest) {
         inclusions:       body.inclusions        ?? null,
         extras:           body.extras            ?? null,
         activations:      body.activations       ?? null,
-        // The organisation's policy unless the organiser set one for this event.
         ...newEventRefundPolicy(orgRefund, body),
         registrationType,
         feeStructure:     body.feeStructure      ?? "athlete",
@@ -228,9 +205,6 @@ export async function POST(req: NextRequest) {
     );
 
     if (eventStatus === "APPROVED") {
-      // Awaited, not fired and forgotten: Amplify's compute freezes the
-      // container once the response is returned, so a floating promise is
-      // dropped at random. A notify failure still must not fail the publish.
       await prisma.organiser
         .findUnique({ where: { id: event.organiserId }, select: { orgName: true } })
         .then((org) =>
@@ -251,13 +225,10 @@ export async function POST(req: NextRequest) {
     );
 
     if (event.status === "PENDING") {
-      // Awaited for the same reason as the follower notify above.
       await notifyAdminsEventSubmitted(event.id)
         .catch((err) => console.error("Admin review notify failed:", err));
     }
 
-    // The organiser finds out here, once the work is saved, rather than being
-    // turned away at the last step with nothing kept.
     return NextResponse.json({
       id:     event.id,
       status: event.status,

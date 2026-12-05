@@ -13,8 +13,6 @@ import { GET } from "@/app/api/events/route";
 const mockedAll = getAllEvents as ReturnType<typeof vi.fn>;
 const mockedByIds = getPublicEventsByIds as ReturnType<typeof vi.fn>;
 
-// Always in the future: a fixed year turned every fixture into a past event,
-// and so out of the listing, the day it went by.
 const FUTURE_YEAR = new Date().getUTCFullYear() + 2;
 
 function event(n: number, overrides: Partial<PublicEvent> = {}): PublicEvent {

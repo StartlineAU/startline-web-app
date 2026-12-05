@@ -2,8 +2,6 @@ import Link from "next/link";
 import { ArrowRight, Clock, Layers, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-// Mirrors the regions of the listing editor (components/event/EventPageEditor.tsx),
-// top to bottom, in the order an athlete reads the finished page.
 const PARTS = [
   {
     title: "The banner",
@@ -48,7 +46,6 @@ export default function WizardGuidePage() {
             <Clock className="w-3.5 h-3.5 text-primary" strokeWidth={2.2} /> About 10 minutes
           </div>
 
-          {/* Parts of the page */}
           <div className="mb-9">
             {PARTS.map((step, i) => (
               <div
@@ -69,7 +66,6 @@ export default function WizardGuidePage() {
             ))}
           </div>
 
-          {/* Reassurance */}
           <div className="flex items-start gap-3 bg-primary/10 border border-primary/20 rounded-[14px] px-[18px] py-4 mb-9">
             <ShieldCheck className="shrink-0 w-[18px] h-[18px] text-primary mt-0.5" strokeWidth={2.2} />
             <p className="text-[13.5px] text-light leading-relaxed">
@@ -78,7 +74,6 @@ export default function WizardGuidePage() {
             </p>
           </div>
 
-          {/* CTAs */}
           <div className="flex flex-col items-center gap-4">
             <Button asChild size="lg" className="w-full h-[52px]">
               <Link href="/organiser/new-listing">

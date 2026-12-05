@@ -28,7 +28,6 @@ import type { EventDetailData } from "@/lib/event-detail";
 import EventLocationAutocomplete from "@/components/ui/EventLocationAutocomplete";
 import EventAutocomplete from "@/components/ui/EventAutocomplete";
 
-/** Cards in the "Other events you may like" row are ranked by the API. */
 type EventListResponse = {
   events: PublicEvent[];
   total: number;
@@ -39,15 +38,8 @@ type EventListResponse = {
   otherEvents: PublicEvent[];
 };
 
-/**
- * Every list of event cards on this page: one column, one card width. Results,
- * "Other events you may like" and the empty-search suggestions all used to
- * pick their own column count, so the same card came out at two or three
- * different sizes depending on where it was (#338).
- */
 const CARD_LIST = "grid grid-cols-1 gap-4";
 
-/** The card width inside the 372px desktop column, used on every layout. */
 const CARD_COLUMN_WIDTH = "w-full max-w-[340px]";
 
 const DISCIPLINE_OPTIONS = EVENT_TYPE_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
@@ -68,7 +60,6 @@ function toggleInArray<T>(arr: T[], value: T, setArr: (v: T[]) => void) {
   setArr(arr.includes(value) ? arr.filter((v) => v !== value) : [...arr, value]);
 }
 
-/** One labelled group inside the mobile filter sheet. */
 function SheetSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
@@ -86,11 +77,6 @@ function FilterTrigger({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<{ top: number; left?: number; right?: number } | null>(null);
 
-  // Panels render into a portal (not a sibling of this scrollable pill row)
-  // since overflow-x-auto on the row would otherwise clip them — position
-  // is computed from the trigger's on-screen rect each time it opens. Right-
-  // aligned triggers (e.g. the rightmost pill) anchor via `right` instead of
-  // `left` so the panel doesn't overhang past the viewport edge.
   useLayoutEffect(() => {
     if (!isOpen || !buttonRef.current) { setPos(null); return; }
     const rect = buttonRef.current.getBoundingClientRect();
@@ -139,8 +125,6 @@ function EventsListingInner() {
   const subNavRef = useRef<HTMLDivElement>(null);
   const requestVersion = useRef(0);
 
-  // Default map to the user's area: device GPS first, then profile city/state,
-  // then fall back to the Australia-wide view. Runs once on mount.
   useEffect(() => {
     let cancelled = false;
 
@@ -174,9 +158,6 @@ function EventsListingInner() {
   }, [status]);
 
   const searchParams = useSearchParams();
-  // A category or division arriving as ?type=/?division=, or picked from the
-  // dropdown. Kept apart from whatQuery because the field shows a readable
-  // label ("Running - 10km") while the filtering uses the raw values.
   const initialType = searchParams.get("type");
   const initialDivision = searchParams.get("division");
   const [selection, setSelection] = useState<{ discipline: string; division: string | null } | null>(
@@ -190,8 +171,6 @@ function EventsListingInner() {
   const [searchOrigin,  setSearchOrigin]  = useState<{ lat: number; lng: number } | null>(null);
   const [isGeocoding,   setIsGeocoding]   = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
-  // A name such as "St Kilda" exists in more than one state. Hold the choices
-  // until the visitor picks one instead of searching the first match (#352).
   const [whereChoices,  setWhereChoices]  = useState<PlaceChoice[] | null>(null);
   const [typeFilters,   setTypeFilters]   = useState<EventType[]>(searchParams.get("type") ? [searchParams.get("type") as EventType] : []);
   const [stateFilters,  setStateFilters]  = useState<AustralianState[]>([]);
@@ -203,16 +182,9 @@ function EventsListingInner() {
   const [openDropdown,  setOpenDropdown]  = useState<string | null>(null);
   const [mobileSearch,  setMobileSearch]  = useState(false);
   const [filterSheet,   setFilterSheet]   = useState(false);
-  // List is the default tab: the events tab opens on cards, and the map is
-  // somewhere you go via the toggle (issue #309). ?view=map still opens on it.
   const [view, setView] = useState<"list" | "map">(searchParams.get("view") === "map" ? "map" : "list");
-  // Latches true the first time the Map tab is viewed, so EventMap mounts
-  // once and then just toggles visibility (avoids re-init/re-fetch on every tab switch).
   const [mapEverViewed, setMapEverViewed] = useState(view === "map");
 
-  // The tab is mirrored into the URL so that stepping back from an event page
-  // returns to the tab the visitor left, not always the list (issue #340).
-  // replaceState rather than a push: switching tabs is not a page to go back to.
   const changeView = useCallback((next: "list" | "map") => {
     setView(next);
     if (next === "map") setMapEverViewed(true);
@@ -238,9 +210,6 @@ function EventsListingInner() {
         setIsGeocoding(false);
       },
       (error) => {
-        // Keep what the visitor already had: a denied or timed-out request
-        // should not erase a typed suburb or the results already on screen
-        // (#352). The message says what happened and what to do next.
         setLocationError(locationErrorMessage(error.code));
         setIsGeocoding(false);
       },
@@ -268,7 +237,6 @@ function EventsListingInner() {
       if (result && typeof result.latitude === "number" && typeof result.longitude === "number") {
         setSearchOrigin({ lat: result.latitude, lng: result.longitude });
       } else {
-        // Geocode failed — fall back to substring matching.
         setSearchOrigin(null);
       }
     } catch {
@@ -297,22 +265,14 @@ function EventsListingInner() {
     setWhereChoices(null);
   }, []);
 
-  // Auto-search an initial ?where= param (e.g. from HeroSearch) once.
-  //
-  // No "already ran" ref: in development React runs effects twice, and the
-  // first run's cleanup clears the timer. A ref set on that first run made the
-  // second run return early, so a handoff from the home page never searched at
-  // all. The cleanup alone keeps this to one call.
   useEffect(() => {
     const initial = searchParams.get("where");
     if (!initial) return;
-    // Defer so the geocode fetch (and its setState) runs after this effect settles.
     const t = setTimeout(() => handleWhereSearch(initial), 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Close an open filter dropdown on outside click / Escape.
   useEffect(() => {
     if (!openDropdown) return;
     function onPointerDown(e: MouseEvent) {
@@ -339,17 +299,11 @@ function EventsListingInner() {
     levels:      levelFilters,
     priceRange,
     dateRange:   dateFilter,
-    // With a category picked, the discipline filter does the work and the
-    // division (if any) is the keyword; the field's label is not a search term.
     searchQuery: selection ? (selection.division ?? "") : whatQuery,
     originLat:   searchOrigin?.lat,
     originLng:   searchOrigin?.lng,
   }), [typeFilters, stateFilters, formatFilters, levelFilters, priceRange, dateFilter, whatQuery, selection, searchOrigin]);
 
-  /**
-   * Everything the listing's filters mean, as one request. The server applies
-   * these before pagination, so a match on a later page is never missed.
-   */
   const buildRequestParams = useCallback((page: number) => {
     const params = new URLSearchParams();
     params.set("page", String(page));
@@ -378,7 +332,6 @@ function EventsListingInner() {
     const version = ++requestVersion.current;
     const controller = new AbortController();
 
-    // Debounce text fields so a keystroke does not send a request per character.
     const timer = setTimeout(() => {
       setEventsLoading(true);
       setLoadingMore(false);
@@ -434,17 +387,12 @@ function EventsListingInner() {
       setSuggestions(toUserEvents(data.suggestions ?? []));
       setOtherEvents(toUserEvents(data.otherEvents ?? []));
     } catch {
-      // Keep the loaded page and let the visitor retry.
     } finally {
       if (version === requestVersion.current) setLoadingMore(false);
     }
   }, [buildRequestParams, hasMore, loadingMore, nextPage]);
 
-  // The server ranks a geocoded search closest-first across the whole result
-  // set. Distance is stamped here only so the cards can show it.
   const displayEvents = useMemo(() => {
-    // While the visitor is choosing between states, showing text-matched
-    // results would look like the search had already run (#352).
     if (whereChoices) return [];
     if (!searchOrigin) return events;
     return events.map((event) => {
@@ -453,18 +401,11 @@ function EventsListingInner() {
     });
   }, [events, searchOrigin, whereChoices]);
 
-  // Typing again abandons the picked category: the text is no longer its label.
   const handleWhatChange = useCallback((text: string) => {
     setWhatQuery(text);
     setSelection(null);
   }, [setSelection]);
 
-  // Picking a category or division from the dropdown filters in place rather
-  // than navigating, so the listing does not reload underneath the user. The
-  // field shows the readable label while the filtering uses the raw values.
-  //
-  // Unlike the hero there is no Find Events Now button to wait for, so the
-  // filter applies straight away — the listing has always updated live.
   const applySelection = useCallback(
     (sel: { discipline: string; division: string | null; label: string }) => {
       setSelection({ discipline: sel.discipline, division: sel.division });
@@ -509,8 +450,6 @@ function EventsListingInner() {
     return chips;
   }, [typeFilters, stateFilters, formatFilters, levelFilters, dateFilter, priceRange]);
 
-  // The sheet covers the viewport, so freeze the page behind it and let
-  // Escape close it like any other overlay.
   useEffect(() => {
     if (!filterSheet) return;
     const previousOverflow = document.body.style.overflow;
@@ -534,10 +473,6 @@ function EventsListingInner() {
     });
   }, []);
 
-  /* ── Detail pane beside the list (desktop only) ──────────────────────────
-     Cards on the left, the selected event's information screen on the right.
-     Phones keep the plain card list, so the fetch below is gated on a desktop
-     viewport rather than firing for a pane nobody can see (issue #309). */
   const [isDesktop, setIsDesktop] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");
@@ -549,16 +484,12 @@ function EventsListingInner() {
 
   const splitView = view === "list" && isDesktop;
 
-  // Something is always selected in the split view, so the pane is never blank.
-  // Derived rather than stored, so a filter change that drops the selected
-  // event falls straight back to the first result with no extra render.
   const activeId = splitView && displayEvents.length > 0
     ? (selectedId && displayEvents.some((e) => e.id === selectedId) ? selectedId : displayEvents[0].id)
     : selectedId;
 
   const [detail, setDetail] = useState<EventDetailData | null>(null);
   const [detailError, setDetailError] = useState(false);
-  // Events already looked at this session render instantly on re-selection.
   const detailCache = useRef(new Map<string, EventDetailData>());
 
   useEffect(() => {
@@ -579,22 +510,12 @@ function EventsListingInner() {
     return () => { cancelled = true; };
   }, [splitView, activeId]);
 
-  /**
-   * Selecting from the list column. Unlike the map's card list this never
-   * toggles off: the detail pane beside it always has an event to show.
-   * Still flies the map when it happens to be mounted, so the selection
-   * carries over to the Map tab.
-   */
   const handleListSelect = useCallback((id: string) => {
     setSelectedId(id);
     mapRef.current?.flyTo(id);
     mapRef.current?.stopSpin();
   }, []);
 
-  /* Phones get one button naming where it goes ("Map" while you are on the
-     list, "List" while you are on the map). The two-part desktop toggle plus
-     sort plus filters does not fit a phone row, and the half that used to get
-     pushed off the edge was the toggle itself (issue #309). */
   const mobileViewToggle = (
     <button
       onClick={() => changeView(view === "list" ? "map" : "list")}
@@ -624,18 +545,7 @@ function EventsListingInner() {
 
   const desktopHeader = (
     <div className="hidden lg:block px-4 pt-4 pb-2 border-b border-dark-lighter bg-dark-darker flex-shrink-0">
-      {/* Matches the homepage hero bar: pill rounding, an inset divider rather
-          than a full-height border, and a grey outline. Map/List moved to the
-          filter row below, so the bar spans the full width. */}
       <div className="flex flex-1 items-stretch gap-2">
-        {/* Two rounded bubbles. Each field owns a fully closed outline, so a
-            focused field's green ring curves right round and meets itself
-            rather than running open into the divider.
-
-            Icons are siblings of the label+input stack, not children of the
-            input row, so they centre against the full height of the field
-            instead of sitting on the input's baseline. Labels wrap the text
-            stack so the field label is part of the clickable area. */}
         <div className="flex-1 px-5 py-2.5 min-w-0 flex items-center gap-1.5 bg-dark border border-dark-lighter rounded-3xl focus-within:border-primary transition-colors">
           <div className="flex-1 min-w-0">
             <span className="font-headline text-[10px] font-black uppercase tracking-widest text-primary block mb-0.5">Event</span>
@@ -673,8 +583,6 @@ function EventsListingInner() {
     </div>
   );
 
-  /* No border of its own: the search and the filter row below read as one
-     toolbar, on the same 12px gutter, so their edges line up. */
   const mobileHeader = (
     <div className="lg:hidden px-3 pt-3 flex-shrink-0">
       {mobileSearch ? (
@@ -763,7 +671,6 @@ function EventsListingInner() {
 
   const [priceMin, priceMax] = priceRange ?? [PRICE_RANGE_MIN, PRICE_RANGE_MAX];
 
-  // Clicking the track snaps the nearer endpoint to the clicked value.
   const onTrackClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
@@ -841,17 +748,9 @@ function EventsListingInner() {
   );
 
   const sortLabel = SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Sort";
-  // Phones drop the "Date:" / "Price:" half of the label. The full label plus
-  // Filters plus Map/List does not fit a 390px row, and what got pushed out
-  // was Map/List (issue #309).
   const shortSortLabel = sortLabel.includes(": ") ? sortLabel.split(": ")[1] : sortLabel;
 
-  // Phones get a Sort control plus a single Filters button that opens the
-  // sheet below; six pills in a sideways-scrolling row was unusable at 390px.
   const mobileFilterBar = (
-    /* The sort and filter controls scroll inside their own track so a long sort
-       label cannot push Map/List off the right edge of a phone, which is what
-       hid the toggle entirely (issue #309). Mirrors the desktop row. */
     <div className="lg:hidden border-b border-dark-lighter px-3 py-2 flex items-center gap-2">
       <div className="flex flex-1 items-center gap-2 overflow-x-auto no-scrollbar min-w-0">
       <FilterTrigger label={shortSortLabel} active={sortBy !== "date"}
@@ -873,13 +772,8 @@ function EventsListingInner() {
           </span>
         )}
       </button>
-      {/* Clear All is not in this row. With a filter on it overflowed the
-          track and sat hidden under the Map button; it lives at the end of
-          the active chips row instead, which wraps. */}
       </div>
 
-      {/* Outside the scrolling track, so it stays pinned to the right edge
-          and is always reachable. */}
       {mobileViewToggle}
     </div>
   );
@@ -887,9 +781,6 @@ function EventsListingInner() {
   const filterSubNav = (
     <div ref={subNavRef} className="flex-shrink-0">
       {mobileFilterBar}
-      {/* Map/List sits with the filters. The filters get their own scrolling
-          container so the toggle stays pinned right instead of scrolling away
-          with them on a narrow desktop window. */}
       <div className="hidden lg:flex border-b border-dark-lighter bg-dark-darker px-3 lg:px-6 py-2 items-center gap-2">
       <div className="flex flex-1 items-center gap-1 overflow-x-auto min-w-0">
       <FilterTrigger label={sortLabel} active={sortBy !== "date"}
@@ -991,7 +882,6 @@ function EventsListingInner() {
           {chip.label} <X className="w-3 h-3" />
         </button>
       ))}
-      {/* Phones only: the desktop filter row keeps its own Clear All. */}
       <button onClick={clearFilters} data-testid="mobile-clear-filters"
         className="lg:hidden px-2 py-1.5 font-headline text-[11px] font-bold uppercase tracking-widest text-muted hover:text-light transition-colors">
         Clear all
@@ -999,7 +889,6 @@ function EventsListingInner() {
     </div>
   ) : null;
 
-  /** "Other events you may like", shown under a set of results. */
   const otherEventsBlock = () => (
     otherEvents.length > 0 ? (
       <div className="mt-8 pt-6 border-t border-dark-lighter">
@@ -1015,7 +904,6 @@ function EventsListingInner() {
     ) : null
   );
 
-  /** Adds the next server page to the same list the map reads from. */
   const loadMoreControl = hasMore ? (
     <div className="flex justify-center py-5">
       <button
@@ -1031,12 +919,6 @@ function EventsListingInner() {
     </div>
   ) : null;
 
-  /**
-   * Shared "nothing matched" block, sized for the full list or a side column.
-   * Only the message is padded: the suggested cards sit at the full width of
-   * the column, the same as real results. Padding them too shrank every card
-   * whenever a search came up empty (#338).
-   */
   const noResults = (size: "lg" | "sm") => (
     <div>
       <div className={size === "lg" ? "p-10 text-center" : "px-4 py-8 text-center"}>
@@ -1083,8 +965,6 @@ function EventsListingInner() {
     </div>
   );
 
-  // Full-width results grid — shown for the "List" tab, all breakpoints
-  /** Placeholder while the selected event's information screen loads. */
   const detailSkeleton = (
     <div className="p-6 animate-pulse">
       <div className="w-full h-[220px] rounded-2xl bg-dark" />
@@ -1098,9 +978,6 @@ function EventsListingInner() {
     </div>
   );
 
-  /* Phones and tablets: one centred column of cards. Rendered instead of the
-     split, never alongside it, so the listing holds one copy of the results
-     rather than two with one hidden. A tablet used to fit two columns here. */
   const gridContent = (
     <div className={view === "list" ? "flex-1 overflow-y-auto px-3 py-4" : "hidden"}>
       <div className={`${CARD_COLUMN_WIDTH} mx-auto`}>
@@ -1121,9 +998,6 @@ function EventsListingInner() {
     </div>
   );
 
-  /* Desktop: one column of cards, the event information screen beside it.
-     Card column is the width of a home page card so the two read as the same
-     card, and the pane scrolls back to the top whenever the event changes. */
   const splitContent = (
     <div className={view === "list" ? "flex flex-1 min-h-0" : "hidden"}>
       <div className="w-[372px] flex-shrink-0 border-r border-dark-lighter overflow-y-auto px-4 py-4">
@@ -1169,13 +1043,8 @@ function EventsListingInner() {
     </div>
   );
 
-  // List + map split — shown for the "Map" tab. Map mounts lazily on first
-  // visit to this tab, then stays mounted (hidden via CSS) to avoid
-  // re-initialising Mapbox / re-fetching tiles on every toggle.
   const mapContent = (
     <div className={view === "map" ? "flex flex-col lg:flex-row flex-1 min-h-0" : "hidden"}>
-      {/* Phones show the map alone in this tab — a 32vh list on top of a short
-          map left neither usable. The List tab is the list. */}
       <div ref={listRef} className="hidden lg:flex flex-col lg:w-[372px] lg:flex-shrink-0 border-b lg:border-b-0 lg:border-r border-dark-lighter bg-dark-darker overflow-y-auto lg:max-h-none px-4 py-3 lg:py-4">
         {displayEvents.length === 0 ? (
           whereChoices ? whereChoicePending("sm") : eventsLoading ? loadingState : noResults("sm")

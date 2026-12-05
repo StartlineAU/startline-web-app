@@ -5,21 +5,12 @@ import { EVENT_TYPE_LABELS, type AustralianState, type EventType, type TicketDro
 import { eventCap, waveQty, waveTeamSize, type FormState } from "./shared";
 import { formatFromTickets } from "@/lib/team-tickets";
 
-/** Object URLs for files picked in this session, so unsaved images still show. */
 export interface FormMedia {
   cover: string | null;
   photos: string[];
 }
 
-/**
- * The listing as it stands in the editor, in the shape the athlete page
- * renders (`EventDetailView`). The editor and its preview draw the page from
- * this, so what the organiser sees is the public page itself rather than a
- * copy of it (issue #528).
- */
 export function formToDetailData(form: FormState, media: FormMedia): EventDetailData {
-  // Rows without a price are still being filled in. The public page only ever
-  // receives priced rows, because publishing requires one on every category.
   const waves = form.waves
     .filter((w) => w.price === "0" || !!w.price)
     .map(({ qty, teamSize, ...w }) => ({
@@ -47,7 +38,6 @@ export function formToDetailData(form: FormState, media: FormMedia): EventDetail
       longitude: form.longitude,
       type: (form.discipline in EVENT_TYPE_LABELS ? form.discipline : "running") as EventType,
       discipline: form.discipline,
-      // The format follows the tickets, as it does on save.
       format: formatFromTickets(form.waves),
       level: form.level,
       categories: form.categories,
@@ -75,7 +65,6 @@ export function formToDetailData(form: FormState, media: FormMedia): EventDetail
     organiserName: "",
     organiserRating: null,
     organiserReviews: [],
-    // The editor fills the contact region through its own slot.
     organiserContact: null,
   };
 }

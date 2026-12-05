@@ -6,15 +6,6 @@ import { reportCaught } from "@/lib/error-reporting";
 import { pendingOrderIsLive } from "@/lib/pending-order";
 import { retrieveCheckoutPaymentIntent } from "@/lib/checkout-client-secret";
 
-// POST /api/checkout/accept-terms
-//
-// The review step calls this when the athlete has ticked the terms and waiver
-// and pressed pay, just before the card is charged. It stamps the time on the
-// PaymentIntent, and the webhook stores the entry's waiverAccepted from that
-// stamp rather than assuming it.
-//
-// The caller proves the payment is theirs with the PaymentIntent's client
-// secret (lib/checkout-client-secret.ts).
 
 const bodySchema = z.object({
   clientSecret: z.string().min(1).max(255),
@@ -36,8 +27,6 @@ export async function POST(req: NextRequest) {
     }
     const paymentIntentId = paymentIntent.id;
     const stripe = getStripe();
-    // Only a checkout PaymentIntent the athlete has not confirmed yet. An
-    // authorised one (requires_capture) is already paid for, just not captured.
     if (
       !paymentIntent.metadata?.eventId ||
       paymentIntent.status === "succeeded" ||
@@ -47,8 +36,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "This payment can no longer be changed." }, { status: 409 });
     }
 
-    // The participant details behind this payment expire. Paying after that
-    // would only be refunded, so stop here and have them start again.
     if (!(await pendingOrderIsLive(paymentIntent.metadata))) {
       return NextResponse.json(
         { error: "This checkout has expired. Go back and start your registration again.", expired: true },

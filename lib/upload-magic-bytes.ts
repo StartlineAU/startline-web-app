@@ -1,6 +1,3 @@
-// Magic-byte sniffers for the allowlisted upload types. Checks the leading
-// bytes of a buffer against the signature for a declared MIME type; returns
-// true for unknown types (the upload route never reaches them).
 export function matchesMagicBytes(buf: Buffer, mime: string): boolean {
   const sig = (hex: string) =>
     hex

@@ -7,15 +7,9 @@ import { reportCaught } from "@/lib/error-reporting";
 
 const schema = z.object({
   registrationId: z.string().min(1).max(255),
-  /** How the athlete was paid instead. Kept in the audit log. */
   note: z.string().trim().min(1).max(500),
 });
 
-/**
- * Mark a refund that failed after Stripe accepted it as dealt with (#636): an
- * admin has returned the money some other way. The flag stays on the entry for
- * the record; it only leaves the Failed refunds list.
- */
 export async function POST(req: NextRequest) {
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });

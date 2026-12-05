@@ -10,9 +10,6 @@ const client = new GeoPlacesClient({ region: "ap-southeast-2" });
 const autocompleteQuery = z.object({ q: z.string().trim().min(2).max(200).catch("") });
 
 export async function GET(req: NextRequest) {
-  // Only the organiser/admin event wizard uses address autocomplete. The
-  // public event search has its own event-backed suburb endpoint, so an
-  // anonymous caller has no reason to reach a billed service here.
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in to search for an address." }, { status: 401 });
@@ -46,7 +43,6 @@ export async function GET(req: NextRequest) {
     }));
     return NextResponse.json({ results });
   } catch (err) {
-    // Still an empty list for the caller, but no longer a silent one (#311).
     console.error("[places/autocomplete] AWS Location Service lookup failed:", err);
     return NextResponse.json({ results: [] });
   }

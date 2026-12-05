@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// #492: approving a refund ticket raised from an entry issues the refund for
-// the amount the organiser's reason set; declining gives the entry back.
 
 const mocks = vi.hoisted(() => ({
   supportTicket: { findUnique: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
@@ -46,7 +44,6 @@ import {
 const entry = (over: Record<string, unknown> = {}) => ({
   id: "reg-1",
   status: "REFUND_REQUESTED",
-  // $50 ticket, $3 booking fee paid on top.
   amountCents: 5000,
   platformFeeCents: 300,
   feeStructure: "athlete",
@@ -229,7 +226,6 @@ describe("issueTicketRefund", () => {
       ticket({ refundType: "FULL", registration: entry({ teamId: "team-1" }) }),
     );
     mocks.refundTeammates.mockResolvedValue({ refunded: [{ id: "reg-2", athleteName: "Sam", refundCents: 5300 }], failed: [] });
-    // Sam's place was on Harper's payment, so it went back to Harper's card.
     mocks.registration.aggregate.mockResolvedValue({ _sum: { refundAmountCents: 5300 } });
 
     const result = await issueTicketRefund("ticket-1", { firstAttempt: true });
@@ -342,7 +338,6 @@ describe("settleWithStripeRefund", () => {
     const approved = ticket({ refundError: "stopped" });
     mocks.supportTicket.findUnique
       .mockResolvedValueOnce(approved)
-      // issueTicketRefund reloads: the entry is REFUNDED by then.
       .mockResolvedValueOnce(ticket({ registration: entry({ status: "REFUNDED", refundAmountCents: 2500 }) }));
     mocks.paymentAdjustment.findMany.mockResolvedValue([
       { id: "adj-1", unallocatedCents: 1000 },
@@ -353,12 +348,10 @@ describe("settleWithStripeRefund", () => {
 
     expect(result).toEqual({ ok: true, refundCents: 2500 });
     expect(mocks.registration.updateMany.mock.calls[0][0].data).toMatchObject({ status: "REFUNDED", refundAmountCents: 2500 });
-    // Oldest first, and only as much as this entry's refund.
     expect(mocks.paymentAdjustment.update.mock.calls.map((c) => c[0])).toEqual([
       { where: { id: "adj-1" }, data: { unallocatedCents: 0 } },
       { where: { id: "adj-2" }, data: { unallocatedCents: 2500 } },
     ]);
-    // Nothing more is sent to Stripe.
     expect(mocks.issueEntryRefund).not.toHaveBeenCalled();
     expect(mocks.supportTicket.updateMany.mock.calls[0][0].data).toMatchObject({ status: "REFUNDED", refundCents: 2500 });
   });

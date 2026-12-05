@@ -13,13 +13,6 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
-// The parts of the settings menu that change an account: athlete notification
-// preferences, changing email, deleting the account, and the organisation's
-// members and payments summaries.
-//
-// The bypass identities have no real Cognito session, so the steps that need
-// one (sending an email code, removing the login) answer 401 here. These tests
-// cover everything up to that line: what is shown, what is refused and why.
 
 async function loginAs(page: Page, identity: string): Promise<void> {
   await page.context().addCookies([
@@ -41,7 +34,6 @@ test.describe("athlete notification preferences", () => {
 
     const followed = settings.getByRole("switch", { name: "New events from organisers you follow" });
     await expect(followed).toHaveAttribute("aria-checked", "true");
-    // Entry emails are receipts and race-day information: shown, but locked on.
     await expect(settings.getByRole("switch", { name: "Your entries" })).toBeDisabled();
 
     try {
@@ -98,8 +90,6 @@ test.describe("provider-only login security", () => {
     await expect(settings.getByRole("heading", { name: "Google and Apple" })).toBeVisible();
     await expect(settings.getByText(/you sign in with google/i)).toBeVisible();
     await expect(settings.getByRole("heading", { name: "Set a password" })).toBeVisible();
-    // The controls that need a Cognito password, or would be overwritten by
-    // the provider, are not offered.
     await expect(settings.getByRole("button", { name: "Change", exact: true })).toHaveCount(0);
     await expect(settings.getByRole("button", { name: /change password/i })).toHaveCount(0);
     await expect(settings.getByRole("button", { name: /set up/i })).toHaveCount(0);
@@ -155,14 +145,10 @@ test.describe("deleting an account", () => {
     await settings.getByLabel("Type DELETE to confirm").fill("delete");
     await expect(confirm).toBeDisabled();
     await settings.getByLabel("Type DELETE to confirm").fill("DELETE");
-    // A password account also confirms with its password.
     await expect(confirm).toBeDisabled();
-    // exact: the change-password form's "Current password" etc. also match.
     await settings.getByLabel("Password", { exact: true }).fill("Password123!");
     await expect(confirm).toBeEnabled();
 
-    // Not clicked: the API is checked directly so nothing here depends on a
-    // real login existing to remove.
     const unconfirmed = await page.request.delete("/api/user/account", { data: {} });
     expect(unconfirmed.status()).toBe(400);
   });
@@ -175,7 +161,6 @@ test.describe("deleting an account", () => {
     await expect(settings.getByText(/sort out the organisation you own/i)).toBeVisible();
     await expect(settings.getByText("Apex Endurance Events", { exact: true }).last()).toBeVisible();
     await expect(settings.getByRole("button", { name: "Transfer ownership" })).toBeVisible();
-    // Apex has taken entries, so closing it is not on offer.
     await expect(settings.getByRole("button", { name: "Delete organisation" })).toHaveCount(0);
     await expect(settings.getByRole("button", { name: "Delete my account" })).toHaveCount(0);
 
@@ -186,10 +171,6 @@ test.describe("deleting an account", () => {
     expect(body.blockers[0].name).toBe("Apex Endurance Events");
   });
 
-  // Issue #406: the delete button appeared for an organisation with no entries,
-  // but the request failed as soon as the organisation had any event, even a
-  // draft. Deleting an organisation now takes its events with it; entries still
-  // protect it, which the test below covers.
   test("an organisation with events but no entries can be deleted, with its events", async ({ page }) => {
     test.slow();
     const owner = await prisma.user.findUniqueOrThrow({
@@ -261,7 +242,6 @@ test.describe("deleting an account", () => {
     const owner = await page.request.delete(`/api/user/account/organisations/${apex.organiserId}`);
     expect(owner.status()).toBe(409);
     expect((await owner.json()).code).toBe("HAS_ENTRIES");
-    // The older route that acts on the active organisation holds the same line.
     expect((await page.request.delete("/api/organiser")).status()).toBe(409);
 
     const managerContext = await browser.newContext();
@@ -271,15 +251,11 @@ test.describe("deleting an account", () => {
     expect(refused.status()).toBe(403);
     await managerContext.close();
 
-    // Still there.
     const after = await (await page.request.get("/api/organiser/profile")).json();
     expect(after.orgName).toBe("Apex Endurance Events");
   });
 });
 
-// Organisers confirm they hold the insurance and permits each time they publish
-// an event (the review step of the listing wizard), so there is no separate
-// declaration in the organisation profile and none holding up Stripe.
 test.describe("insurance declaration", () => {
   test("is not asked for in the organisation profile or before connecting Stripe", async ({ page }) => {
     test.slow();
@@ -296,7 +272,6 @@ test.describe("insurance declaration", () => {
 
 test.describe("organisation summaries", () => {
   test("Members lists who can manage the organisation and links to the page", async ({ page }) => {
-    // Ends by loading the members page, which is slow to compile in dev.
     test.slow();
     await organiserLogin(page);
     const settings = await openSettings(page, "members");

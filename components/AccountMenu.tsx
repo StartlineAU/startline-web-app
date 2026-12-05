@@ -13,31 +13,20 @@ export type AccountMenuOrganisation = {
 };
 
 type Props = {
-  /** "dropdown" hangs off the avatar on desktop; "list" sits in the phone menu. */
   variant: "dropdown" | "list";
   organisations: AccountMenuOrganisation[];
   isAdmin?: boolean;
-  /** The athlete phone menu already opens with a Home link, so it leaves this one out. */
   showHome?: boolean;
-  /** Called by every row, so the caller can close whichever menu this sits in. */
   onNavigate: () => void;
   onSelectOrganisation: (organiserId: string) => void;
   onOpenSettings: () => void;
   onSignOut: () => void;
 };
 
-/**
- * The account menu, the same on the athlete site and in the organiser portal:
- * Home, the athlete account, the organiser account, Settings, Sign Out. The
- * two navbars each used to build their own, and they had drifted apart in
- * what they listed and in what order.
- */
 export default function AccountMenu({
   variant, organisations, isAdmin = false, showHome = true,
   onNavigate, onSelectOrganisation, onOpenSettings, onSignOut,
 }: Props) {
-  // Home and the athlete profile live on the athlete site. A bare path is
-  // wrong on the organiser host in production (see lib/portal-domains.ts).
   const host = usePortalHost();
   const list = variant === "list";
 

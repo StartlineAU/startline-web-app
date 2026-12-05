@@ -8,18 +8,11 @@ export interface TeamDetailsNeededEmailProps {
   greeting: string
   eventTitle: string
   eventDate?: string | null
-  /** Each team in the order with members still to name. */
   teams: { name: string; size: number; missing: number }[]
-  /** This event's entry in Activity, opened on the places still to name. */
   activityUrl: string
   sentTo: string
 }
 
-/**
- * To the buyer of a team entry who left some members' details for later. The
- * places are paid for and held; the organiser still needs to know who is in
- * them, and the buyer adds that from Activity.
- */
 export function TeamDetailsNeededEmail({
   greeting,
   eventTitle,

@@ -18,14 +18,9 @@ const bodySchema = z.object({
   shareNote: z.boolean().optional(),
   refund: z.enum(["FULL", "NONE"]).default("FULL"),
   block: z.boolean().optional(),
-  // A team member's place handed to this person instead of being emptied.
   replacement: replacementSchema.optional(),
 }).strict();
 
-/**
- * POST — remove one athlete from the event (#571). Owners and managers of the
- * organisation running it. See lib/remove-registration.ts for what happens.
- */
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; registrationId: string }> },

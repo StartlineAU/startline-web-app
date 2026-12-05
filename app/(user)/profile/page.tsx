@@ -24,17 +24,12 @@ export default async function ProfilePage() {
     );
   }
 
-  // `session.sub` is a Prisma User id resolved from the verified Cognito
-  // subject. Never look the row up by email: that would show whichever
-  // account owns the address to anyone who can present it.
   const resolved = (await prisma.user.findUnique({
     where: { id: session.sub },
     select: PROFILE_USER_SELECT,
   })) as ProfileUser | null;
   if (!resolved) return null;
 
-  // Users without a handle can't reach /profile/{username}, so render their
-  // own profile directly by id.
   if (!resolved.username) {
     return <ProfileServerView user={resolved} isOwner />;
   }

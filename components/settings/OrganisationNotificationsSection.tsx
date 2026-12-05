@@ -17,12 +17,7 @@ const TITLE = "Notifications";
 const DESCRIPTION =
   "Choose what your organisation is told about. A notification that is off is not shown in the portal and is not emailed. Approval, rejection and event finished emails also go to your contact email.";
 
-// Every switch here is a real control. Like the other sections, nothing is
-// sent until Save is pressed. They belong to the organisation, so only an
-// owner can change them, and the API enforces that; a manager sees the
-// current state and no Save button.
 export default function OrganisationNotificationsSection() {
-  // `prefs` is what the switches show; `stored` is what the server last had.
   const [prefs,   setPrefs]   = useState<Record<Key, boolean> | null>(null);
   const [stored,  setStored]  = useState<Record<Key, boolean> | null>(null);
   const [isOwner, setIsOwner] = useState(false);
@@ -32,8 +27,6 @@ export default function OrganisationNotificationsSection() {
   const [error,  setError]  = useState("");
 
   useEffect(() => {
-    // A late reply must not undo a toggle made since: in development the
-    // effect runs twice, and the second fetch put the switch back.
     let cancelled = false;
     fetch("/api/organiser/profile")
       .then(r => r.ok ? r.json() : null)

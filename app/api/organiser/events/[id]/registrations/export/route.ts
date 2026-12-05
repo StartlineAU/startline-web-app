@@ -54,8 +54,6 @@ export async function GET(
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
-  // A feature that is turned off leaves the export too (#566), including the
-  // fixed-layout PDF, which is why the values are blanked as well as the columns.
   const wavesOn = organiserSeesWaves(event);
   const bibsOn = organiserSeesBibs(event);
   const columns = requestedColumns.filter((key) =>
@@ -95,7 +93,6 @@ export async function GET(
     athleteName: r.athleteName,
     athleteEmail: r.athleteEmail,
     mobile: r.mobile,
-    // A team member carries the team's bib. Features that are off are blanked (#566).
     bibNumber: bibsOn ? (r.team ? r.team.bibNumber : r.bibNumber) : null,
     teamName: r.team?.name ?? null,
     startWaveLabel: wavesOn ? r.startWave?.label ?? r.startWaveLabel : null,

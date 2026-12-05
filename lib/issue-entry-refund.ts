@@ -7,14 +7,6 @@ import {
   isOutsidePolicyRefund,
 } from "@/lib/stripe-refunds";
 
-/**
- * Issue the Stripe refund for one registration and mark it REFUNDED.
- *
- * The amount follows the organisation's refund policy, frozen onto the entry
- * when the request was raised, and keeps Startline's booking fee. The organiser
- * decides on the support ticket first and Startline issues the refund (#570).
- * A cancelled event is different: lib/event-cancellation.ts refunds everything.
- */
 
 const REFUNDABLE_STATUSES: ("CONFIRMED" | "REFUND_REQUESTED")[] = ["CONFIRMED", "REFUND_REQUESTED"];
 
@@ -53,7 +45,6 @@ export interface RefundEntry {
   feeStructure: string;
   refundAmountCents: number | null;
   stripePaymentIntentId: string | null;
-  /** Set once the event is cancelled: the full refund is handled there. */
   cancelRefundStatus?: string | null;
   athleteName: string;
   userId: string | null;
@@ -62,14 +53,8 @@ export interface RefundEntry {
 }
 
 export interface RefundOptions {
-  /**
-   * Status written once the money has moved. REMOVED when an organiser takes
-   * the athlete out of the event (lib/remove-registration.ts, #571).
-   */
   finalStatus?: "REFUNDED" | "REMOVED";
-  /** Further columns written in the same update, such as releasing the bib. */
   extraData?: Prisma.RegistrationUncheckedUpdateManyInput;
-  /** False when the caller sends its own message instead of "Refund processed". */
   notify?: boolean;
 }
 
@@ -79,15 +64,6 @@ export interface RefundResult {
   refundCents: number;
 }
 
-/**
- * Refund part of a registration payment's charge on Stripe. Shared by a single
- * reviewed refund (below) and a cancelled event (lib/event-cancellation.ts).
- *
- * The charge (and its transfer) are expanded because the refund needs facts
- * only they carry: whether there is a transfer to reverse and an application
- * fee to keep or return. Checkout omits both for a direct charge, and Stripe
- * rejects a refund that claims either one is there when it is not.
- */
 export async function refundEntryCharge(opts: {
   paymentIntentId: string;
   amountCents: number;
@@ -101,8 +77,6 @@ export async function refundEntryCharge(opts: {
   });
   const charge = paymentIntent.latest_charge;
   if (!charge) throw new RefundError("No charge found on this payment intent.", 422, "NO_CHARGE");
-  // A bare id means the expansion did not come back and we cannot prove what
-  // the charge carries. Guessing moves real money the wrong way either way.
   if (typeof charge === "string") {
     throw new RefundError("Could not read the charge for this payment. Try again in a moment.", 502, "CHARGE_UNREADABLE");
   }
@@ -126,8 +100,6 @@ export async function issueEntryRefund(
 ): Promise<RefundResult> {
   const finalStatus = options.finalStatus ?? "REFUNDED";
   const notify = options.notify ?? true;
-  // A cancelled event refunds this entry in full by itself. A reviewed partial
-  // refund issued alongside would race it and leave the totals wrong.
   if (entry.cancelRefundStatus) {
     throw new RefundError(
       "This event was cancelled, so this entry is being refunded in full automatically. Retry it from the event page if it failed.",
@@ -143,7 +115,6 @@ export async function issueEntryRefund(
     );
   }
 
-  // Free or external registration: nothing to send back, just release the spot.
   if (!entry.stripePaymentIntentId) {
     const released = await prisma.registration.updateMany({
       where: { id: entry.id, status: { in: REFUNDABLE_STATUSES } },
@@ -163,31 +134,17 @@ export async function issueEntryRefund(
       "OUTSIDE_POLICY",
     );
   }
-  // The amount is explicit: an amountless refund returns the whole charge, which
-  // on a group booking is every participant's entry.
   let refundCents = entryRefundAmountCents(entry);
 
-  // An earlier attempt may have reached Stripe and died before this row was
-  // written. Reuse that refund rather than sending a second one: the amount can
-  // have changed since (a policy approval overridden to a full one), and a
-  // second refund would pay the athlete twice.
   const existing = await findEntryRefund(entry.stripePaymentIntentId, entry.id);
   const refund = existing ?? (await refundEntryCharge({
     paymentIntentId: entry.stripePaymentIntentId,
     amountCents: refundCents,
-    // Retrying a failed request must not refund the athlete twice. The amount
-    // is in the key: Stripe rejects a reused key sent with different
-    // parameters, which would block a retry at the new amount for 24 hours.
     idempotencyKey: `entry-refund-${entry.id}-${refundCents}`,
-    // Marks the refund as Startline's own, so the charge.refunded webhook does
-    // not also record it as a dashboard refund before this row is written.
     metadata: { registrationId: entry.id, reason: "entry_refund" },
   }));
   if (existing) refundCents = existing.amount;
 
-  // The refund is idempotent per entry, so a concurrent second attempt gets the
-  // same refund back. Only one of them moves the row; the other finds it
-  // already REFUNDED and reports the same result without notifying twice.
   const recorded = await prisma.registration.updateMany({
     where: { id: entry.id, status: { in: REFUNDABLE_STATUSES } },
     data: {
@@ -206,7 +163,6 @@ export async function issueEntryRefund(
   return { method: "stripe", refundId: refund.id, refundCents };
 }
 
-/** A live Startline refund already made for this entry, if any. */
 async function findEntryRefund(
   paymentIntentId: string,
   registrationId: string,
@@ -222,8 +178,6 @@ async function findEntryRefund(
   return match ? { id: match.id, amount: match.amount } : null;
 }
 
-// Tell the athlete their refund went through. Best-effort: the status change is
-// what matters, so a notification failure must never fail a completed refund.
 async function notifyAthlete(entry: RefundEntry, cents: number): Promise<void> {
   if (!entry.userId) return;
   try {
@@ -241,6 +195,5 @@ async function notifyAthlete(entry: RefundEntry, cents: number): Promise<void> {
       },
     });
   } catch {
-    // Swallowed on purpose — see above.
   }
 }

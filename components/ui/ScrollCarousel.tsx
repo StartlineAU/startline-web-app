@@ -24,7 +24,6 @@ export function ScrollCarousel({ title, eyebrow, viewAllHref, arrowTopClass = "t
     setCanRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 4);
   }
 
-  // Throttle scroll checks — once per frame max
   const scrollPending = useRef(false);
   function onScroll() {
     if (scrollPending.current) return;

@@ -10,7 +10,6 @@ import { organiserNotificationRecipients } from "@/lib/organiser-notification-re
 import { organiserUrl } from "@/lib/portal-domains";
 import { wantsNotification } from "@/lib/organiser-notification-preferences";
 
-/** Tell admins an unverified organiser's edit is waiting. The listing is unchanged. */
 export async function notifyAdminsEventEditPending(input: {
   eventId: string;
   changes: EventFieldChange[];
@@ -56,7 +55,6 @@ async function organiserRecipients(eventId: string) {
   });
 }
 
-/** Tell the organisation the queued edit was approved or rejected. The listing never left sale. */
 export async function notifyOrganiserRevisionDecision(input: {
   eventId: string;
   approved: boolean;

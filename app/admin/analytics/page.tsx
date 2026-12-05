@@ -149,7 +149,6 @@ export default async function AdminAnalyticsPage() {
             </h1>
           </div>
 
-          {/* Revenue + Registration KPIs */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             {[
               {
@@ -199,7 +198,6 @@ export default async function AdminAnalyticsPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-            {/* Registrations by month */}
             <Card>
               <CardContent className="p-6">
                 <div className="font-headline text-[11px] font-bold uppercase tracking-widest text-muted mb-5">
@@ -226,7 +224,6 @@ export default async function AdminAnalyticsPage() {
               </CardContent>
             </Card>
 
-            {/* Events by status */}
             <Card>
               <CardContent className="p-6">
                 <div className="font-headline text-[11px] font-bold uppercase tracking-widest text-muted mb-5">
@@ -263,7 +260,6 @@ export default async function AdminAnalyticsPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Top events by registrations */}
             <Card>
               <CardContent className="p-6">
                 <div className="font-headline text-[11px] font-bold uppercase tracking-widest text-muted mb-5">
@@ -306,7 +302,6 @@ export default async function AdminAnalyticsPage() {
               </CardContent>
             </Card>
 
-            {/* Platform health */}
             <Card>
               <CardContent className="p-6">
                 <div className="font-headline text-[11px] font-bold uppercase tracking-widest text-muted mb-5">

@@ -3,9 +3,6 @@ import prisma from "@/lib/prisma";
 import { getUserSession } from "@/lib/amplify-server";
 import { requireOrganiser } from "@/lib/organiser-api-auth";
 
-// POST /api/organiser/members/leave
-// Removes the current user from the active organiser. The Owner cannot leave
-// while they are the only Owner (transfer ownership first).
 export async function POST(_req: NextRequest) {
   const auth = await requireOrganiser();
   if (auth.error) return auth.error;

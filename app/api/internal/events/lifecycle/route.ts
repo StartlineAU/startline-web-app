@@ -29,14 +29,6 @@ function authorised(req: NextRequest): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/**
- * The only writer that advances event time. Invoked by the scheduled Lambda
- * and by a manual run, never by an athlete-facing read.
- *
- * A targeted call re-reads and refreshes one event; a sweep also reconciles
- * every live event's one-time triggers, repairing anything missed while a
- * schedule was being created or an event was being edited.
- */
 async function run(req: NextRequest) {
   if (!authorised(req)) {
     return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
@@ -73,9 +65,6 @@ async function run(req: NextRequest) {
     }
   }
 
-  // A cancelled event owes every entrant a full refund. Anything that failed
-  // when it was cancelled (Stripe down, a balance shortfall) is retried on
-  // every sweep until it goes through.
   const cancellationRefunds = { events: 0, refunded: 0, failed: 0 };
   if (sweep) {
     for (const owingEventId of await eventsOwingCancellationRefunds()) {
@@ -91,8 +80,6 @@ async function run(req: NextRequest) {
     }
   }
 
-  // Tell each organisation its event has finished (#561). Runs after the
-  // transitions above so an event archived on this tick is announced on it.
   let finishedNotices = 0;
   try {
     if (sweep) {
@@ -105,9 +92,6 @@ async function run(req: NextRequest) {
     reportCaught(err, "lifecycle:finished-notices");
   }
 
-  // Paid checkouts still authorised but never confirmed, because the webhook
-  // kept failing and the athlete left the page (#638). Runs before the pending
-  // order purge below, which would otherwise delete the details it needs.
   let authorisations: Record<string, number> | null = null;
   if (sweep) {
     try {
@@ -128,15 +112,11 @@ async function run(req: NextRequest) {
 
   if (sweep) await sendDueReviewReminders(now);
 
-  // Housekeeping that rides on the sweep. Best-effort: a failure here must not
-  // hide the lifecycle result, so it is reported and the sweep carries on.
   let purgedOrders = 0;
   let purgedRateLimits = 0;
   if (sweep) {
     try {
       purgedOrders = await purgeExpiredPendingOrders(now);
-      // Fixed-window counters whose window ended a day ago are dead rows that
-      // also hold client IPs and emails.
       ({ count: purgedRateLimits } = await prisma.rateLimit.deleteMany({
         where: { resetAt: { lt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
       }));
@@ -145,8 +125,6 @@ async function run(req: NextRequest) {
     }
   }
 
-  // A failed schedule sync is a failed run. Answering 200 hid it from the
-  // scheduler's retry and from the Lambda error alarm.
   if (failures.length > 0) {
     reportCaught(new Error(`Schedule sync failed for ${failures.length} event(s): ${failures.slice(0, 20).join(", ")}`), "lifecycle:schedule-sync");
   }

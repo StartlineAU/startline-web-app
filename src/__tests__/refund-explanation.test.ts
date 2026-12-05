@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { changeOfMindExplanation, refundTierFor, type RefundTier } from "@/lib/refund-policy";
 import { receiptRefundNotes } from "@/lib/refund-itemisation";
 
-// #621: a refund quote says why it is the amount it is. #492: the receipt says
-// which parts of the payment come back.
 
 const TIERED: RefundTier[] = [
   { daysBefore: 30, percent: 100 },

@@ -30,9 +30,6 @@ async function send(url: string, method: string, body?: unknown): Promise<{ ok: 
 const errorOf = (data: Record<string, unknown>, fallback: string) =>
   typeof data.error === "string" ? data.error : fallback;
 
-// ── Email ───────────────────────────────────────────────────────────────────
-// Two steps: a code goes to the new address, and the address only changes
-// once that code comes back. A typo therefore cannot lock anyone out.
 
 export function EmailCard() {
   const { user, refresh } = useAuthContext();
@@ -59,8 +56,6 @@ export function EmailCard() {
     try {
       const { ok, data } = await send("/api/user/email", "POST", { action: "confirm", code });
       if (!ok) { setError(errorOf(data, "That code did not match.")); return; }
-      // The address shown around the app comes from the sign-in token, which
-      // still carries the old one until it is refreshed.
       await fetchAuthSession({ forceRefresh: true }).catch(() => {});
       await refresh();
       notifyProfileSaved();
@@ -131,11 +126,6 @@ export function EmailCard() {
   );
 }
 
-// ── Sign out everywhere ─────────────────────────────────────────────────────
-// For a lost phone or a shared computer. Cognito revokes every session's
-// refresh token, so no device can renew its sign-in. A device that is open
-// right now keeps working until its current token runs out, which is why the
-// wording says "within the hour" and not "immediately".
 
 export function SessionsCard({
   hasPassword, providers,
@@ -198,7 +188,6 @@ export function SessionsCard({
   );
 }
 
-// ── Delete account ──────────────────────────────────────────────────────────
 
 type Blocker = { organiserId: string; name: string; otherMembers: number; registrations: number };
 type DeletionStatus = { blockers: Blocker[]; upcomingEntries: number };
@@ -209,12 +198,9 @@ function BlockingOrganisation({ org, onDeleted }: { org: Blocker; onDeleted: () 
   const [confirming, setConfirming] = useState(false);
   const [busy,  setBusy]  = useState(false);
   const [error, setError] = useState("");
-  // Deleting takes its events and entries with it, so it is only offered
-  // while there are none. The API refuses otherwise.
   const canDelete = org.registrations === 0;
 
   const transfer = async () => {
-    // The members page works on the active organisation, so make it this one.
     await send("/api/organiser/switch-org", "POST", { organiserId: org.organiserId }).catch(() => {});
     close();
     window.location.assign(organiserHref("/organiser/members", host));
@@ -273,7 +259,6 @@ export function DeleteAccountCard() {
   const [status, setStatus] = useState<DeletionStatus | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [confirmText, setConfirmText] = useState("");
-  // What the server will ask for before deleting (lib/account-proof.ts).
   const [proof, setProof] = useState<"password-and-code" | "password" | "recent-sign-in">("password");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -308,7 +293,6 @@ export function DeleteAccountCard() {
         if (data.code === "OWNS_ORGANISATION") setReloadKey(k => k + 1);
         return;
       }
-      // The login no longer exists; clear what the browser still holds.
       await logout().catch(() => {});
       window.location.assign(customerHref("/", host));
     } catch { setError("Something went wrong. Please try again."); }

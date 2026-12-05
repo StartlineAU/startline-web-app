@@ -2,10 +2,6 @@
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 
-// One settings menu for the whole account. The first list belongs to the
-// person ("alerts" is their athlete notifications, "cookies" is site-wide);
-// the second belongs to their active organisation and is only offered to
-// someone who owns or manages one.
 export const ACCOUNT_SECTIONS = ["profile", "details", "alerts", "security", "cookies"] as const;
 export const ORGANISATION_SECTIONS = ["organisation", "members", "notifications", "payments", "refunds", "blocked"] as const;
 
@@ -24,15 +20,11 @@ export function isOrganisationSection(section: SettingsSection): boolean {
 interface SettingsCtx {
   isOpen:     boolean;
   section:    SettingsSection;
-  // Phones show the section list and the section itself one at a time.
   menuOpen:   boolean;
-  // With a section, opens straight onto it. Without one, opens on the portal's
-  // default section, and on a phone shows the list first.
   open:       (section?: SettingsSection) => void;
   close:      () => void;
   setSection: (s: SettingsSection) => void;
   showMenu:   () => void;
-  // bumped each time a profile is saved, so the navbars re-fetch the name and photo they show
   profileSavedAt:     number;
   notifyProfileSaved: () => void;
 }

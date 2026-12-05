@@ -22,7 +22,6 @@ export default function RichTextEditor({
 }: Props) {
   const editorRef = useRef<HTMLDivElement>(null);
   const userHasTyped = useRef(false);
-  // Mirrors the caret's current formatting so the toolbar shows what is active.
   const [states, setStates] = useState({ bold: false, italic: false, underline: false });
 
   useEffect(() => {
@@ -41,19 +40,15 @@ export default function RichTextEditor({
         underline: document.queryCommandState("underline"),
       });
     } catch {
-      // queryCommandState can throw in some embedders; the toolbar just stays idle.
     }
   };
 
   useEffect(() => {
-    // Keep the toolbar in sync as the caret moves through styled text.
     document.addEventListener("selectionchange", refreshStates);
     return () => document.removeEventListener("selectionchange", refreshStates);
   }, []);
 
   const exec = (cmd: string, val?: string) => {
-    // Toolbar buttons preventDefault on mousedown so focus stays in the editor;
-    // execCommand therefore still sees the live selection instead of an empty one.
     document.execCommand(cmd, false, val ?? undefined);
     editorRef.current?.focus();
     refreshStates();

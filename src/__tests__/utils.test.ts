@@ -1,5 +1,5 @@
 ﻿import { describe, it, expect } from "vitest";
-import { cn, formatEventDate, formatShortDate, formatTime, formatCompetitionFormat, truncateTitle, filterEvents, sortEventsByDate, sortEvents, getUpcomingEvents, getPastEvents, getTotalUpcomingEvents } from "@/lib/utils";
+import { cn, formatEventDate, formatShortDate, formatTime, formatCompetitionFormat, truncateTitle, stripHtml, filterEvents, sortEventsByDate, sortEvents, getUpcomingEvents, getPastEvents, getTotalUpcomingEvents } from "@/lib/utils";
 import { addDays, format } from "date-fns";
 import type { UserEvent, FilterState } from "@/types";
 
@@ -118,8 +118,6 @@ describe("filterEvents", () => {
   });
 
   it("matches the search query against organiser-entered divisions", () => {
-    // Picking "Half Marathon" from the search dropdown narrows through this
-    // path, since divisions are per-event free text rather than a filter.
     const events = [
       { ...baseEvents[0], title: "Bay Run", categories: ["5K", "Half Marathon"] } as UserEvent,
       { ...baseEvents[2], title: "City Dash", categories: ["5K"] } as UserEvent,
@@ -161,7 +159,6 @@ describe("filterEvents", () => {
   });
 
   it("excludes events beyond maxDistance", () => {
-    // Origin = Sydney; Melbourne event ~713km away, Sydney event ~0km away.
     const result = filterEvents(baseEvents, {
       ...emptyFilters,
       originLat: -33.8688,
@@ -212,6 +209,17 @@ describe("sortEvents", () => {
   it("sorts by popularity", () => {
     const result = sortEvents(events, "popular");
     expect(result.map((e) => e.registrationCount)).toEqual([50, 20, 5]);
+  });
+});
+
+describe("stripHtml", () => {
+  it("removes tags and collapses whitespace", () => {
+    expect(stripHtml("<p>Hello   <strong>world</strong></p>")).toBe("Hello world");
+  });
+
+  it("does not backtrack over many unterminated tags", () => {
+    const html = "<".repeat(10_000);
+    expect(stripHtml(html)).toBe(html);
   });
 });
 

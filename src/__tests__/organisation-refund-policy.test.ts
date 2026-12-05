@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// #580: saving the organisation's policy reaches only the listings that follow
-// it. A listing with its own policy keeps it.
 
 const mocks = vi.hoisted(() => ({
   executeRaw: vi.fn(),
@@ -44,7 +42,6 @@ describe("saveOrganisationRefundPolicy", () => {
   });
 });
 
-// The organiser and admin create routes both start a new event from this.
 describe("newEventRefundPolicy", () => {
   const ORG = { refundTiers: [{ daysBefore: 7, percent: 100 }], refundPolicy: "Org notes" };
   const SENT = [{ daysBefore: 30, percent: 50 }];

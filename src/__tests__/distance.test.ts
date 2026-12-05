@@ -62,7 +62,7 @@ describe("formatDistance", () => {
 });
 
 describe("eventDistance", () => {
-  const origin = { lat: -33.8688, lng: 151.2093 }; // Sydney
+  const origin = { lat: -33.8688, lng: 151.2093 };
 
   it("computes distance for events with stored coords", () => {
     const d = eventDistance(origin, { ...baseEvent, latitude: -37.8, longitude: 144.9 });

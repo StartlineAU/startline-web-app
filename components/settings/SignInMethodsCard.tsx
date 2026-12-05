@@ -17,8 +17,6 @@ const dangerBtn  = outlineBtnCls + " border-red-500/30 text-red-400 hover:bg-red
 
 type Message = { kind: "error" | "success"; text: string } | null;
 
-// The password and a code from the authenticator app, sent only when the account
-// has one (see requireStepUp in the sign-in-methods route).
 type Proof = { password: string; code?: string };
 
 async function send(body: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
@@ -52,11 +50,6 @@ function ProofFields({
   onPassword: (value: string) => void;
   onCode: (value: string) => void;
   disabled: boolean;
-  /**
-   * False for an account without an authenticator app: the password alone.
-   * Required, not defaulted: a defaulted `true` turned a missing mfaRequired
-   * into a code field that the submit then ignored.
-   */
   needsCode: boolean;
 }) {
   return (
@@ -99,8 +92,6 @@ export default function SignInMethodsCard({
   onChanged, refreshKey,
 }: {
   onChanged?: () => void | Promise<void>;
-  // Bumped by the settings page after a password is added, so this card
-  // reloads hasPassword and enables disconnect.
   refreshKey?: number;
 }) {
   const { user } = useAuthContext();
@@ -110,8 +101,6 @@ export default function SignInMethodsCard({
   const [methods, setMethods] = useState<SignInMethods | null>(null);
   const [loadingError, setLoadingError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
-  // The callback lands back here with ?linked= or ?linkError=. Seed the notice
-  // once, then strip the parameter so a refresh does not repeat it.
   const [message, setMessage] = useState<Message>(() =>
     flashFromQuery(new URLSearchParams(searchParams.toString())),
   );
@@ -165,8 +154,6 @@ export default function SignInMethodsCard({
     }
   };
 
-  // With an authenticator app, the password and a code go with the request. A
-  // refusal keeps the form open with the reason, rather than leaving the card.
   const connect = async (provider: SocialProvider, proof: Proof | null = null) => {
     setBusy(provider);
     setMessage(null);
@@ -312,8 +299,6 @@ export default function SignInMethodsCard({
                   ) : method.enabled ? (
                     <button
                       type="button"
-                      // Connecting adds a way in, so it is confirmed with the
-                      // password (and the code, with an authenticator app).
                       onClick={() => (methods.hasPassword ? openProof("connect", method.provider) : connect(method.provider))}
                       disabled={busy !== null}
                       className={primaryBtn + " shrink-0"}

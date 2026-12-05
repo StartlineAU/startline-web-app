@@ -23,7 +23,6 @@ export interface AdminEventReviewBarProps {
   status: EventStatus;
   organiserName: string;
   submittedAt: string;
-  /** From approvalBlocker(); approve stays disabled while this is set. */
   blocker: string | null;
   rejectionReason: string | null;
   pendingRevision?: {
@@ -32,11 +31,6 @@ export interface AdminEventReviewBarProps {
   } | null;
 }
 
-/**
- * Sits above the athlete-eye event preview (issue #321) so an admin can review
- * the listing from the page that actually shows it, rather than going back to
- * the queue to act on what they just read.
- */
 export default function AdminEventReviewBar({
   eventId,
   status,
@@ -61,8 +55,6 @@ export default function AdminEventReviewBar({
     });
     if (res.ok) {
       setRejectOpen(false);
-      // Re-renders the server page, so the status badge and actions reflect
-      // the decision without leaving the preview.
       router.refresh();
       return;
     }
@@ -102,8 +94,6 @@ export default function AdminEventReviewBar({
   return (
     <div
       data-testid="admin-event-review-bar"
-      // Pinned on desktop only: on a phone the bar wraps to a third of the
-      // screen, which would leave little of the preview to read.
       className="lg:sticky lg:top-14 z-40 bg-dark-darker/95 backdrop-blur border-b border-dark-lighter"
     >
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3">

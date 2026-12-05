@@ -6,15 +6,10 @@ import { writeAuditLog } from "@/lib/audit";
 import { idParams } from "@/lib/schemas";
 import { issueClaimInvite } from "@/lib/organiser-claim";
 
-// Optional: send it to another address than the organisation's account email,
-// for when the person who will own it signs in with a different one.
 const bodySchema = z.object({
   email: z.string().trim().max(255).email("Enter a valid email.").optional(),
 });
 
-// POST /api/admin/organisers/[id]/claim-invite
-// Emails a link to claim an admin-created organisation as Owner. Sending again
-// withdraws the earlier link. Refused once the organisation has been claimed.
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

@@ -100,7 +100,6 @@ function AdminSecurityContent() {
             </button>
           </div>
 
-          {/* Tabs */}
           <div className="flex gap-1 mb-6 border-b border-dark-lighter">
             {TABS.map(({ filter, label }) => (
               <button
@@ -121,7 +120,6 @@ function AdminSecurityContent() {
 
           {!loading && (
             <div className="space-y-8">
-              {/* Failed bot checks */}
               <div>
                 <h2 className="flex items-center gap-2 font-headline text-[13px] font-bold uppercase tracking-widest text-light mb-3">
                   <Bot className="w-4 h-4 text-muted" /> Failed bot checks
@@ -153,7 +151,6 @@ function AdminSecurityContent() {
                 </Card>
               </div>
 
-              {/* Reported reviews */}
               <div>
                 <h2 className="flex items-center gap-2 font-headline text-[13px] font-bold uppercase tracking-widest text-light mb-3">
                   <Flag className="w-4 h-4 text-muted" /> Reported reviews

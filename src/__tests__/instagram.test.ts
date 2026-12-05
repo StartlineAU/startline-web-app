@@ -28,12 +28,9 @@ describe("normaliseInstagramHandle", () => {
     "https://www.instagram.com/",
     "https://example.com/apexendurance",
     "@",
-    // A post, reel or explore link names no account: refused rather than
-    // saved as "p" or "reel".
     "https://www.instagram.com/p/ABC123/",
     "instagram.com/reel/xyz",
     "instagram.com/explore/tags/running",
-    // Instagram's dot rules.
     ".apex",
     "apex.",
     "apex..endurance",
