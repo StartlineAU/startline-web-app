@@ -130,6 +130,17 @@ function isValidIsoDate(dateOfBirth: string): boolean {
   return parseIsoDateLocal(dateOfBirth) !== null;
 }
 
+function isValidEmail(email: string): boolean {
+  if (email.length > 254 || /\s/.test(email)) return false;
+
+  const at = email.indexOf("@");
+  if (at <= 0 || at !== email.lastIndexOf("@") || at === email.length - 1) return false;
+
+  const domain = email.slice(at + 1);
+  const lastDot = domain.lastIndexOf(".");
+  return lastDot > 0 && lastDot < domain.length - 1;
+}
+
 export function getRegistrationFormErrors(
   data: RegistrationFormData,
   options?: { includeEmergencyContact?: boolean; includeWaiver?: boolean }
@@ -153,7 +164,7 @@ export function getRegistrationFormErrors(
 
   if (!data.email.trim()) {
     errors.email = "Email is required.";
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())) {
+  } else if (!isValidEmail(data.email.trim())) {
     errors.email = "Enter a valid email address.";
   }
 

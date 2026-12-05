@@ -186,7 +186,54 @@ export function getTotalUpcomingEvents(events: UserEvent[]): number {
 }
 
 export function stripHtml(html: string): string {
-  return html.replace(/<[^>]*>/g, " ").replace(/&[^;\s]+;/g, " ").replace(/\s+/g, " ").trim();
+  let text = "";
+  let cursor = 0;
+
+  while (cursor < html.length) {
+    const tagStart = html.indexOf("<", cursor);
+    if (tagStart === -1) {
+      text += html.slice(cursor);
+      break;
+    }
+
+    const tagEnd = html.indexOf(">", tagStart + 1);
+    if (tagEnd === -1) {
+      text += html.slice(cursor);
+      break;
+    }
+
+    text += html.slice(cursor, tagStart) + " ";
+    cursor = tagEnd + 1;
+  }
+
+  let withoutEntities = "";
+  cursor = 0;
+
+  while (cursor < text.length) {
+    const amp = text.indexOf("&", cursor);
+    if (amp === -1) {
+      withoutEntities += text.slice(cursor);
+      break;
+    }
+
+    const semicolon = text.indexOf(";", amp + 1);
+    if (semicolon === -1) {
+      withoutEntities += text.slice(cursor);
+      break;
+    }
+
+    const entity = text.slice(amp + 1, semicolon);
+    if (!entity || /\s/.test(entity)) {
+      withoutEntities += text.slice(cursor, amp + 1);
+      cursor = amp + 1;
+      continue;
+    }
+
+    withoutEntities += text.slice(cursor, amp) + " ";
+    cursor = semicolon + 1;
+  }
+
+  return withoutEntities.replace(/\s+/g, " ").trim();
 }
 
 export function truncateTitle(title: string, maxLength = 28): string {

@@ -1,5 +1,5 @@
 ﻿import { describe, it, expect } from "vitest";
-import { cn, formatEventDate, formatShortDate, formatTime, formatCompetitionFormat, truncateTitle, filterEvents, sortEventsByDate, sortEvents, getUpcomingEvents, getPastEvents, getTotalUpcomingEvents } from "@/lib/utils";
+import { cn, formatEventDate, formatShortDate, formatTime, formatCompetitionFormat, truncateTitle, stripHtml, filterEvents, sortEventsByDate, sortEvents, getUpcomingEvents, getPastEvents, getTotalUpcomingEvents } from "@/lib/utils";
 import { addDays, format } from "date-fns";
 import type { UserEvent, FilterState } from "@/types";
 
@@ -209,6 +209,17 @@ describe("sortEvents", () => {
   it("sorts by popularity", () => {
     const result = sortEvents(events, "popular");
     expect(result.map((e) => e.registrationCount)).toEqual([50, 20, 5]);
+  });
+});
+
+describe("stripHtml", () => {
+  it("removes tags and collapses whitespace", () => {
+    expect(stripHtml("<p>Hello   <strong>world</strong></p>")).toBe("Hello world");
+  });
+
+  it("does not backtrack over many unterminated tags", () => {
+    const html = "<".repeat(10_000);
+    expect(stripHtml(html)).toBe(html);
   });
 });
 

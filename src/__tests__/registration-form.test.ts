@@ -30,6 +30,20 @@ describe("registration form validation", () => {
     expect(validateRegistrationForm(valid)).toBeNull();
   });
 
+  it("rejects malformed email addresses", () => {
+    for (const email of [
+      "alex@",
+      "@example.com",
+      "alex@example",
+      "alex@@example.com",
+      "alex@example.",
+      "alex @example.com",
+    ]) {
+      const errors = getRegistrationFormErrors({ ...valid, email });
+      expect(errors.email).toMatch(/valid email/i);
+    }
+  });
+
   it("requires waiver acceptance", () => {
     expect(validateRegistrationForm({ ...valid, waiverAccepted: false })).toMatch(/waiver/i);
   });
