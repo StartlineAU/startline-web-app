@@ -87,8 +87,6 @@ describe("servesWhileWaitlisted", () => {
     expect(servesWhileWaitlisted("/organiser-setup-notes")).toBe(false);
   });
 
-  // The organiser portal keeps its own landing page while the athlete site is
-  // closed; it is on a different host, not one of these paths.
   it("does not open the organiser or admin portals on the athlete host", () => {
     expect(servesWhileWaitlisted("/organiser/dashboard")).toBe(false);
     expect(servesWhileWaitlisted("/admin/dashboard")).toBe(false);

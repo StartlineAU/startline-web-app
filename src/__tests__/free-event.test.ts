@@ -1,8 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { isFreeEvent } from "@/lib/event-types";
 
-// A free event asks for no refund policy and shows none (issue #304), so what
-// counts as free has to be exact: every category free, and nothing half-filled.
 describe("isFreeEvent", () => {
   it("is true when every ticket category is free", () => {
     expect(isFreeEvent([{ label: "General", price: "0" }, { label: "Junior", price: "0.00" }])).toBe(true);

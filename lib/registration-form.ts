@@ -17,7 +17,6 @@ export interface RegistrationFormData {
   emergencyContactName: string;
   emergencyContactPhone: string;
   medicalNotes: string;
-  /** Optional self-reported estimated finish time, entered as "h:mm" or plain minutes. */
   estimatedFinish: string;
   waiverAccepted: boolean;
 }
@@ -45,9 +44,6 @@ export interface ValidateParticipantsOptions {
 
 export const MAX_REGISTRATION_PARTICIPANTS = 10;
 export const MIN_REGISTRATION_AGE = 18;
-// Each participant is round-tripped through a single Stripe PaymentIntent
-// metadata value (500-char hard limit). Cap the free-text medical note so the
-// serialised participant always fits alongside the other fields.
 export const MAX_MEDICAL_NOTES_LENGTH = 200;
 
 export interface CompactParticipant {
@@ -60,29 +56,13 @@ export interface CompactParticipant {
   ecn: string;
   ecp: string;
   med?: string;
-  /** Ticket tier (wave label) this participant's ticket belongs to. */
   wav?: string;
-  /** Estimated finish time in whole minutes. */
   eft?: number;
-  /** Index of this participant's team in the order, on a team ticket. */
   tm?: number;
-  /**
-   * A team place bought without its member's details ("add later"). The other
-   * fields are blank apart from `em`, which is the buyer's.
-   */
   pnd?: 1;
-  /**
-   * The signed-in buyer's own ticket ("Me" at checkout). At most one per order,
-   * and only with a buyer account. Every entry carries the buyer's account, so
-   * without this a profile cannot tell their race from the guests' (#592).
-   */
   me?: 1;
 }
 
-/**
- * Parse a finish estimate into whole minutes. Accepts "h:mm" (e.g. "3:30" → 210),
- * or a plain minutes number (e.g. "45" → 45). Returns null for blank/invalid input.
- */
 export function parseFinishToMinutes(input: string): number | null {
   const raw = input.trim();
   if (!raw) return null;
@@ -96,7 +76,6 @@ export function parseFinishToMinutes(input: string): number | null {
   return null;
 }
 
-/** Format whole minutes back to "h:mm" (e.g. 210 → "3:30", 45 → "0:45"). */
 export function formatFinishMinutes(minutes: number | null | undefined): string {
   if (minutes == null || minutes < 0) return "";
   const h = Math.floor(minutes / 60);
@@ -115,7 +94,6 @@ export function splitFullName(name: string | null | undefined): { firstName: str
   };
 }
 
-/** Convert Cognito E.164 (+614…) to local AU display (04…). */
 export function formatPhoneForDisplay(phone: string): string {
   const raw = phone.trim().replace(/[\s\-()]/g, "");
   if (raw.startsWith("+61")) return "0" + raw.slice(3);
@@ -142,19 +120,25 @@ export function calcAgeFromIsoDate(dateOfBirth: string): number {
   return age;
 }
 
-/** Latest allowed DOB for a minimum age (e.g. 18 → born on or before this date). */
 export function maxDateOfBirthForMinAge(minAge: number = MIN_REGISTRATION_AGE): string {
   const d = new Date();
   d.setFullYear(d.getFullYear() - minAge);
-  // Build from local date parts to match calcAgeFromIsoDate (which parses the
-  // DOB at local midnight). Using toISOString() here would shift the boundary
-  // by a day in timezones ahead of UTC, mis-gating people born exactly minAge
-  // years ago.
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function isValidIsoDate(dateOfBirth: string): boolean {
   return parseIsoDateLocal(dateOfBirth) !== null;
+}
+
+function isValidEmail(email: string): boolean {
+  if (email.length > 254 || /\s/.test(email)) return false;
+
+  const at = email.indexOf("@");
+  if (at <= 0 || at !== email.lastIndexOf("@") || at === email.length - 1) return false;
+
+  const domain = email.slice(at + 1);
+  const lastDot = domain.lastIndexOf(".");
+  return lastDot > 0 && lastDot < domain.length - 1;
 }
 
 export function getRegistrationFormErrors(
@@ -163,8 +147,6 @@ export function getRegistrationFormErrors(
 ): RegistrationFormErrors {
   const errors: RegistrationFormErrors = {};
   const includeEmergencyContact = options?.includeEmergencyContact !== false;
-  // Waiver/terms acceptance is a single gate on the review step, so step-1
-  // detail validation opts out of it.
   const includeWaiver = options?.includeWaiver !== false;
 
   if (!data.firstName.trim()) errors.firstName = "First name is required.";
@@ -182,12 +164,10 @@ export function getRegistrationFormErrors(
 
   if (!data.email.trim()) {
     errors.email = "Email is required.";
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())) {
+  } else if (!isValidEmail(data.email.trim())) {
     errors.email = "Enter a valid email address.";
   }
 
-  // Phone is optional per the registration form design, but must be a phone
-  // number when given.
   if (data.mobile.trim() && !isValidPhone(data.mobile)) errors.mobile = PHONE_HINT;
 
   if (includeEmergencyContact) {
@@ -197,8 +177,6 @@ export function getRegistrationFormErrors(
     if (!data.emergencyContactPhone.trim()) {
       errors.emergencyContactPhone = "Emergency contact number is required.";
     }
-    // Emergency contact must be someone other than the participant themselves
-    // (mirrors the group/shared-contact check in getEmergencyContactErrors).
     const selfErrors = getEmergencyContactErrors(
       { name: data.emergencyContactName, phone: data.emergencyContactPhone },
       [data]
@@ -376,15 +354,6 @@ export function validateRegistrationForm(data: RegistrationFormData): string | n
   return validateParticipants([data]).firstMessage;
 }
 
-/**
- * For each slot in `nextWaves`, the index of the previous ticket it inherits
- * from, or null for a brand-new slot. Tier first, then positionally through
- * whatever is left over.
- *
- * This is the one rule deciding which previous ticket becomes which new one,
- * and it exists as its own function so the buyer's details cannot drift from
- * the ticket they belong to when a ticket is added or removed.
- */
 export function matchPreviousTickets(
   prevCount: number,
   prevWaves: string[],
@@ -392,7 +361,6 @@ export function matchPreviousTickets(
 ): (number | null)[] {
   const used = new Array(prevCount).fill(false);
 
-  // Pass one: give each new slot a previous ticket of the same tier.
   const matched: (number | null)[] = nextWaves.map((wave) => {
     for (let i = 0; i < prevCount; i++) {
       if (!used[i] && prevWaves[i] === wave) {
@@ -403,8 +371,6 @@ export function matchPreviousTickets(
     return null;
   });
 
-  // Pass two: fill what is left positionally, so a buyer who switches a ticket
-  // from one tier to another keeps the details they already typed.
   return matched.map((index) => {
     if (index != null) return index;
     const leftover = used.indexOf(false);

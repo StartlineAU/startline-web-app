@@ -11,7 +11,6 @@ export interface EventFinishedEmailProps {
   dashboardUrl: string
 }
 
-/** To the organisation: the race is over, here is how it went, now post results (#561). */
 export function EventFinishedEmail({
   eventTitle,
   entries,
@@ -20,7 +19,6 @@ export function EventFinishedEmail({
   dashboardUrl,
 }: EventFinishedEmailProps) {
   const items: DetailItem[] = [{ label: 'Entered', value: String(entries) }]
-  // Check-in is optional; a zero usually means it was not used.
   if (checkedIn > 0) items.push({ label: 'Checked in', value: String(checkedIn) })
   if (entries > 0) items.push({ label: 'Results posted', value: `${withResults} of ${entries}` })
 

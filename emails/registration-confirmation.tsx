@@ -12,34 +12,21 @@ export interface RegistrationConfirmationEmailProps {
   eventId: string
   eventName: string
   eventSeries?: string
-  /** Display-ready, e.g. "Sat, 21 Nov 2026". */
   eventDate: string
-  /** Display-ready, e.g. "7:00 AM". */
   startTime: string
   category: string
-  /** Display-ready, blanks already dropped. */
   location: string
   bib?: string
-  /** Team entry, display-ready: "Harbour Hustlers (team of 4)". */
   team?: string
   registrationFee: string
   serviceFee: string
   total: string
   userEmail: string
-  /** "Add to calendar" link, when the event has a start instant. */
   calendarUrl?: string | null
-  /**
-   * "Add to my profile" link (#598): this address may not be the one the
-   * athlete signs in to Startline with.
-   */
   claimUrl?: string | null
-  /**
-   * "Request a refund" link for a paid entry. Signed for this entry's
-   * address, so it works whichever account the athlete signs in with.
-   */
   refundUrl?: string | null
-  /** The change-of-mind refund policy as sold, as dated lines. */
   refundPolicyLines?: string[]
+  refundNotes?: { ticket: string | null; fee: string | null; total: string | null }
 }
 
 export function RegistrationConfirmationEmail({
@@ -60,6 +47,7 @@ export function RegistrationConfirmationEmail({
   claimUrl,
   refundUrl,
   refundPolicyLines,
+  refundNotes,
 }: RegistrationConfirmationEmailProps) {
   const details: DetailItem[] = [
     { label: 'Date', value: eventDate },
@@ -88,10 +76,10 @@ export function RegistrationConfirmationEmail({
       <SummaryTable
         title="Payment summary"
         rows={[
-          { label: team ? 'Your entry' : 'Registration', value: registrationFee },
-          { label: 'Service fee', value: serviceFee },
+          { label: team ? 'Your entry' : 'Ticket', value: registrationFee, note: refundNotes?.ticket },
+          { label: 'Booking fee', value: serviceFee, note: refundNotes?.fee },
         ]}
-        total={{ label: 'Total paid', value: total }}
+        total={{ label: 'Total paid', value: total, note: refundNotes?.total }}
       />
 
       <CtaButton
@@ -118,7 +106,7 @@ export function RegistrationConfirmationEmail({
 
       {refundPolicyLines && refundPolicyLines.length > 0 && (
         <Prose spaced muted>
-          {`Refund policy: ${refundPolicyLines.join(' ')} The booking fee is not refunded unless the event is cancelled.`}
+          {`Refund policy, on the ticket price only: ${refundPolicyLines.join(' ')} The booking fee is not refunded unless the event is cancelled.`}
         </Prose>
       )}
 

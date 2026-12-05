@@ -143,7 +143,6 @@ export default function AdminAuditPage() {
             </button>
           </div>
 
-          {/* Filter pills */}
           <div className="flex flex-wrap gap-2 mb-6">
             <button
               onClick={() => handleFilterChange("")}

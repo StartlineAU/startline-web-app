@@ -63,9 +63,6 @@ async function getVerifiedPayload(req: NextRequest): Promise<JWTPayload | null> 
       issuer: cognitoDomain,
       algorithms: ["RS256"],
     });
-    // Cognito access tokens carry no `aud`; `client_id` plays that role. Any
-    // other token from the pool (an id token, or one issued to another app
-    // client) is not a session for this app.
     return accessTokenIsForClient(payload as Record<string, unknown>, clientId) ? payload : null;
   } catch {
     return null;
@@ -77,26 +74,16 @@ function isAdmin(payload: JWTPayload): boolean {
   return groups.includes("admins");
 }
 
-// A waitlist bypass is for staff reviewing a production deploy, not for every
-// signed-in account: the `admins` group is the only allowlist, so an ordinary
-// athlete session keeps seeing the waitlist.
 function isSitePreviewer(payload: JWTPayload): boolean {
   return isAdmin(payload);
 }
 
-// A bypass response must never be cached. A shared cache that stored the staff
-// view would hand the full site to the next anonymous visitor.
 function withPrivateNoStore(res: NextResponse): NextResponse {
   res.headers.set("Cache-Control", "private, no-store, max-age=0, must-revalidate");
   res.headers.set("Vary", "Cookie");
   return res;
 }
 
-// Only the production portals may be indexed. A branch deployment and every PR
-// preview serve the whole app — including the staging database — from a host
-// that is neither of them, so a crawlable staging build ends up in search
-// results as a second copy of the product. The header covers every response,
-// not just the ones Next renders a <meta> tag for.
 function withNoIndexOnNonProduction(res: NextResponse, host: string): NextResponse {
   if (!portalsAreSplit(host)) {
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
@@ -104,7 +91,6 @@ function withNoIndexOnNonProduction(res: NextResponse, host: string): NextRespon
   return res;
 }
 
-/** The waitlist page, or its legal-page copy, for a gated host. */
 function waitlistResponse(req: NextRequest, pathname: string): NextResponse {
   if (isLegalPath(pathname)) {
     return NextResponse.rewrite(new URL(`/waitlist${pathname}`, req.url));
@@ -112,9 +98,6 @@ function waitlistResponse(req: NextRequest, pathname: string): NextResponse {
   return NextResponse.rewrite(new URL("/waitlist", req.url));
 }
 
-// Paths a gated portal host still has to answer: signing in, provider
-// callbacks, the APIs the portal calls, and Next's own assets. Each route
-// enforces its own access rules, so the waitlist does not need to hide them.
 function servesPortalInfrastructure(pathname: string): boolean {
   return (
     pathname.startsWith("/auth") ||
@@ -125,9 +108,6 @@ function servesPortalInfrastructure(pathname: string): boolean {
   );
 }
 
-// Routing for any deployment that serves all three portals from one hostname:
-// local dev, PR previews, staging, and a staff preview of production while the
-// waitlist gate is on.
 async function routeSingleHost(req: NextRequest, pathname: string): Promise<NextResponse> {
   if (pathname === "/organiser" || pathname === "/organiser-landing") {
     return NextResponse.rewrite(new URL("/organiser-landing", req.url));
@@ -151,13 +131,10 @@ async function routeSingleHost(req: NextRequest, pathname: string): Promise<Next
 }
 
 async function handleRequest(req: NextRequest) {
-  // Once EDGE_SHARED_SECRET is set, the app is served only through
-  // Cloudflare. See lib/edge-proof.ts.
   if (edgeProofMissing(req.nextUrl.pathname, req.headers)) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
-  // Before anything else, the dev bypass included: see lib/request-origin.ts.
   if (crossSiteWriteBlocked({
     method: req.method,
     pathname: req.nextUrl.pathname,
@@ -177,19 +154,11 @@ async function handleRequest(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const host = req.headers.get("host") ?? "";
 
-  // The waitlist and its legal copies are the destination of every gate, so
-  // they always pass through. Rewriting /waitlist to itself would loop, and the
-  // organiser host would otherwise redirect it to the athlete site.
   if (pathname === "/waitlist" || pathname.startsWith("/waitlist/")) {
     return NextResponse.next();
   }
 
   if (host === ORGANISER_DOMAIN) {
-    // Waitlist mode closes the whole portal, not only the athlete site. The
-    // auth and API paths above stay open so an organiser can still sign in;
-    // after that the portal's own routes decide what they may see.
-    // The invitation page is reached from an email, often signed out; it has
-    // its own sign-in and shows nothing without a valid token.
     if (
       publicSiteMode() === "waitlist" &&
       !servesPortalInfrastructure(pathname) &&
@@ -205,18 +174,12 @@ async function handleRequest(req: NextRequest) {
 
     if (ORGANISER_PROTECTED.some((p) => pathname.startsWith(p))) {
       const payload = await getVerifiedPayload(req);
-      // Stay on this host. Sending them to the athlete site landed them on the
-      // waitlist with no way back and no way to sign in, which read as "clicking
-      // organiser just reverts me to the home page" (issue #302).
       if (!payload) return NextResponse.redirect(new URL("/organiser-landing", req.url));
       return NextResponse.next();
     }
 
     if (
       !pathname.startsWith("/organiser") &&
-      // Sign-in on the organiser landing page hands off to these for an
-      // unverified email or a password reset; bouncing them to the athlete site
-      // stranded the flow half-finished.
       !pathname.startsWith("/auth") &&
       !pathname.startsWith("/_next") &&
       !pathname.startsWith("/api") &&
@@ -230,9 +193,6 @@ async function handleRequest(req: NextRequest) {
   }
 
   if (host === ADMIN_DOMAIN) {
-    // Waitlist mode hides the portal from everyone except staff. The login page
-    // is the exception, or there would be no way to sign in and review the
-    // deployment; auth, API and asset paths stay reachable for the same reason.
     if (
       publicSiteMode() === "waitlist" &&
       pathname !== "/admin/login" &&
@@ -260,22 +220,13 @@ async function handleRequest(req: NextRequest) {
       return NextResponse.next();
     }
 
-    // Live: the site is open to everyone. Portal protection still applies, so a
-    // signed-out visitor to /organiser/dashboard is sent to sign in rather than
-    // served the page.
     if (publicSiteMode() === "live") {
       return routeSingleHost(req, pathname);
     }
 
-    // Waitlist. Staff in the `admins` group see the whole site on the production
-    // host, which is how a deploy is reviewed before launch. Verification is the
-    // usual Cognito check, so a stale or tampered token gets the waitlist with
-    // everyone else rather than a bypass.
     const payload = await getVerifiedPayload(req);
     if (payload && isSitePreviewer(payload)) {
       const res = await routeSingleHost(req, pathname);
-      // A redirect carries no content, so only a page response needs the
-      // no-cache treatment.
       return res.headers.get("location") ? res : withPrivateNoStore(res);
     }
 

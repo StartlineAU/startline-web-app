@@ -30,8 +30,6 @@ function VerifyEmailForm() {
     try {
       await confirmSignUp({ username: email, confirmationCode: code.trim() });
 
-      // Seamlessly sign the user in — falls back to a manual sign-in prompt
-      // if the auto sign-in session isn't available (e.g. verified on another device).
       try {
         const result = await autoSignIn();
         if (result.nextStep.signInStep === "DONE") {
@@ -43,7 +41,6 @@ function VerifyEmailForm() {
           return;
         }
       } catch {
-        // fall through to manual sign-in redirect below
       }
 
       router.push("/organiser?verified=1");
@@ -133,7 +130,6 @@ function VerifyEmailForm() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Only show email field if it wasn't passed via query param */}
               {!emailParam && (
                 <div>
                   <label htmlFor="org-verify-email-input" className="font-headline text-[11px] font-bold uppercase tracking-widest text-muted block mb-2">Email address</label>

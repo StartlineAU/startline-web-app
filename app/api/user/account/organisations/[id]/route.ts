@@ -4,11 +4,6 @@ import { getOrganiserRole, getUserSession } from "@/lib/amplify-server";
 import { organisationDeletionBlocker, organisationRegistrationCount } from "@/lib/account-deletion";
 import { idParams } from "@/lib/schemas";
 
-// DELETE /api/user/account/organisations/[id]
-// Closes an organisation the caller owns, as a step towards deleting their
-// account. It names the organisation, unlike DELETE /api/organiser which acts
-// on whichever one is active, so the wrong one cannot be removed by a stale
-// cookie. Owner only, and only while it has never taken an entry.
 export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },

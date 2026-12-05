@@ -51,7 +51,6 @@ const STATUS_STYLE: Record<Ticket["status"], string> = {
   REFUNDED: "text-primary bg-primary/10",
 };
 
-/** What the organiser's choice will send back, so the money is never a surprise. */
 function amountFor(t: Ticket, reason: Reason): string | null {
   if ((DECLINE_REASONS as readonly string[]).includes(reason)) return null;
   if (!t.registrationId) return null;
@@ -64,7 +63,6 @@ function amountFor(t: Ticket, reason: Reason): string | null {
   return t.fullRefundCents != null ? money(t.fullRefundCents) : null;
 }
 
-/** The organisation's refund requests, or null when the request failed. */
 function fetchTickets(): Promise<Ticket[] | null> {
   return fetch("/api/organiser/refund-requests")
     .then((res) => (res.ok ? res.json() : { tickets: [] }))
@@ -77,7 +75,6 @@ export default function OrganiserRefundsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [reasons, setReasons] = useState<Record<string, Reason>>({});
-  // Sent with the decision. The athlete sees it on a decline.
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   const load = useCallback(() => {
@@ -88,7 +85,6 @@ export default function OrganiserRefundsPage() {
 
   useEffect(() => {
     let live = true;
-    // A reply that lands after unmount (or the dev double-run) is ignored.
     fetchTickets().then((list) => {
       if (live && list) setTickets(list);
     });

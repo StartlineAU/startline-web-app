@@ -57,7 +57,6 @@ export default function AdminRefundsPage() {
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
-  // The ticket being overridden, and the note the override must carry.
   const [overriding, setOverriding] = useState<{ id: string; action: "approve" | "decline"; refundType: RefundType } | null>(null);
   const [note, setNote] = useState("");
 
@@ -90,7 +89,6 @@ export default function AdminRefundsPage() {
         await load();
         return false;
       }
-      // Approved, but the refund itself did not go through: say why.
       if (data.refundError) setError(`Approved, but the refund failed: ${data.refundError}`);
       await load();
       return true;

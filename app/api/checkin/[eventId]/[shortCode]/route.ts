@@ -14,8 +14,6 @@ export async function GET(
   if (!parsed.success) return NextResponse.json({ error: "Invalid check-in link." }, { status: 400 });
   const { eventId, shortCode } = parsed.data;
 
-  // The shortCode is the event's unguessable check-in code. Resolving by it
-  // (not eventId alone) means a mistyped or fabricated link gets a 404.
   const found = await prisma.event.findFirst({
     where: {
       id: eventId,
@@ -41,15 +39,10 @@ export async function GET(
     checkedInAt: true, team: { select: { name: true, bibNumber: true } },
   } as const;
 
-  // Match the signed-in athlete to their registration by verified email first
-  // (precise — covers group bookings where a buyer registered others), then by
-  // userId for guests whose email differs. Doing it in one OR query let the
-  // database return any of the buyer's group entries.
   let registration = await prisma.registration.findFirst({
     where: {
       eventId,
       status: "CONFIRMED",
-      // A team place waiting for its member's details carries the buyer's email.
       detailsPending: false,
       athleteEmail: { equals: session.email, mode: "insensitive" },
     },
@@ -77,7 +70,6 @@ export async function GET(
 
   return NextResponse.json({
     event,
-    // The team's bib for a team entry, hidden until the organiser shares bibs (#566).
     registration: registration
       ? (({ team, ...rest }) => ({
           ...rest,

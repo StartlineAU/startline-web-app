@@ -43,8 +43,6 @@ describe("cross-portal links", () => {
     );
   });
 
-  // The absolute URL pointed at a hostname that does not resolve on these
-  // deployments, which is what turned "Get started" into a browser error page.
   it("stays relative where one host serves every portal", () => {
     expect(customerHref("/organiser-setup", STAGING)).toBe("/organiser-setup");
     expect(customerHref("/organiser-setup", PREVIEW)).toBe("/organiser-setup");
@@ -53,9 +51,6 @@ describe("cross-portal links", () => {
 });
 
 describe("absolute portal URLs", () => {
-  // Production's site URL is the athlete host, which rewrites /organiser/* to
-  // the waitlist: a Stripe return_url built from it stranded the organiser
-  // there after onboarding (issue #322).
   it("uses the portal's own hostname in production", () => {
     expect(organiserUrl("/organiser/payments/return", "https://startlineau.com")).toBe(
       "https://organiser.startlineau.com/organiser/payments/return",
@@ -80,7 +75,6 @@ describe("absolute portal URLs", () => {
 });
 
 describe("authCookieDomain", () => {
-  // Host-only cookies left organiser.startlineau.com permanently signed out.
   it("shares the session across the production subdomains", () => {
     expect(authCookieDomain("startlineau.com")).toBe(".startlineau.com");
     expect(authCookieDomain("www.startlineau.com")).toBe(".startlineau.com");
@@ -88,8 +82,6 @@ describe("authCookieDomain", () => {
     expect(authCookieDomain("admin.startlineau.com")).toBe(".startlineau.com");
   });
 
-  // Naming a domain the browser is not on makes it drop the cookie outright,
-  // which would break auth everywhere except production.
   it("leaves the domain unset off that registrable domain", () => {
     expect(authCookieDomain(STAGING)).toBeUndefined();
     expect(authCookieDomain(PREVIEW)).toBeUndefined();

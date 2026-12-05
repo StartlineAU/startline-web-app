@@ -138,7 +138,6 @@ describe("organiser-chosen check-in opening (#543)", () => {
   it("stores Open now as the lead from now to the start", () => {
     const now = new Date("2026-11-04T20:00:00.000Z");
     expect(checkInLeadMinutesFor("now", startsAt, now)).toBe(2 * DAY);
-    // Part minutes round up, so the athlete is never a minute short.
     expect(checkInLeadMinutesFor("now", startsAt, new Date("2026-11-04T20:00:30.000Z"))).toBe(2 * DAY);
   });
 
@@ -149,7 +148,6 @@ describe("organiser-chosen check-in opening (#543)", () => {
   it("stores nothing for the default, or for a choice no earlier than it", () => {
     expect(checkInLeadMinutesFor("default", startsAt)).toBeNull();
     expect(checkInLeadMinutesFor(60, startsAt)).toBeNull();
-    // "Now" inside the default window, or after the start, changes nothing.
     expect(checkInLeadMinutesFor("now", startsAt, new Date("2026-11-06T19:30:00.000Z"))).toBeNull();
     expect(checkInLeadMinutesFor("now", startsAt, new Date("2026-11-06T21:00:00.000Z"))).toBeNull();
   });

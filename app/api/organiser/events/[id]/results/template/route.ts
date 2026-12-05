@@ -18,7 +18,6 @@ function bibSortKey(bib: string | null): number {
   return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
 }
 
-/** Download the flat template used by the results importer. */
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

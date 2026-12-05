@@ -1,15 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, startTransition } from "react";
+import { useEffect, useState, startTransition } from "react";
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AnchoredPortal, useAnchoredPanel } from "@/components/ui/anchored-panel";
 
-/* ═══════════════════════════════════════════════════════════════
-   DATE PICKER
-   Shared dark-theme calendar popover. The native date input renders
-   an OS-styled panel that ignores the design system, so every date
-   field on the platform uses this instead.
-   ══════════════════════════════════════════════════════════════ */
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -29,7 +24,6 @@ function todayIso() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-/** Trigger chrome per surface: the wizard's roomy fields vs the tighter register form. */
 const TRIGGER_SIZE = {
   md: "rounded-md px-4 py-3 text-[15px]",
   sm: "rounded-[10px] px-[13px] py-[11px] text-[13.5px]",
@@ -39,15 +33,12 @@ export interface DatePickerProps {
   id?: string;
   value: string;
   onChange: (v: string) => void;
-  /** Supplying onChangeEnd turns the picker into a start/end range picker. */
   rangeEnd?: string;
   onChangeEnd?: (v: string) => void;
   placeholder?: string;
   disablePast?: boolean;
-  /** Inclusive ISO bounds (yyyy-mm-dd). */
   minDate?: string;
   maxDate?: string;
-  /** Show a year grid behind the month label — for far-back dates like a birthday. */
   yearPicker?: boolean;
   size?: keyof typeof TRIGGER_SIZE;
   invalid?: boolean;
@@ -72,25 +63,17 @@ export default function DatePicker({
 
   const parseView = (iso: string) => {
     if (iso) { const [y, m] = iso.split("-").map(Number); return { year: y, month: m - 1 }; }
-    // With no value, open on the newest month the bounds allow rather than
-    // today — a birthday capped at "18 years ago" should not start in 2026.
     if (maxDate) { const [y, m] = maxDate.split("-").map(Number); return { year: y, month: m - 1 }; }
     return { year: todayDate.getFullYear(), month: todayDate.getMonth() };
   };
 
   const [open, setOpen]           = useState(false);
-  const [dropUp, setDropUp]       = useState(false);
   const [showYears, setShowYears] = useState(false);
   const [viewYear, setViewYear]   = useState(parseView(value).year);
   const [viewMonth, setViewMonth] = useState(parseView(value).month);
   const [picking, setPicking]     = useState<"start" | "end">("start");
-  const ref = useRef<HTMLDivElement>(null);
+  const { anchorRef: ref, panelRef, pos, place } = useAnchoredPanel({ open, setOpen, minWidth: 288, flipAt: 400 });
 
-  useEffect(() => {
-    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
   useEffect(() => {
     if (value) { startTransition(() => { const [y, m] = value.split("-").map(Number); setViewYear(y); setViewMonth(m - 1); }); }
   }, [value]);
@@ -98,9 +81,7 @@ export default function DatePicker({
   const toggleOpen = () => {
     if (!open) {
       setShowYears(false);
-      // Flip upwards when the panel would run off the bottom of the viewport.
-      const rect = ref.current?.getBoundingClientRect();
-      if (rect) setDropUp(window.innerHeight - rect.bottom < 400 && rect.top > 400);
+      place();
       setPicking(value && !rangeEnd ? "end" : "start");
       const view = parseView(value);
       setViewYear(view.year); setViewMonth(view.month);
@@ -142,15 +123,11 @@ export default function DatePicker({
     ? value
       ? rangeEnd && rangeEnd !== value ? `${fmtDateShort(value)} to ${fmtDateShort(rangeEnd)}`
         : rangeEnd && rangeEnd === value ? fmtDateShort(value) + " (1 day)"
-        // Only prompt for an end date while the picker is open — a closed
-        // picker with just a start date is a valid single-day event.
         : open ? fmtDateShort(value) + " → pick end date" : fmtDateShort(value)
       : ""
     : value ? fmtDateShort(value) : "";
 
   const today        = todayIso();
-  // Hide the "Today" shortcut when today falls outside the allowed range
-  // (e.g. a date of birth capped at 18 years ago).
   const todayAllowed = !(minDate && today < minDate) && !(maxDate && today > maxDate);
 
   const selectToday = () => {
@@ -186,12 +163,11 @@ export default function DatePicker({
         <ChevronDown className={cn("w-4 h-4 text-muted-dark shrink-0 ml-2 transition-transform duration-200", open && "rotate-180")} />
       </button>
 
-      {open && (
+      {open && pos && (
+        <AnchoredPortal pos={pos}>
         <div
-          className={cn(
-            "absolute left-0 z-50 bg-dark border border-dark-lighter rounded-xl shadow-xl p-4 w-full sm:w-72 modal-in",
-            dropUp ? "bottom-full mb-2" : "top-full mt-2",
-          )}
+          ref={panelRef}
+          className="bg-dark border border-dark-lighter rounded-xl shadow-xl p-4 modal-in"
         >
           {isRange && (
             <div className="mb-3 flex items-center justify-between">
@@ -287,6 +263,7 @@ export default function DatePicker({
             </>
           )}
         </div>
+        </AnchoredPortal>
       )}
     </div>
   );

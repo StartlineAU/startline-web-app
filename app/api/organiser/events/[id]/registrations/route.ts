@@ -19,14 +19,11 @@ const registrationPatchRowSchema = z.object({
   startWaveId: z.string().max(255).nullable().optional(),
   startWaveLabel: z.string().max(255).nullable().optional(),
   bibNumber: z.string().max(50).nullable().optional(),
-  // REMOVED is accepted only so the edit dialog can send an entry's current
-  // status back unchanged; organiserStatusChange refuses any move to it.
   status: z.enum(["CONFIRMED", "REFUND_REQUESTED", "REFUNDED", "CANCELLED", "REMOVED"]).optional(),
   estimatedFinishMinutes: z.number().int().min(0).nullable().optional(),
 });
 
 const registrationPatchSchema = z.object({
-  // An event's whole field in one save (wave sorting) stays well under this.
   registrations: z.array(registrationPatchRowSchema).min(1).max(5000),
 });
 
@@ -117,9 +114,7 @@ export async function GET(
       waveId: r.startWaveId,
       wave: r.startWaveLabel,
       tier: r.waveLabel,
-      // A team member carries the team's bib.
       bibNumber: entryBib(r),
-      // A team place bought "details later": the buyer has not named its member yet.
       detailsPending: r.detailsPending,
       team: r.team
         ? {
@@ -135,19 +130,13 @@ export async function GET(
       medicalNotes: r.medicalNotes,
       status: r.status,
       checkedInAt: r.checkedInAt,
-      // Paid is the ticket price; refund due comes from the frozen snapshot so the
-      // organiser sees the same figure the athlete was quoted.
       amount: (r.amountCents + r.platformFeeCents) / 100,
       refundAmountCents: r.refundAmountCents,
       refundPercent: r.refundPercent,
       refundRequestedAt: r.refundRequestedAt,
       refundOutsidePolicy: r.refundOutsidePolicy,
       createdAt: r.createdAt,
-      // Only a free entry's status is the organiser's to change; see
-      // lib/registration-status-policy.ts.
       statusEditable: isFreeEntry(r),
-      // What Remove from event would send back (#571): everything this entry
-      // paid through Startline, or 0 when nothing was charged.
       removalRefundCents: r.stripePaymentIntentId ? entryPaidCents(r) : 0,
       resultDistance: r.resultDistance,
       resultTime: r.resultTime,
@@ -171,8 +160,6 @@ export async function PATCH(
   const { id } = parsedParams.data;
   const owned = await assertOwnedEvent(id, session.sub);
   if (owned.error) return owned.error;
-  // Every entry of a cancelled event is being refunded in full. Reinstating
-  // or re-marking one by hand would take it out of that.
   if (owned.event.status === "CANCELLED") {
     return NextResponse.json(
       { error: "This event is cancelled, so its entries can't be changed." },
@@ -186,8 +173,6 @@ export async function PATCH(
   }
   const rows = parsedBody.data.registrations;
 
-  // Waves and bibs are opt-in (#566). A write to one that is turned off would
-  // land data nobody can see, so refuse it rather than store it silently.
   const event = owned.event!;
   if (!organiserSeesWaves(event) && rows.some((r) => "startWaveId" in r || "startWaveLabel" in r)) {
     return NextResponse.json({ error: "Start waves are turned off for this event." }, { status: 409 });
@@ -196,8 +181,6 @@ export async function PATCH(
     return NextResponse.json({ error: "Bib numbers are turned off for this event." }, { status: 409 });
   }
 
-  // Resolve wave references against the StartWave table. We accept either an id
-  // (preferred) or a label (from older callers) and write both columns in step.
   const startWaves = await prisma.startWave.findMany({
     where: { eventId: id },
     select: { id: true, label: true },
@@ -219,15 +202,11 @@ export async function PATCH(
     select: { id: true, bibNumber: true },
   });
   const membersByTeam = new Map<string, string[]>();
-  // Members still holding a place; a cancelled or refunded one is left alone.
   for (const r of existing) {
     if (!r.teamId || !holdsTeamPlace(r.status)) continue;
     membersByTeam.set(r.teamId, [...(membersByTeam.get(r.teamId) ?? []), r.id]);
   }
 
-  // A bib belongs to an entry, or to a whole team: a team member's bib is the
-  // team's. Owners are keyed so the two never collide: "team:<id>" or the
-  // registration id. Tracked through the batch to catch intra-batch clashes.
   const ownerKey = (registrationId: string) => {
     const teamId = byId.get(registrationId)?.teamId;
     return teamId ? `team:${teamId}` : registrationId;
@@ -242,7 +221,6 @@ export async function PATCH(
   const teamBibUpdates = new Map<string, string | null>();
 
   const updates: { id: string; data: Prisma.RegistrationUncheckedUpdateInput }[] = [];
-  // Cancelled free entries being reinstated, which take capacity back.
   const reinstated: { id: string; waveLabel: string | null; teamId: string | null }[] = [];
   const unmatched: string[] = [];
 
@@ -282,7 +260,6 @@ export async function PATCH(
           );
         }
       }
-      // Release this owner's previous bib, then take the new one.
       for (const [b, ownerId] of bibOwner) {
         if (ownerId === key) bibOwner.delete(b);
       }
@@ -315,7 +292,6 @@ export async function PATCH(
     if (Object.keys(data).length === 0) continue;
     updates.push({ id: row.registrationId, data });
 
-    // A team starts together: a start wave set on one member moves them all.
     const teamId = byId.get(row.registrationId)?.teamId;
     if (teamId && "startWaveId" in data) {
       for (const mate of membersByTeam.get(teamId) ?? []) {
@@ -328,8 +304,6 @@ export async function PATCH(
   if (updates.length > 0 || teamBibUpdates.size > 0) {
     const capacityError = await prisma.$transaction(async (tx) => {
       if (reinstated.length > 0) {
-        // Reinstating takes a place, so it obeys the same cap as a new entry
-        // and the same lock as the checkout confirmation.
         await lockEventEntries(tx, id);
         const waves = Array.isArray(event.waves) ? (event.waves as { label: string; qty?: number }[]) : [];
         const [confirmedTotal, grouped] = await Promise.all([
@@ -341,8 +315,6 @@ export async function PATCH(
           }),
         ]);
         const confirmedByWave = confirmedUnitsByWave(grouped);
-        // A tier counts a team once. A member rejoining a team that still has
-        // a confirmed member takes no tier place; the first back takes one.
         const confirmedTeams = new Set(grouped.map((g) => g.teamId).filter(Boolean));
         const teamsCounted = new Set<string>();
         const requestedByWave: Record<string, number> = {};
@@ -365,7 +337,6 @@ export async function PATCH(
         });
         if (error) return error;
 
-        // Someone on the organisation's block list (#571) can't be put back.
         const blocked = await findOrganiserBlock(
           session.sub,
           {
@@ -379,8 +350,6 @@ export async function PATCH(
         }
       }
 
-      // Clear the bibs first so a swap inside one batch never trips the
-      // unique index part-way through.
       for (const teamId of teamBibUpdates.keys()) {
         await tx.team.update({ where: { id: teamId }, data: { bibNumber: null } });
       }
@@ -388,10 +357,6 @@ export async function PATCH(
         if (bib) await tx.team.update({ where: { id: teamId }, data: { bibNumber: bib } });
       }
 
-      // The status each decision was made against must still hold, or a
-      // refund that landed meanwhile could be overwritten. A row can appear
-      // twice (its own change, and a teammate's start wave), so track the
-      // status this batch has already written.
       const statusNow = new Map(existing.map((r) => [r.id, r.status]));
       for (const u of updates) {
         const expected = statusNow.get(u.id)!;

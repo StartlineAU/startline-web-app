@@ -5,8 +5,6 @@ const SITE_URL = "https://www.startlineau.com";
 const INSTAGRAM_URL = "https://www.instagram.com/startlineau/";
 
 const TITLE = "About Startline | Running & Fitness Events in Australia";
-// Link previews use the site-wide card. A page-level openGraph replaces the
-// layout's, so the image has to be named here too.
 const SHARE_IMAGE = "/site-preview.png";
 
 const DESCRIPTION =
@@ -64,7 +62,6 @@ const organizationSchema = {
   sameAs: [INSTAGRAM_URL],
 };
 
-// Escape "<" so no string in the data can close the script element early.
 const jsonLd = (data: object) => ({ __html: JSON.stringify(data).replace(/</g, "\\u003c") });
 
 const eyebrow = "font-headline text-[10px] sm:text-xs font-black uppercase tracking-widest text-primary mb-3";

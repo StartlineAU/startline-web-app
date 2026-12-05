@@ -14,7 +14,6 @@ const reviewUpdateSchema = z.object({
   eventId: z.string().max(255).nullable().optional(),
 });
 
-// PATCH /api/public/reviews/[id] — owner edits their own review.
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

@@ -28,9 +28,6 @@ test.describe("events page", () => {
     await expect(page.getByText("Where", { exact: true })).toBeVisible();
   });
 
-  // The toggle renders twice, once per breakpoint, and only one is ever
-  // visible. Select on visibility rather than DOM order so the tests don't
-  // depend on which breakpoint's filter bar happens to render first.
   const viewToggle = (page: Page, mode: "map" | "list") =>
     page.getByTestId(`view-mode-${mode}`).filter({ visible: true });
 
@@ -39,8 +36,6 @@ test.describe("events page", () => {
     await page.waitForLoadState("networkidle");
 
     const moreInfo = page.getByTestId("event-more-info").filter({ visible: true });
-    // In map mode a card selects rather than navigates, so the link only
-    // appears once a card is chosen.
     await expect(moreInfo).toHaveCount(0);
 
     const card = page.locator("div.cursor-pointer").filter({ visible: true }).first();
@@ -51,7 +46,6 @@ test.describe("events page", () => {
     await expect(page).toHaveURL(/\/events\/[^?]+$/);
   });
 
-  // Back used to land on the list whichever tab the visitor had left (#340).
   test("back from an event opened on the map returns to the map", async ({ page }) => {
     await page.goto("/events");
     await expect(page.getByTestId("event-card").filter({ visible: true }).first()).toBeVisible({ timeout: 20000 });
@@ -67,7 +61,6 @@ test.describe("events page", () => {
     await expect(page).toHaveURL(/\/events\?.*view=map/);
     await expect(viewToggle(page, "list")).toBeVisible();
 
-    // Switching back drops the marker, so the list stays the default tab.
     await viewToggle(page, "list").click();
     await expect(page).not.toHaveURL(/view=map/);
   });
@@ -76,18 +69,12 @@ test.describe("events page", () => {
     await page.goto("/events?view=list&type=running");
     await page.waitForLoadState("networkidle");
 
-    // The filtered results come first, then a row of alternatives. The block
-    // renders once per breakpoint with only one visible, so select on that.
     await expect(page.getByText("Other events you may like").filter({ visible: true }))
       .toBeVisible({ timeout: 10000 });
     const cards = page.locator('a[href^="/events/"]');
     expect(await cards.count()).toBeGreaterThan(5);
   });
 
-  // Every list of cards on this page is one column at one width (#338). It
-  // used to depend on where the list was: two squashed columns under "Other
-  // events", narrower cards when a search came up empty, two columns in the
-  // map tab and on a tablet.
   const cardWidths = (page: Page) =>
     page.getByTestId("event-card").filter({ visible: true }).evaluateAll((els) =>
       els.map((el) => {
@@ -140,8 +127,6 @@ test.describe("events page", () => {
     await expectOneColumn(page);
   });
 
-  // With a filter on, the phone toolbar's Clear All overflowed its scrolling
-  // track and sat under the Map button. It now ends the active chips row.
   test("a phone can clear filters without the Map button in the way", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/events?view=list");
@@ -163,9 +148,6 @@ test.describe("events page", () => {
     await expect(page.getByTestId("mobile-filters-open")).not.toContainText(/\d/);
   });
 
-  // On a phone the full footer covered most of the screen under the listing
-  // (#338). App screens get the one-row portal footer; marketing pages keep
-  // the full one.
   test("uses the compact footer on the events page and the full one on the home page", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const tagline = page.locator("footer").getByText(/Fitness\s*Event Calendar/i);
@@ -177,7 +159,6 @@ test.describe("events page", () => {
     const height = await page.locator("footer").evaluate((el) => el.getBoundingClientRect().height);
     expect(height).toBeLessThan(260);
 
-    // The compact footer keeps the way into the organiser portal.
     const organiserLogin = page.locator("footer").getByRole("link", { name: "Organiser Login" });
     await expect(organiserLogin).toBeVisible();
     await expect(organiserLogin).toHaveAttribute("href", "/organiser");
@@ -238,7 +219,6 @@ test.describe("events page", () => {
     await page.waitForLoadState("networkidle");
     await expect(page.locator('a[href^="/events/"]').first()).toBeVisible({ timeout: 10000 });
 
-    // Nothing is left over to suggest, so the row is not rendered at all.
     await expect(page.getByText("Other events you may like").filter({ visible: true }))
       .toHaveCount(0);
   });
@@ -266,15 +246,7 @@ test.describe("events page", () => {
     await expect(page.getByTestId("events-map")).toBeVisible();
   });
 
-  // A card opened from an earlier marker used to be painted underneath the
-  // markers that came later in DOM order, so other event dots showed through
-  // it on a phone (#481). The test supplies a spare Mapbox style because E2E
-  // runs with a placeholder token; no tiles or network data are needed.
   test("the selected event pin renders above every other pin", async ({ page }) => {
-    // This is the only spec that lets Mapbox finish loading, and pins render
-    // only after its load event. In CI that means software WebGL on a runner
-    // shared with a second worker and the dev server: passing runs already
-    // took up to 18s, so a 20s wait failed on a slow one.
     test.slow();
     await page.setViewportSize({ width: 414, height: 768 });
     await page.route("https://api.mapbox.com/**", async (route) => {
@@ -299,14 +271,10 @@ test.describe("events page", () => {
       route.fulfill({ status: 204, body: "" }),
     );
 
-    // Don't wait for the window load event: the dev-mode Mapbox bundle can hold
-    // it past the test timeout on its own. The pin wait below is the real gate.
     await page.goto("/events?view=map", { waitUntil: "domcontentloaded" });
     const pins = page.getByRole("button", { name: /^View / }).filter({ visible: true });
     await expect(pins.first()).toBeVisible({ timeout: 90000 });
     await expect.poll(() => page.locator(".mapboxgl-marker").count()).toBeGreaterThan(1);
-    // Several seed events share a city-centre coordinate. Pick the last pin so
-    // the click starts on the topmost marker rather than one already covered.
     const pin = pins.last();
 
     const markerStack = () =>
@@ -328,20 +296,15 @@ test.describe("events page", () => {
     await expect(pin).toHaveAttribute("aria-pressed", "true");
     await expect.poll(selectedIsOnTop).toBe(true);
 
-    // Closing the card drops the marker back to the shared level.
     await pin.click();
     await expect(pin).toHaveAttribute("aria-pressed", "false");
     await expect
       .poll(async () => {
         const stack = await markerStack();
-        // A pin under the resting cursor may still be hovered (z-index 1).
-        // What matters is that no marker keeps the selected level (2).
         return stack.every((marker) => !marker.selected && marker.zIndex < 2);
       })
       .toBe(true);
 
-    // The card itself stays open and usable, not covered by a neighbouring
-    // marker's transparent 44px tap area.
     await pin.click();
     await expect(pin).toHaveAttribute("aria-pressed", "true");
     const selectedMarker = pin.locator(
@@ -406,7 +369,6 @@ test.describe("event detail page", () => {
     await page.waitForLoadState("networkidle");
     const organiserLink = page.getByRole("button", { name: /Apex Endurance Events/i }).first();
     await expect(organiserLink).toBeVisible();
-    // Star rating chip is only rendered when the organiser has published reviews
     await expect(page.getByLabel(/Rated .+ out of 5 from \d+ reviews/i).first()).toBeVisible();
   });
 
@@ -429,7 +391,6 @@ test.describe("events price filter", () => {
     const track = panel.locator(".relative.h-4");
     const box = await track.boundingBox();
     expect(box).not.toBeNull();
-    // Click at 60% of the track — the max thumb snaps there.
     await page.mouse.click(box!.x + box!.width * 0.6, box!.y + box!.height / 2);
     await expect(panel.getByText(/^\$0 – \$\d+/)).toHaveText(/\$0 – \$1\d{2}/);
   });
@@ -439,16 +400,13 @@ test.describe("events price filter", () => {
     await page.waitForLoadState("networkidle");
     const pricePill = page.getByRole("button", { name: /^Price$/ });
     await pricePill.click();
-    // Set a range by moving the max thumb (drag from its default position)
     const maxThumb = page.locator('input[type="range"]').nth(1);
     await maxThumb.focus();
     await maxThumb.press("ArrowLeft");
     const priceChip = page.getByRole("button", { name: /^\$\d+ – \$\d+/ });
     await expect(priceChip).toBeVisible();
-    // Dismiss the dropdown; the filter stays active.
     await page.keyboard.press("Escape");
     await expect(priceChip).toBeVisible();
-    // Re-clicking the active pill removes the filter.
     await pricePill.click();
     await expect(priceChip).not.toBeVisible();
     await expect(page.getByRole("button", { name: /clear all/i })).not.toBeVisible();

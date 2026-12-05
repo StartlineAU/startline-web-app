@@ -25,11 +25,10 @@ import {
   NATIVE_REDIRECT_URI, authorizeUrl, completeNativeSignIn, nativeCallbackPath, pkceChallenge,
 } from "@/lib/native-oauth";
 import { appLinkTarget, isSameSite } from "@/lib/capacitor";
-import { androidAssetLinks, appleAppSiteAssociation } from "@/lib/mobile-app";
+import { androidAssetLinks, APP_LINK_PATHS, appleAppSiteAssociation } from "@/lib/mobile-app";
 import { servesWhileWaitlisted } from "@/lib/site-mode";
 import { startSocialSignIn } from "@/lib/social-sign-in";
 
-// A JWT with { username: "google_123", iat: 1700000000 } as its payload.
 const jwt = (payload: Record<string, unknown>) =>
   `e30.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.sig`;
 
@@ -59,7 +58,6 @@ describe("native sign-in", () => {
 
   it("derives the S256 challenge: base64url SHA-256 of the verifier, unpadded", async () => {
     const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r-wW1gFWFOEjXk";
-    // Checked against Node's own hash, an independent implementation.
     const expected = createHash("sha256").update(verifier).digest("base64url");
     expect(await pkceChallenge(verifier)).toBe(expected);
     expect(expected).not.toMatch(/[+/=]/);
@@ -98,7 +96,6 @@ describe("native sign-in", () => {
     expect(tokens.username).toBe("google_123");
     expect(tokens.refreshToken).toBe("refresh-1");
     expect(tokens.idToken.payload.email).toBe("harper.jones@startline.test");
-    // The verifier is single use.
     expect(localStorage.getItem("startline_native_oauth_verifier")).toBeNull();
     vi.unstubAllGlobals();
   });
@@ -132,7 +129,6 @@ describe("native sign-in", () => {
 
 describe("app links", () => {
   const prod = new URL("https://startlineau.com/");
-  // Staging is the Amplify branch domain; there is no staging subdomain.
   const staging = new URL("http://localhost:3000/activity");
 
   it("treats the production portals as one site", () => {
@@ -157,6 +153,15 @@ describe("app links", () => {
     expect(androidAssetLinks(["AB:CD"])?.[0].target).toEqual({
       namespace: "android_app", package_name: "com.startlineau.app", sha256_cert_fingerprints: ["AB:CD"],
     });
+  });
+
+  it("opens only paths the native app can serve", () => {
+    expect(APP_LINK_PATHS).toEqual(["/events/*", "/activity", "/checkin/*"]);
+  });
+
+  it("publishes the same paths in the association file", () => {
+    expect(appleAppSiteAssociation("A1B2C3D4E5")?.applinks.details[0].components)
+      .toEqual(APP_LINK_PATHS.map((path) => ({ "/": path })));
   });
 
   it("serves both files while the athlete site is waitlisted", () => {

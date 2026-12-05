@@ -18,8 +18,6 @@ const AUSTRALIA_VIEW = {
   zoom: 3.25,
 };
 
-// Selecting a pin opens a card above it. Drop the pin below the map's centre
-// so the card has room instead of being clipped at the top edge.
 const SELECTED_PIN_OFFSET: [number, number] = [0, 70];
 
 const mapboxToken = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN ?? "";
@@ -33,7 +31,6 @@ function useIsClient() {
 interface EventMapProps {
   events: UserEvent[];
   selectedId: string | null;
-  /** Optional — defaults to a noop for read-only embeds (e.g. organiser profile). */
   onMarkerClick?: (id: string) => void;
   initialCenter?: { lng: number; lat: number; zoom: number };
 }
@@ -186,7 +183,6 @@ const EventMap = forwardRef<EventMapHandle, EventMapProps>(function EventMap(
     },
     fitFilteredBounds: frameMapView,
     stopSpin() {
-      // Mapbox version has no auto-spin; kept for EventsListing compatibility.
     },
   }));
 
@@ -213,7 +209,6 @@ const EventMap = forwardRef<EventMapHandle, EventMapProps>(function EventMap(
     };
   }, [mapLoaded]);
 
-  // Auto-fit bounds when filter results change
   useEffect(() => {
     if (!mapLoaded) return;
     const key = events.map((e) => e.id).join(",");
@@ -278,9 +273,6 @@ const EventMap = forwardRef<EventMapHandle, EventMapProps>(function EventMap(
     : AUSTRALIA_VIEW;
 
   return (
-    // overflow-hidden keeps marker cards inside the map. Without it a pin near
-    // the top edge renders its card over whatever sits above the map (on
-    // mobile, the event list).
     <div className="relative h-full min-h-[260px] lg:min-h-[320px] overflow-hidden" data-testid="events-map">
       <Map
         ref={mapRef}
@@ -311,9 +303,6 @@ const EventMap = forwardRef<EventMapHandle, EventMapProps>(function EventMap(
                 longitude={ll.lng}
                 latitude={ll.lat}
                 anchor="bottom"
-                // Markers paint in DOM order, so without this a card opened from
-                // an earlier marker is covered by pins that come later in the
-                // list (#481). Lift whichever marker is showing a card.
                 style={{ zIndex: isSelected ? 2 : isHovered ? 1 : 0 }}
               >
                 <div
@@ -332,11 +321,6 @@ const EventMap = forwardRef<EventMapHandle, EventMapProps>(function EventMap(
                     />
                   )}
 
-                  {/* The dot is a child so the button can carry a 44px
-                      transparent tap area without the global mobile
-                      min-height stretching the pin into a pill. The negative
-                      margin keeps the padding out of the layout box, so the
-                      pin still sits exactly on its coordinates. */}
                   <button
                     type="button"
                     onClick={() => onMarkerClick?.(event.id)}

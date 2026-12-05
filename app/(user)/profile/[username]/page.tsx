@@ -23,12 +23,9 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
     return <ProfileNotFound />;
   }
 
-  // Ownership is the Prisma User id resolved from the verified Cognito
-  // subject, never an email match.
   const session = await getUserSession();
   const isOwner = session?.sub === user.id;
 
-  // Private profiles are only visible to their owner.
   if (!isOwner && !user.isPublic) {
     return <ProfileNotFound />;
   }

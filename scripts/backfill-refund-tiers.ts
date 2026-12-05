@@ -1,14 +1,3 @@
-/**
- * One-off backfill: turn legacy free-text refund policies into structured tiers.
- *
- * Before lib/refund-policy.ts, an event's policy was the four preset labels
- * concatenated with ". ", optionally followed by the organiser's own notes.
- * This reads each event's refundPolicy, maps the preset phrases onto tiers, and
- * leaves anything it does not recognise alone as notes.
- *
- *   npx tsx scripts/backfill-refund-tiers.ts          # report only, writes nothing
- *   npx tsx scripts/backfill-refund-tiers.ts --apply  # write the changes
- */
 import "dotenv/config";
 import prisma from "../lib/prisma";
 import { parseLegacyPolicy } from "../lib/refund-policy";
@@ -25,7 +14,6 @@ async function main() {
   let skipped = 0;
 
   for (const event of events) {
-    // Never clobber a policy that already has structure.
     if (event.refundTiers !== null) {
       skipped++;
       continue;
@@ -37,9 +25,6 @@ async function main() {
 
     const parsed = parseLegacyPolicy(event.refundPolicy);
     if (!parsed) {
-      // Custom text that matches no preset. It stays in refundPolicy as notes,
-      // but the event still needs an explicit tier list so the athlete is quoted
-      // something rather than nothing.
       keptAsNotes++;
       console.log(`  notes only  ${event.title}: "${event.refundPolicy.slice(0, 60)}"`);
       continue;

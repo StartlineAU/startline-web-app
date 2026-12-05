@@ -252,7 +252,6 @@ test.describe("admin reviews page", () => {
     await adminLogin(page);
     await page.goto("/admin/reviews");
     await page.waitForLoadState("networkidle");
-    // Wait for the client-side reviews fetch to settle (skeleton → rows/empty).
     await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0, { timeout: 15000 });
     await argosScreenshot(page, "admin-reviews");
   });
@@ -288,8 +287,6 @@ test.describe("admin audit log page", () => {
   });
 });
 
-// Issue #321: the queue alone was not enough to judge a listing, and the public
-// page 404s until approval, so admins could not see an event as athletes would.
 test.describe("admin event preview", () => {
   test("preview opens from the pending queue and shows the athlete view", async ({ page }) => {
     await adminLogin(page);
@@ -307,10 +304,8 @@ test.describe("admin event preview", () => {
     await expect(bar.getByRole("button", { name: "Approve" })).toBeVisible();
     await expect(bar.getByRole("button", { name: "Reject" })).toBeVisible();
 
-    // The same screen athletes get: title in the banner and the overview section.
     await expect(page.getByRole("heading", { level: 1, name: /Hybrid Hustle Series/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Event Overview" })).toBeVisible();
-    // The athlete back link would leave the admin portal.
     await expect(page.getByRole("link", { name: "Back to Events" })).toHaveCount(0);
   });
 

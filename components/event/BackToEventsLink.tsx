@@ -5,12 +5,6 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { previousInAppPath } from "@/components/RouteHistoryTracker";
 
-// Stays an ordinary link to /events, so a direct visit, a new tab, middle click
-// and the no-JS path all land on the listing. When the visitor reached this page
-// from somewhere else on the site, the click steps back there instead: the
-// organiser's page, search results. The home page is the exception: someone who
-// searched from the hero is looking for events, so they go on to the listing to
-// keep looking instead of back to where they started (issue #299).
 export default function BackToEventsLink() {
   const router = useRouter();
 

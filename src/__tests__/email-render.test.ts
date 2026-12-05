@@ -20,16 +20,13 @@ import {
   buildRemovedFromEventEmail,
   buildRefundOverrideEmail,
   buildEventCancelledEmail,
+  buildEventCancelledByStartlineEmail,
   buildEventFinishedEmail,
   buildEntryNotConfirmedEmail,
 } from "@/lib/email";
 import { formatEmailDate, formatEmailTime, googleCalendarUrl } from "@/lib/email-format";
 import { formatEventPlace } from "@/lib/event-place";
 
-// Every transactional email in the app goes through `render` from
-// @react-email/render, which converts the HTML body to text with html-to-text.
-// These tests cover both halves of that conversion, so an upgrade of either
-// package is caught here rather than in a sent email.
 
 const data = {
   eventId: "evt-42",
@@ -64,7 +61,6 @@ describe("registration confirmation email", () => {
     expect(text).not.toContain("<");
   });
 
-  // Issue #512: the email showed `2026-11-21`, `07:00` and `, Melbourne vic`.
   it("formats the stored date, time and place", async () => {
     const { subject, html, text } = await buildRegistrationConfirmationEmail({
       ...data,
@@ -134,9 +130,6 @@ describe("email formatting", () => {
   });
 });
 
-// Every email, rendered the way it is sent. Guards the issue #512 regressions
-// across the board: no SVG images (Gmail and Outlook drop them), no gradient
-// CTA (Outlook paints nothing), the shared header and footer on every email.
 const opts = { environment: "prod", siteUrl: "https://startlineau.com" };
 const allEmails: [string, () => Promise<{ html: string; text: string }>][] = [
   ["registration", () => buildRegistrationConfirmationEmail({ ...data, eventDate: "2026-11-21", startTime: "07:00" })],
@@ -150,7 +143,7 @@ const allEmails: [string, () => Promise<{ html: string; text: string }>][] = [
     { reviewTitle: "Great", reviewBody: "Loved it", reviewerName: "Harper", organiserName: "Apex", reason: "Spam", reportCount: 1 },
     opts,
   )],
-  ["team details", () => buildTeamDetailsNeededEmail("harper@example.com", { buyerName: "Harper Jones", eventTitle: "Harbour Relay", eventDate: "2027-03-21", teams: [{ name: "Fast Feet", size: 4, missing: 3 }] }, opts)],
+  ["team details", () => buildTeamDetailsNeededEmail("harper@example.com", { buyerName: "Harper Jones", eventId: "evt-relay", eventTitle: "Harbour Relay", eventDate: "2027-03-21", teams: [{ name: "Fast Feet", size: 4, missing: 3 }] }, opts)],
   ["followed", () => buildFollowedOrganiserEventEmail("harper@example.com", { followerName: "Harper", organiserName: "Apex", eventTitle: "Harbour 10K", eventId: "evt-1", eventDate: "2027-03-21", city: "Sydney" }, opts)],
   ["changed", () => buildEventChangedEmail(
     { athleteName: "Harper", eventId: "evt-1", eventTitle: "Harbour 10K", organiserName: "Apex", changes: [{ label: "Start date", from: "14 Mar", to: "21 Mar" }] },
@@ -195,8 +188,19 @@ describe.each(allEmails)("%s email", (_name, build) => {
   });
 });
 
-// #571: an athlete removed by the organiser is told why, and what happens to
-// their money and to future entries.
+describe("team details needed email", () => {
+  it("opens the event's team places in Activity, not the bare Activity page (#622)", async () => {
+    const { html, text } = await buildTeamDetailsNeededEmail(
+      "harper@example.com",
+      { buyerName: "Harper Jones", eventId: "evt-relay", eventTitle: "Harbour Relay", teams: [{ name: "Fast Feet", size: 4, missing: 3 }] },
+      { siteUrl: "https://startlineau.com" },
+    );
+
+    expect(html).toContain("https://startlineau.com/activity?eventId=evt-relay&amp;details=team");
+    expect(text).toContain("https://startlineau.com/activity?eventId=evt-relay&details=team");
+  });
+});
+
 describe("removed from event email", () => {
   const base = {
     athleteName: "Harper Jones",
@@ -332,6 +336,62 @@ describe("event finished email (#561)", () => {
     );
     expect(text).not.toContain("Enter results");
     expect(text).not.toContain("Checked in");
+  });
+});
+
+describe("event cancelled by Startline, to the organisation (#636)", () => {
+  const cancelled = {
+    eventId: "evt-1",
+    eventTitle: "Harbour 10K",
+    eventDate: "2027-03-21",
+    reason: "The venue lost its permit.",
+    effect: "Every athlete who paid is refunded everything they paid, booking fee included.",
+    paidEntries: 2,
+    refundCents: 21080,
+    releasedEntries: 1,
+  };
+
+  it("gives the reason, the refund effect and the totals", async () => {
+    const email = await buildEventCancelledByStartlineEmail(cancelled);
+    expect(email.subject).toBe('Startline cancelled your event "Harbour 10K"');
+    expect(email.text).toContain("The venue lost its permit.");
+    expect(email.text).toContain("booking fee included");
+    expect(email.text).toContain("2 paid entries, $210.80 in all");
+    expect(email.html).toContain("/organiser/events/evt-1");
+  });
+
+  it("says where to ask when no reason was recorded", async () => {
+    const email = await buildEventCancelledByStartlineEmail({ ...cancelled, reason: null });
+    expect(email.text).toMatch(/No reason was recorded\. Contact .+@.+ to ask\./);
+  });
+
+  it("attributes the athletes' reason to Startline", async () => {
+    const email = await buildEventCancelledEmail({
+      eventId: "evt-1", eventTitle: "Harbour 10K", eventDate: null, refundCents: 5495, reason: "Weather.", cancelledBy: "admin",
+    });
+    expect(email.text).toMatch(/from startline/i);
+    expect(email.text).not.toMatch(/from the organiser/i);
+  });
+});
+
+describe("receipt itemises the refund (#492)", () => {
+  it("shows the ticket, booking fee and total with what comes back of each", async () => {
+    const text = await render(
+      RegistrationConfirmationEmail({
+        ...data,
+        refundNotes: {
+          ticket: "If you cancel: a share back under the refund policy below. If the event is cancelled: all of it.",
+          fee: "Not refunded if you cancel. If the event is cancelled: all of it.",
+          total: "All $99.75 comes back if the event is cancelled.",
+        },
+      }),
+      { plainText: true },
+    );
+    expect(text).toMatch(/ticket/i);
+    expect(text).toMatch(/booking fee/i);
+    expect(text).toContain("a share back under the refund policy below");
+    expect(text).toContain("Not refunded if you cancel");
+    expect(text).toContain("All $99.75 comes back if the event is cancelled.");
   });
 });
 

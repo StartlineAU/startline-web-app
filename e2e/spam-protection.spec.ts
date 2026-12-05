@@ -3,17 +3,12 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { ensureDatabaseUrl } from "./helpers";
 
-// Spam & bot protection behavior that is deterministic without a real
-// Turnstile (server fails open when TURNSTILE_SECRET_KEY is unset, which it
-// is in the E2E environment).
 
 ensureDatabaseUrl();
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
-// Reviews need an entry with the organiser, so the review test gives the
-// "user" bypass identity (Jade Nguyen) one on an Apex event and removes it after.
 const REVIEW_REG_ID = "e2e-spam-review-entry";
 const REVIEW_EVENT_ID = "seed-event-001";
 const REVIEWER_EMAIL = "jade.nguyen@startline.test";
@@ -52,7 +47,6 @@ test.afterAll(async () => {
 
 test.describe("spam & bot protection", () => {
   test.beforeEach(async ({ page }) => {
-    // Authenticate via the E2E bypass so review/report routes accept the user.
     await page.context().addCookies([
       { name: "__e2e_bypass", value: "user", domain: "localhost", path: "/", sameSite: "Lax" },
     ]);
@@ -78,8 +72,6 @@ test.describe("spam & bot protection", () => {
   test("contact form is rate limited", async ({ page }) => {
     const payload = { name: "Bot", email: "bot@example.com", subject: "Spam", message: "Spam test." };
 
-    // Limit is 3/hr per IP. Fire enough requests that at least one is blocked,
-    // regardless of whether an earlier run already consumed part of the window.
     const statuses: number[] = [];
     for (let i = 0; i < 6; i++) {
       const res = await page.request.post("/api/contact", { data: payload });

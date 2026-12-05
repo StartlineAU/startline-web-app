@@ -1,17 +1,5 @@
 import { createHash, randomBytes } from "crypto";
 
-/**
- * Invitations to join an organisation as a MANAGER.
- *
- * Adding someone straight to an organisation let an Owner put anyone in it
- * without their agreement, and each unwanted membership counted against that
- * person's MAX_ORGS_PER_USER. Now the Owner sends an invitation and nothing
- * happens until the invitee, signed in with the invited address, accepts it.
- *
- * The link carries a random token; only its SHA-256 is stored, so the table
- * leaking does not hand out working links. The token alone is not enough
- * either: accepting needs the session of the invited address.
- */
 export const INVITE_TTL_DAYS = 7;
 
 export function newInviteToken(): { token: string; tokenHash: string } {
@@ -42,7 +30,6 @@ export function inviteState(
   return "pending";
 }
 
-/** Whether the signed-in account is the one the invitation was sent to. */
 export function inviteIsFor(invite: { email: string }, sessionEmail: string | null | undefined): boolean {
   return Boolean(sessionEmail) && normaliseInviteEmail(sessionEmail!) === normaliseInviteEmail(invite.email);
 }

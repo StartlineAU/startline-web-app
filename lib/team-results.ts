@@ -1,10 +1,3 @@
-/**
- * Team results (#541). A team is ranked as one, so its distance, time and
- * placement are shared by every member. Personal best and top result describe
- * a person and stay on the row they were set on.
- *
- * Pure: the results route uses it, and the unit tests cover it directly.
- */
 
 export const TEAM_RESULT_FIELDS = [
   ["resultDistance", "distance"],
@@ -14,7 +7,6 @@ export const TEAM_RESULT_FIELDS = [
 
 type ResultData = Record<string, unknown>;
 
-/** The shared (team-level) fields of one row's update. */
 export function pickTeamResult<T extends ResultData>(data: T): Partial<T> {
   const out: Partial<T> = {};
   for (const [field] of TEAM_RESULT_FIELDS) {
@@ -23,14 +15,6 @@ export function pickTeamResult<T extends ResultData>(data: T): Partial<T> {
   return out;
 }
 
-/**
- * Two rows in one batch that land on the same team but disagree on a shared
- * field. Writing both would leave the team with whichever came last, so the
- * caller refuses the batch. Rows that agree, or set different fields, pass.
- *
- * `teammates` maps each row's registration id to its whole team (itself
- * included), as teammatesOf returns it.
- */
 export function findTeamResultConflict(
   updates: { id: string; data: ResultData }[],
   teammates: Map<string, string[]>,

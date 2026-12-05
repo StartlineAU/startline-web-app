@@ -17,15 +17,6 @@ export function changeLines(changes: EventFieldChange[]): ChangeLine[] {
   }));
 }
 
-/**
- * Tell the athletes already entered that an event's date, time, location or
- * type changed. There is no automatic refund: anyone affected is told to raise
- * it through Support, where the organiser decides and Startline issues the refund.
- *
- * Called after the edit has committed. Sends are best-effort and go out in
- * Resend batches, so a large field of entrants does not hold the request open
- * for one round trip per athlete.
- */
 export async function notifyEventChange(input: NotifyEventChangeInput): Promise<void> {
   const event = await prisma.event.findUnique({
     where: { id: input.eventId },
@@ -63,7 +54,6 @@ export async function notifyEventChange(input: NotifyEventChangeInput): Promise<
     console.error("Event change in-app notify failed:", err);
   }
 
-  // One email per address, even if a family entered several athletes on it.
   const seen = new Set<string>();
   const emails: Parameters<typeof sendEventChangedEmails>[0] = [];
   for (const entrant of entrants) {

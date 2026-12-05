@@ -1,10 +1,3 @@
-// Renders every transactional email with sample data to .email-preview/, so
-// a template change can be looked at in a browser before it ships.
-//
-//   pnpm email:preview
-//
-// Images point at the local public/email folder, since a new asset is not on
-// startlineau.com until it deploys. Open .email-preview/index.html.
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -33,7 +26,6 @@ import { formatEventPlace } from "../lib/event-place";
 
 const opts = { environment: "staging", siteUrl: "https://startlineau.com" };
 
-// The issue #512 case: no venue, lower-case state, a long category.
 const place = formatEventPlace({ venue: "", city: "Melbourne", state: "vic" });
 
 const emails: Record<string, () => Promise<{ html: string }>> = {

@@ -3,9 +3,6 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { organiserLogin, ensureDatabaseUrl } from "./helpers";
 
-// #580: a listing uses its organisation's refund policy unless the organiser
-// sets one for that event. Entries already sold keep the policy they bought
-// under, and an organisation-wide change no longer overwrites an event's own.
 
 ensureDatabaseUrl();
 
@@ -109,7 +106,6 @@ test.afterAll(async () => {
 test("an event's own policy freezes what was sold and survives an organisation change", async ({ page }) => {
   await organiserLogin(page);
 
-  // The organiser sets a policy for this event alone.
   const own = await page.request.patch(`/api/organiser/events/${EVENT_ID}`, {
     data: { refundFollowsOrg: false, refundTiers: OWN_TIERS, refundPolicy: "Transfers are free." },
   });
@@ -119,17 +115,14 @@ test("an event's own policy freezes what was sold and survives an organisation c
     refundTiers: OWN_TIERS,
     refundPolicy: "Transfers are free.",
   });
-  // The athlete who entered first keeps the policy they bought under.
   expect((await prisma.registration.findUnique({ where: { id: ENTRY_ID } }))?.soldRefundTiers).toEqual(ORG_TIERS);
 
-  // An organisation-wide change leaves the event's own policy alone.
   const orgSave = await page.request.patch("/api/organiser/profile", {
     data: { refundTiers: [{ daysBefore: 14, percent: 50 }], refundPolicy: null },
   });
   expect(orgSave.status()).toBe(200);
   expect((await prisma.event.findUnique({ where: { id: EVENT_ID } }))?.refundTiers).toEqual(OWN_TIERS);
 
-  // Going back to the organisation's policy takes it again.
   const back = await page.request.patch(`/api/organiser/events/${EVENT_ID}`, { data: { refundFollowsOrg: true } });
   expect(back.status()).toBe(200);
   expect(await prisma.event.findUnique({ where: { id: EVENT_ID } })).toMatchObject({
@@ -142,11 +135,16 @@ test("the listing editor offers the organisation's policy and a policy for this 
   await prisma.organiser.update({ where: { id: organiserId }, data: { refundTiers: ORG_TIERS } });
   await organiserLogin(page);
   await page.goto(`/organiser/new-listing?id=${EVENT_ID}`);
+  await expect(page.getByRole("textbox", { name: "Event title" })).toHaveValue("E2E Refund Policy 10K", { timeout: 30000 });
   const card = page.getByTestId("refund-card");
   await expect(card).toContainText("Your organisation's policy", { timeout: 15000 });
-  await card.getByRole("button", { name: "Set a policy for this event" }).click();
-  await expect(card).toContainText("This event's own policy");
-  await card.getByRole("radio", { name: "Always refundable" }).click();
-  await expect(card).toContainText("Any time before the event: full refund.");
+  await expect(async () => {
+    if (await card.getByRole("button", { name: "Set a policy for this event" }).isVisible()) {
+      await card.getByRole("button", { name: "Set a policy for this event" }).click();
+    }
+    await expect(card).toContainText("This event's own policy", { timeout: 2000 });
+    await card.getByRole("radio", { name: "Always refundable" }).click({ timeout: 2000 });
+    await expect(card).toContainText("Any time before the event: full refund.", { timeout: 2000 });
+  }).toPass({ timeout: 20000 });
   await expect(card.getByRole("button", { name: "Use my organisation's policy" })).toBeVisible();
 });

@@ -189,7 +189,6 @@ export default function MembersPage() {
         </div>
       )}
 
-      {/* Invite a member (Owner only) */}
       {isOwner && (
         <div className="mb-8 bg-dark border border-dark-lighter rounded-2xl p-4">
           <div className="flex flex-col sm:flex-row gap-3">
@@ -231,7 +230,6 @@ export default function MembersPage() {
         </div>
       )}
 
-      {/* Pending invitations */}
       {invites.length > 0 && (
         <div className="mb-8 bg-dark border border-dark-lighter rounded-2xl overflow-hidden">
           <p className="px-4 sm:px-6 pt-4 font-headline text-[11px] font-bold uppercase tracking-widest text-muted">Invited</p>
@@ -255,7 +253,6 @@ export default function MembersPage() {
         </div>
       )}
 
-      {/* Members list */}
       <div className="bg-dark border border-dark-lighter rounded-2xl overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-muted">
@@ -292,7 +289,6 @@ export default function MembersPage() {
                   <p className="font-headline text-[11px] uppercase tracking-widest text-muted mt-0.5 truncate">{m.user.email}</p>
                 </div>
 
-                {/* Current user — leave the organisation */}
                 {m.id === currentMemberId && (
                   <div className="relative flex items-center gap-2 shrink-0 group">
                     <button
@@ -319,7 +315,6 @@ export default function MembersPage() {
                   </div>
                 )}
 
-                {/* Actions (Owner only, not on self) */}
                 {isOwner && m.id !== currentMemberId && m.role === "MANAGER" && (
                   <div className="flex items-center gap-2 shrink-0">
                     <button
@@ -354,7 +349,6 @@ export default function MembersPage() {
         )}
       </div>
 
-      {/* Confirm remove modal */}
       {confirmRemove && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4" onClick={() => !busy && setConfirmRemove(null)}>
           <div className="bg-dark border border-dark-lighter rounded-2xl p-6 max-w-sm w-full shadow-2xl" onClick={(e) => e.stopPropagation()}>
@@ -381,7 +375,6 @@ export default function MembersPage() {
         </div>
       )}
 
-      {/* Leave organisation modal */}
       {confirmLeave && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4" onClick={() => !busy && setConfirmLeave(false)}>
           <div className="bg-dark border border-dark-lighter rounded-2xl p-6 max-w-sm w-full shadow-2xl" onClick={(e) => e.stopPropagation()}>
@@ -406,7 +399,6 @@ export default function MembersPage() {
         </div>
       )}
 
-      {/* Transfer ownership modal */}
       {transferTo && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4" onClick={() => !busy && setTransferTo(null)}>
           <div className="bg-dark border border-dark-lighter rounded-2xl p-6 max-w-sm w-full shadow-2xl" onClick={(e) => e.stopPropagation()}>

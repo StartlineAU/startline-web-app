@@ -4,7 +4,7 @@ import { Suspense, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { Bell, UserCheck, Flag, Megaphone, Undo2, Banknote, Users, UserPlus, UserX, Ban, Medal } from "lucide-react";
+import { Bell, UserCheck, Flag, Megaphone, Undo2, Banknote, Users, UserPlus, UserX, Ban, Medal, Star } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { UserEvent } from "@/types";
 import type { PublicEvent } from "@/lib/event-types";
@@ -12,6 +12,7 @@ import { getRegisteredEventIds, fetchSavedEventIds } from "@/lib/client-lists";
 import { toUserEvents } from "@/lib/user-events";
 import { useApiResource } from "@/hooks/useApiResource";
 import { useAuthContext } from "@/context/AuthContext";
+import { firstPendingTeamPlace, parseActivityLink, unreadAnnouncementIds } from "@/lib/activity-links";
 import EventCard from "@/components/EventCard";
 import TicketDialog from "@/components/activity/TicketDialog";
 import type { RegMeta, RegStatus } from "@/components/activity/registration-meta";
@@ -44,19 +45,24 @@ type UserNotif = {
   createdAt: string;
 };
 
-/* One Bell on every row told you nothing about what had happened. Each type now
-   gets its own silhouette - start flag, megaphone, return arrow, banknote - so
-   the kind of update is readable before you read the text. Mirrors the organiser
-   nav's notification tiles. */
 const USER_NOTIF_STYLE: Record<string, { Icon: LucideIcon; tone: string }> = {
   WAVE_UPDATE:              { Icon: Flag,      tone: "bg-white/[0.06] text-light"   },
   ORGANISER_EVENT_LIVE:     { Icon: Megaphone, tone: "bg-primary/10 text-primary"   },
   ORGANISER_REFUND_REQUEST: { Icon: Undo2,     tone: "bg-amber-400/10 text-amber-300" },
   REFUND_PROCESSED:         { Icon: Banknote,  tone: "bg-primary/10 text-primary"   },
   TEAM_DETAILS_NEEDED:      { Icon: Users,     tone: "bg-amber-400/10 text-amber-300" },
+  EVENT_ANNOUNCEMENT:       { Icon: Megaphone, tone: "bg-primary/10 text-primary"   },
   REMOVED_FROM_EVENT:       { Icon: UserX,     tone: "bg-red-400/10 text-red-300"     },
   EVENT_CANCELLED:          { Icon: Ban,       tone: "bg-red-400/10 text-red-300"     },
+  REVIEW_REMINDER:          { Icon: Star,      tone: "bg-primary/10 text-primary"   },
 };
+
+function notifLink(n: UserNotif): { href: string; label: string } | null {
+  if (!n.eventId) return null;
+  if (n.type === "ORGANISER_EVENT_LIVE") return { href: `/events/${n.eventId}`, label: "View event" };
+  if (n.type === "REVIEW_REMINDER") return { href: `/review/${encodeURIComponent(n.eventId)}`, label: "Leave a review" };
+  return null;
+}
 
 const FALLBACK_NOTIF_STYLE = { Icon: Bell, tone: "bg-white/[0.06] text-muted" };
 
@@ -92,10 +98,8 @@ function NotificationsPanel({
       </div>
       <div className="scroll-slim space-y-2 max-h-[22rem] overflow-y-auto overscroll-contain pr-1">
         {notifs.map((n) => {
-          const href =
-            n.type === "ORGANISER_EVENT_LIVE" && n.eventId
-              ? `/events/${n.eventId}`
-              : null;
+          const link = notifLink(n);
+          const href = link?.href ?? null;
           const className = `flex items-start gap-3 rounded-xl border px-4 py-3 ${
             n.read ? "bg-dark border-dark-lighter" : "bg-primary/[0.07] border-primary/25"
           }${href ? " hover:border-primary/40 transition-colors" : ""}`;
@@ -108,9 +112,9 @@ function NotificationsPanel({
               <div className="min-w-0 flex-1">
                 <p className="font-headline text-[13px] font-bold text-light">{n.title}</p>
                 <p className="text-[12.5px] text-muted leading-relaxed mt-0.5">{n.body}</p>
-                {n.type === "ORGANISER_EVENT_LIVE" && n.eventId && (
+                {link && (
                   <p className="font-headline text-[11px] font-bold uppercase tracking-widest text-primary mt-1.5">
-                    View event
+                    {link.label}
                   </p>
                 )}
               </div>
@@ -132,18 +136,17 @@ function NotificationsPanel({
   );
 }
 
-/* The card is the event and nothing else (#552): wave, bib, check-in and
-   withdrawal all live on the ticket it opens. No heart either, since saving an
-   event you are already entered in does nothing for you. */
 function RegisteredCard({
   event,
   metas,
+  newAnnouncements = 0,
   onOpenTicket,
   onAddDetails,
   onAddedToProfile,
 }: {
   event: UserEvent;
   metas: RegMeta[];
+  newAnnouncements?: number;
   onOpenTicket: () => void;
   onAddDetails?: (meta: RegMeta) => void;
   onAddedToProfile?: (meta: RegMeta) => void;
@@ -163,16 +166,28 @@ function RegisteredCard({
       data-event-id={event.id}
       data-registration-status={cardStatus}
     >
-      {/* Registered interest with no entry behind it has no ticket, so it
-          keeps the event page. */}
       <EventCard
         event={event}
         onOpen={metas.length > 0 ? onOpenTicket : undefined}
         hideSave
         hidePrice
       />
-      {/* Unnamed team places stay on the card rather than inside the ticket:
-          the buyer has to act on them before race day (#541). */}
+      {newAnnouncements > 0 && metas.length > 0 && (
+        <button
+          type="button"
+          onClick={onOpenTicket}
+          className="mt-2 flex w-full items-center gap-2.5 rounded-xl border border-primary/30 bg-primary/[0.07] px-3 py-2.5 text-left hover:border-primary/50 transition-colors"
+          data-testid="announcement-new"
+        >
+          <Megaphone className="w-4 h-4 text-primary shrink-0" strokeWidth={2.5} />
+          <span className="min-w-0 flex-1 font-headline text-[11px] font-bold uppercase tracking-widest text-primary">
+            {newAnnouncements === 1 ? "New announcement" : `${newAnnouncements} new announcements`}
+          </span>
+          <span className="shrink-0 font-headline text-[10px] font-bold uppercase tracking-widest text-muted">
+            Read
+          </span>
+        </button>
+      )}
       {onAddDetails && pending.length > 0 && (
         <div
           className="mt-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5"
@@ -214,13 +229,40 @@ function RegisteredCard({
       {onAddedToProfile && offered.map((meta) => (
         <ProfileOffer key={meta.id} meta={meta} onAdded={() => onAddedToProfile(meta)} />
       ))}
+      <ReviewPrompt metas={metas} />
     </div>
   );
 }
 
-/* An entry someone else bought under this athlete's email. Race history is
-   opt-in (#598): it reaches the public profile only once the athlete says it
-   is theirs. */
+function ReviewPrompt({ metas }: { metas: RegMeta[] }) {
+  const meta = metas.find((m) => m.reviewHref);
+  if (!meta?.reviewHref) return null;
+  return (
+    <div
+      className="mt-2 rounded-xl border border-dark-lighter bg-dark-light px-3 py-2.5"
+      data-testid="review-prompt"
+      data-event-id={meta.eventId}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-headline text-[11px] font-bold uppercase tracking-widest text-light">
+            How was it?
+          </p>
+          <p className="text-[12px] text-muted leading-relaxed mt-0.5 truncate">
+            Your review helps other athletes choose.
+          </p>
+        </div>
+        <Link
+          href={meta.reviewHref}
+          className="inline-flex shrink-0 items-center gap-1.5 h-8 px-3 rounded-lg border border-primary/40 text-primary font-headline text-[10px] font-bold uppercase tracking-widest hover:bg-primary/10 transition-colors"
+        >
+          <Star className="w-3.5 h-3.5" /> Leave a review
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 function ProfileOffer({ meta, onAdded }: { meta: RegMeta; onAdded: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -380,11 +422,10 @@ function EmptyState({ tab }: { tab: "registered" | "saved" | "following" }) {
 
 function ActivityContent() {
   const searchParams = useSearchParams();
-  const linkedEventId = searchParams.get("eventId");
+  const link = parseActivityLink(searchParams);
+  const linkedEventId = link?.eventId ?? null;
   const { status } = useAuthContext();
   const [activeTab, setActiveTab] = useState<"registered" | "saved" | "following">("registered");
-  // A confirmation email links straight to the entry it is about. Dismissing
-  // that ticket by id means a refresh or a different card cannot reopen it.
   const [dismissedEventId, setDismissedEventId] = useState<string | null>(null);
   const [signInOpen, setSignInOpen] = useState(false);
   const [savedIds, setSavedIds] = useState<string[]>([]);
@@ -392,10 +433,6 @@ function ActivityContent() {
   const [following, setFollowing] = useState<FollowingOrganiser[]>([]);
   const [regMeta, setRegMeta] = useState<Record<string, RegMeta[]>>({});
   const [now, setNow] = useState(() => new Date());
-  // The saved list, registrations and follows come from the account fetch,
-  // which only starts once auth resolves. Until it lands every list is empty,
-  // so without this the page showed "nothing here yet" before the real entries
-  // appeared (#514).
   const [accountLoaded, setAccountLoaded] = useState(false);
   const [notifs, setNotifs] = useState<UserNotif[]>([]);
   const [refundTarget, setRefundTarget] = useState<{ meta: RegMeta; title: string } | null>(null);
@@ -404,16 +441,37 @@ function ActivityContent() {
   const [ticketTarget, setTicketTarget] = useState<{ eventId: string; title: string } | null>(null);
   const [detailsTarget, setDetailsTarget] = useState<PendingTeamPlace | null>(null);
 
-  /** Close whichever ticket is open, and don't re-open the email's link. */
+  const markAnnouncementsSeen = (eventId: string) => {
+    const ids = unreadAnnouncementIds(notifs, eventId);
+    if (ids.length === 0) return;
+    setNotifs((prev) => prev.map((n) => (ids.includes(n.id) ? { ...n, read: true } : n)));
+    fetch("/api/user/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    }).catch(() => {});
+  };
+
   const closeTicket = () => {
+    if (activeTicket) markAnnouncementsSeen(activeTicket.eventId);
     if (linkedEventId) setDismissedEventId(linkedEventId);
     setTicketTarget(null);
   };
 
-  /** An explicit card click wins over the linked ticket, and retires that link. */
   const openTicket = (eventId: string, title: string) => {
     if (linkedEventId) setDismissedEventId(linkedEventId);
+    markAnnouncementsSeen(eventId);
     setTicketTarget({ eventId, title });
+  };
+
+  const openDetails = (place: PendingTeamPlace) => {
+    if (linkedEventId) setDismissedEventId(linkedEventId);
+    setDetailsTarget(place);
+  };
+
+  const closeDetails = () => {
+    if (linkedEventId) setDismissedEventId(linkedEventId);
+    setDetailsTarget(null);
   };
 
   const confirmRefund = async () => {
@@ -430,8 +488,6 @@ function ActivityContent() {
         return;
       }
       const { eventId } = refundTarget.meta;
-      // Take the server's frozen snapshot rather than keeping the local estimate,
-      // so the card shows exactly what was recorded against the entry.
       setRegMeta((prev) => ({
         ...prev,
         [eventId]: (prev[eventId] ?? []).map((entry) =>
@@ -469,8 +525,6 @@ function ActivityContent() {
     const key = [...ids].sort().join(",");
     if (ids.length === 0) return { key, events: [] };
 
-    // The event listing API caps one request; chunk an unusually long list so a
-    // visitor who saved many events still sees all of them.
     const chunks: string[][] = [];
     for (let i = 0; i < ids.length; i += 50) chunks.push(ids.slice(i, i + 50));
 
@@ -492,25 +546,33 @@ function ActivityContent() {
     { key: eventKey },
   );
   const events = loaded?.events ?? [];
-  // The hook only flips `loading` in an effect, so the render where the ids
-  // change still holds the previous (often empty) result. Comparing keys
-  // keeps that one render on the skeleton too.
   const eventsStale = loaded?.key !== eventKey;
-  // A signed-out visitor has only the local list, so there is nothing to wait for.
   const accountPending = status === "loading" || (status === "authenticated" && !accountLoaded);
   const listsLoading = accountPending || eventsLoading || eventsStale;
 
-  // The address in a confirmation email names the event, so the athlete lands
-  // on their own ticket once the account's entries have loaded. An explicit
-  // card click still wins, and closing the ticket retires the link for this id.
   const linkedEvent = linkedEventId
     ? events.find((event) => String(event.id) === linkedEventId)
     : undefined;
+  const linkLive =
+    !!linkedEventId && linkedEventId !== dismissedEventId && status === "authenticated" && accountLoaded;
+  const linkedPlace =
+    linkLive && link?.intent === "team-details"
+      ? firstPendingTeamPlace(regMeta[link.eventId] ?? [], link.eventId)
+      : null;
+  const linkedDetails: PendingTeamPlace | null = linkedPlace
+    ? {
+        id: linkedPlace.id,
+        athleteName: linkedPlace.athleteName,
+        teamName: linkedPlace.teamName,
+        eventTitle: linkedEvent?.title ?? "",
+      }
+    : null;
   const linkedTicket =
-    linkedEventId && linkedEventId !== dismissedEventId && status === "authenticated" && accountLoaded
+    linkLive && linkedEventId && !linkedPlace
       ? { eventId: linkedEventId, title: linkedEvent?.title ?? "" }
       : null;
   const activeTicket = ticketTarget ?? linkedTicket;
+  const activeDetails = detailsTarget ?? linkedDetails;
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -555,6 +617,7 @@ function ActivityContent() {
               ownEntry: r.ownEntry === true,
               canRefund: r.canRefund === true,
               eventEnded: r.eventEnded === true,
+              reviewHref: typeof r.reviewHref === "string" ? r.reviewHref : null,
             };
             (meta[r.eventId] ??= []).push(entry);
             regIds.push(r.eventId);
@@ -605,9 +668,6 @@ function ActivityContent() {
     const id = String(e.id);
     return registeredIds.includes(id) && (metasFor(id).length === 0 || confirmedMetas(id).length > 0);
   });
-  // Withdrawn and refunded entries stay in Activity so the athlete can see what
-  // happened to them, but they are no longer live registrations and must not
-  // count in the Registered badge.
   const withdrawnEvents = events.filter((e) => {
     const id = String(e.id);
     return registeredIds.includes(id) && withdrawnMetas(id).length > 0;
@@ -624,10 +684,8 @@ function ActivityContent() {
     following: "Following",
   };
 
-  // The email's link is about a private entry, so a signed-out visitor is
-  // asked to sign in before the ticket opens. Social sign-in returns to this
-  // same address, so the id survives the round trip.
-  if (linkedEventId && status === "unauthenticated") {
+  if (link && status === "unauthenticated") {
+    const forTeam = link.intent === "team-details";
     return (
       <main className="min-h-screen bg-dark-darker">
         <div className="max-w-[1440px] mx-auto px-6 pt-20 pb-16">
@@ -641,13 +699,15 @@ function ActivityContent() {
             data-testid="activity-signin-gate"
           >
             <p className="font-headline text-[10px] font-bold uppercase tracking-[0.25em] text-primary">
-              Your ticket
+              {forTeam ? "Your team" : "Your ticket"}
             </p>
             <h2 className="mt-2 font-headline text-2xl font-black tracking-tighter text-light">
-              Sign in to open this entry.
+              {forTeam ? "Sign in to add your team's details." : "Sign in to open this entry."}
             </h2>
             <p className="mt-3 text-[13px] text-muted leading-relaxed">
-              The event details, wave and bib belong to the Startline account that registered for it.
+              {forTeam
+                ? "Use the Startline account that bought the team places. They are held for you, and you can name each member once you are signed in."
+                : "The event details, wave and bib belong to the Startline account that registered for it."}
             </p>
             <button
               type="button"
@@ -735,9 +795,10 @@ function ActivityContent() {
                     key={event.id}
                     event={event}
                     metas={confirmedMetas(String(event.id))}
+                    newAnnouncements={unreadAnnouncementIds(notifs, String(event.id)).length}
                     onOpenTicket={() => openTicket(String(event.id), event.title)}
                     onAddDetails={(meta) =>
-                      setDetailsTarget({
+                      openDetails({
                         id: meta.id,
                         athleteName: meta.athleteName,
                         teamName: meta.teamName,
@@ -807,7 +868,6 @@ function ActivityContent() {
         now={now}
         onClose={closeTicket}
         onWithdraw={(meta) => {
-          // One dialog at a time: the confirmation replaces the ticket.
           const title = activeTicket?.title ?? "";
           closeTicket();
           setRefundError("");
@@ -816,7 +876,7 @@ function ActivityContent() {
         onAddDetails={(meta) => {
           const title = activeTicket?.title ?? "";
           closeTicket();
-          setDetailsTarget({
+          openDetails({
             id: meta.id,
             athleteName: meta.athleteName,
             teamName: meta.teamName,
@@ -826,8 +886,8 @@ function ActivityContent() {
       />
 
       <TeamMemberDetailsDialog
-        place={detailsTarget}
-        onClose={() => setDetailsTarget(null)}
+        place={activeDetails}
+        onClose={closeDetails}
         onSaved={(id, athleteName) => {
           setRegMeta((prev) => {
             const next: Record<string, RegMeta[]> = {};
@@ -836,7 +896,7 @@ function ActivityContent() {
             }
             return next;
           });
-          setDetailsTarget(null);
+          closeDetails();
         }}
       />
 

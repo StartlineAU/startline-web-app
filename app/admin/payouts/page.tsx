@@ -5,10 +5,12 @@ import {
   AlertTriangle,
   CheckCircle,
   Clock,
+  HandCoins,
   Link2,
   RefreshCw,
   RotateCcw,
   Send,
+  XCircle,
 } from "lucide-react";
 import { useApiResource } from "@/hooks/useApiResource";
 
@@ -21,9 +23,7 @@ interface PayoutEvent {
   endDate: string | null;
   organiser: { id: string; orgName: string | null };
   netCents: number;
-  /** Refunds and disputes in Stripe already taken off netCents. */
   deductedCents: number;
-  /** A card dispute is open, so the payout is held. */
   onHold: boolean;
   holdReason: "dispute" | "refunds" | null;
 }
@@ -39,6 +39,43 @@ interface PayoutAttention {
   lastError: string | null;
   updatedAt: string;
 }
+
+interface FailedRefund {
+  registrationId: string;
+  athleteName: string;
+  athleteEmail: string;
+  eventId: string;
+  eventTitle: string;
+  organiserName: string | null;
+  refundId: string | null;
+  refundCents: number | null;
+  failedAt: string;
+  reason: string;
+}
+
+interface EventRecovery {
+  eventId: string;
+  title: string;
+  organiser: { id: string; orgName: string | null };
+  owedCents: number;
+  recoveredCents: number;
+  outstandingCents: number;
+  lines: {
+    adjustmentId: string;
+    kind: "REFUND" | "DISPUTE";
+    stripeObjectId: string;
+    owedCents: number;
+    recoveredAt: string | null;
+    createdAt: string;
+  }[];
+}
+
+type PayoutPage = {
+  events: PayoutEvent[];
+  attention: PayoutAttention[];
+  owed: EventRecovery[];
+  failedRefunds: FailedRefund[];
+};
 
 const formatAud = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
@@ -56,16 +93,19 @@ export default function AdminPayoutsPage() {
   const [done, setDone] = useState<string[]>([]);
   const [payoutIds, setPayoutIds] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState("");
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [resolveNotes, setResolveNotes] = useState<Record<string, string>>({});
 
-  const load = useCallback(async (signal: AbortSignal) => {
+  const load = useCallback(async (signal: AbortSignal): Promise<PayoutPage> => {
     const res = await fetch("/api/admin/payouts", { signal });
-    const data = await res.json() as {
-      events?: PayoutEvent[];
-      attention?: PayoutAttention[];
-      error?: string;
-    };
+    const data = await res.json() as Partial<PayoutPage> & { error?: string };
     if (!res.ok) throw new Error(data.error ?? "Failed to load payouts.");
-    return { events: data.events ?? [], attention: data.attention ?? [] };
+    return {
+      events: data.events ?? [],
+      attention: data.attention ?? [],
+      owed: data.owed ?? [],
+      failedRefunds: data.failedRefunds ?? [],
+    };
   }, []);
 
   const {
@@ -74,10 +114,49 @@ export default function AdminPayoutsPage() {
     error: loadError,
     reload: reloadPayouts,
     setData: setPayoutPage,
-  } = useApiResource<{ events: PayoutEvent[]; attention: PayoutAttention[] }>(load);
+  } = useApiResource<PayoutPage>(load);
   const events = data?.events ?? [];
   const attention = data?.attention ?? [];
+  const owed = data?.owed ?? [];
+  const failedRefunds = data?.failedRefunds ?? [];
   const error = loadError ?? actionError;
+
+  const act = async (key: string, url: string, body: unknown, fallback: string) => {
+    setBusyAction(key);
+    setActionError("");
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({})) as { error?: string };
+        throw new Error(data.error ?? fallback);
+      }
+      await reloadPayouts();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : fallback);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const resolveFailedRefund = (registrationId: string) =>
+    act(
+      `failed-${registrationId}`,
+      "/api/admin/payouts/failed-refunds",
+      { registrationId, note: resolveNotes[registrationId]?.trim() ?? "" },
+      "Could not resolve the refund.",
+    );
+
+  const markRecovered = (adjustmentId: string) =>
+    act(
+      `recovery-${adjustmentId}`,
+      "/api/admin/payouts/recovery",
+      { adjustmentId },
+      "Could not record the recovery.",
+    );
 
   const runPayout = async (eventId: string) => {
     setRunning(eventId);
@@ -232,6 +311,68 @@ export default function AdminPayoutsPage() {
         </div>
       )}
 
+      {failedRefunds.length > 0 && (
+        <div className="mb-6 rounded-lg border border-red-500/30 bg-red-500/[0.06]" data-testid="failed-refunds">
+          <div className="border-b border-red-500/20 px-5 py-4">
+            <div className="flex items-center gap-2">
+              <XCircle className="w-4 h-4 text-red-300" />
+              <span className="font-headline text-[12px] font-bold uppercase tracking-widest text-red-200">
+                Failed refunds
+              </span>
+            </div>
+            <p className="text-[12.5px] text-muted mt-1.5 leading-relaxed">
+              Stripe accepted these refunds and then reported them failed, so the athlete was never paid. Contact them,
+              return the money another way, then mark it resolved with how you did it.
+            </p>
+          </div>
+          <ul className="divide-y divide-red-500/10">
+            {failedRefunds.map((refund) => {
+              const key = `failed-${refund.registrationId}`;
+              const note = resolveNotes[refund.registrationId] ?? "";
+              return (
+                <li key={refund.registrationId} className="px-5 py-4" data-testid="failed-refund">
+                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                    <p className="font-headline text-[15px] font-black italic tracking-tighter text-light">
+                      {refund.athleteName}
+                    </p>
+                    {refund.refundCents != null && (
+                      <span className="font-headline text-[13px] font-black text-red-200">
+                        {formatAud(refund.refundCents)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-headline text-[11px] uppercase tracking-widest text-muted mt-0.5">
+                    {refund.eventTitle} · {refund.organiserName ?? "Organiser"} · failed {formatDate(refund.failedAt)}
+                  </p>
+                  <p className="text-[12.5px] text-red-200/90 mt-1.5">Failed because {refund.reason}.</p>
+                  <p className="text-[12px] text-muted mt-0.5 break-all">
+                    {refund.athleteEmail}{refund.refundId ? ` · ${refund.refundId}` : ""}
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <input
+                      aria-label={`How ${refund.athleteName} was paid back`}
+                      value={note}
+                      onChange={(e) => setResolveNotes((prev) => ({ ...prev, [refund.registrationId]: e.target.value }))}
+                      placeholder="How they were paid back"
+                      maxLength={500}
+                      className="w-full sm:w-72 rounded border border-white/[0.12] bg-[#0b0b0b] px-3 py-2 font-headline text-[12px] text-light placeholder:text-muted focus:border-primary focus:outline-none"
+                    />
+                    <button
+                      onClick={() => void resolveFailedRefund(refund.registrationId)}
+                      disabled={busyAction === key || !note.trim()}
+                      className="inline-flex items-center gap-1.5 rounded border border-primary/60 px-3 py-2 font-headline text-[11px] font-bold uppercase tracking-widest text-primary disabled:opacity-50"
+                    >
+                      <CheckCircle className="w-3.5 h-3.5" />
+                      {busyAction === key ? "Saving…" : "Mark resolved"}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       <div className="rounded-lg border border-white/[0.06] bg-[#111]">
         <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
           <span className="font-headline text-[12px] font-bold uppercase tracking-widest text-light">
@@ -299,6 +440,73 @@ export default function AdminPayoutsPage() {
                     <><Send className="w-3.5 h-3.5" /> Pay out</>
                   )}
                 </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="mt-6 rounded-lg border border-white/[0.06] bg-[#111]" data-testid="organiser-owed">
+        <div className="border-b border-white/[0.06] px-5 py-4">
+          <div className="flex items-center gap-2">
+            <HandCoins className="w-4 h-4 text-amber-300" />
+            <span className="font-headline text-[12px] font-bold uppercase tracking-widest text-light">
+              Owed by organisers
+            </span>
+          </div>
+          <p className="text-[12.5px] text-muted mt-1.5 leading-relaxed">
+            Refunds and lost disputes in Stripe after the event was paid out. Recover each amount from the organiser,
+            then mark it recovered.
+          </p>
+        </div>
+        {loading ? (
+          <p className="px-5 py-8 font-headline text-[12px] uppercase tracking-widest text-muted">
+            Loading…
+          </p>
+        ) : owed.length === 0 ? (
+          <p className="px-5 py-8 font-headline text-[12px] uppercase tracking-widest text-muted">
+            Nothing outstanding
+          </p>
+        ) : (
+          <ul className="divide-y divide-white/[0.06]">
+            {owed.map((event) => (
+              <li key={event.eventId} className="px-5 py-4" data-testid="owed-event">
+                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                  <p className="flex-1 min-w-0 font-headline text-[15px] font-black italic tracking-tighter text-light">
+                    {event.title}
+                  </p>
+                  <span className="font-headline text-[15px] font-black text-amber-200 shrink-0">
+                    {formatAud(event.outstandingCents)}
+                  </span>
+                </div>
+                <p className="font-headline text-[11px] uppercase tracking-widest text-muted mt-0.5">
+                  {event.organiser.orgName ?? "Organiser"} · owes {formatAud(event.outstandingCents)}
+                  {event.recoveredCents > 0
+                    ? ` of ${formatAud(event.owedCents)} (${formatAud(event.recoveredCents)} recovered)`
+                    : ""}
+                </p>
+                <ul className="mt-2 grid gap-1.5">
+                  {event.lines.filter((line) => !line.recoveredAt).map((line) => {
+                    const key = `recovery-${line.adjustmentId}`;
+                    return (
+                      <li key={line.adjustmentId} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="text-[12.5px] text-muted-light">
+                          {line.kind === "REFUND" ? "Refund in Stripe" : "Lost dispute, fee included"} ·{" "}
+                          {formatAud(line.owedCents)} · {formatDate(line.createdAt)}
+                        </span>
+                        <span className="text-[12px] text-muted break-all">{line.stripeObjectId}</span>
+                        <button
+                          onClick={() => void markRecovered(line.adjustmentId)}
+                          disabled={busyAction === key}
+                          className="inline-flex items-center gap-1.5 rounded px-2 py-1 font-headline text-[11px] font-bold uppercase tracking-widest text-primary hover:text-light disabled:opacity-50"
+                        >
+                          <CheckCircle className="w-3.5 h-3.5" />
+                          {busyAction === key ? "Saving…" : "Mark recovered"}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
               </li>
             ))}
           </ul>

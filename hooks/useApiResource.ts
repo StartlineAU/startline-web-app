@@ -3,16 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface ApiResourceOptions<T> {
-  /** Disable automatic loading without unmounting the component. */
   enabled?: boolean;
-  /** Value to show before the first response. */
   initialData?: T | null;
-  /**
-   * A draft guard. The hook calls this when a response arrives; if it returns
-   * true, the response is discarded rather than replacing the caller's draft.
-   * Prefer `markDirty` / `commit` unless the draft lives somewhere the hook
-   * cannot see.
-   */
   isDirty?: () => boolean;
 }
 
@@ -20,13 +12,9 @@ export interface ApiResource<T> {
   data: T | null;
   loading: boolean;
   error: string | null;
-  /** Reload the resource. Silent reloads keep the current data visible. */
   reload: (options?: { silent?: boolean }) => Promise<void>;
-  /** Replace data locally. This does not mark the resource dirty. */
   setData: (next: T | null | ((current: T | null) => T | null)) => void;
-  /** Tell the hook that unsaved edits exist. */
   markDirty: () => void;
-  /** A save succeeded: adopt the saved value and allow future reloads again. */
   commit: (saved?: T) => void;
 }
 
@@ -36,11 +24,6 @@ function errorMessage(error: unknown): string {
   return "Something went wrong.";
 }
 
-/**
- * Loads one API resource and keeps the newest response for the current
- * resource key. Responses can never arrive out of order and replace a newer
- * one, and a response cannot replace a draft the caller has marked dirty.
- */
 export function useApiResource<T>(
   load: (signal: AbortSignal) => Promise<T>,
   options: ApiResourceOptions<T> & { key?: string | number | boolean | null } = {},
@@ -118,8 +101,6 @@ export function useApiResource<T>(
 
   useEffect(() => {
     if (!enabled) return;
-    // Initial/keyed fetch: reload owns the loading state, as it does for
-    // explicit refreshes.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial resource load
     void reload();
     return () => controllerRef.current?.abort();

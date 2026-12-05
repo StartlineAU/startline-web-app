@@ -10,8 +10,6 @@ test.describe("MFA sign-in flow", () => {
   });
 
   test("admin MFA setup explains the QR code and offers the setup key", async ({ page }) => {
-    // No Cognito pool in CI. Answer the two calls the setup step makes so the
-    // screen can be tested without a real password or authenticator app.
     await page.route(/https:\/\/cognito-idp\.[^/]+\//, async (route) => {
       const headers = {
         "access-control-allow-origin": "*",

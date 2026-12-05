@@ -2,7 +2,6 @@ import { calcAgeFromIsoDate } from "@/lib/registration-form";
 import { escapeCsvCell } from "@/lib/csv-cell";
 import { formatTime } from "@/lib/utils";
 
-/** Raw registration fields needed for organiser exports. */
 export type ExportRegistrationInput = {
   id: string;
   athleteName: string;
@@ -10,7 +9,6 @@ export type ExportRegistrationInput = {
   mobile: string | null;
   bibNumber: string | null;
   startWaveLabel: string | null;
-  /** Wave start as HH:mm (wave override or event start). */
   startWaveStartTime: string | null;
   waveLabel: string | null;
   category: string | null;
@@ -24,7 +22,6 @@ export type ExportRegistrationInput = {
   resultDistance: string | null;
   resultTime: string | null;
   resultPlacement: string | null;
-  /** Team entry's team name. */
   teamName?: string | null;
 };
 
@@ -55,7 +52,6 @@ export type ExportRegistrationRow = {
   team: string;
 };
 
-/** Selectable organiser export fields (Excel + filtered CSV). */
 export const EXPORT_COLUMNS = [
   { key: "bib", label: "Bib", width: 8, required: false },
   { key: "name", label: "Name", width: 22, required: true },
@@ -110,7 +106,6 @@ const CELL_GETTERS: Record<ExportColumnKey, (r: ExportRegistrationRow) => string
   resultPlacement: (r) => r.resultPlacement,
 };
 
-/** Machine CSV: key → header (age omitted; status uses raw enum). */
 const MACHINE_CSV_FIELD: Partial<Record<ExportColumnKey, { header: string; get: (r: ExportRegistrationRow) => string }>> = {
   name: { header: "name", get: (r) => r.name },
   team: { header: "team", get: (r) => r.team },
@@ -133,7 +128,6 @@ const MACHINE_CSV_FIELD: Partial<Record<ExportColumnKey, { header: string; get: 
   resultPlacement: { header: "placement", get: (r) => r.resultPlacement },
 };
 
-/** Machine CSV headers (advanced / timing systems) — full default set. */
 export const MACHINE_CSV_HEADERS = [
   "registrationId",
   "name",
@@ -156,7 +150,6 @@ export const MACHINE_CSV_HEADERS = [
   "placement",
 ] as const;
 
-/** Parse `columns=bib,name,email` query; empty/invalid → all columns. Name is always kept. */
 export function parseExportColumns(raw: string | null | undefined): ExportColumnKey[] {
   if (!raw?.trim()) return [...DEFAULT_EXPORT_COLUMN_KEYS];
   const allowed = new Set<string>(DEFAULT_EXPORT_COLUMN_KEYS);
@@ -218,7 +211,6 @@ function waveTimeSortKey(raw: string): number {
   return h * 60 + m;
 }
 
-/** Race-day sort: wave start → start wave label → bib → name. Unassigned last. */
 export function compareExportRows(a: ExportRegistrationRow, b: ExportRegistrationRow): number {
   const timeDiff = waveTimeSortKey(a.waveStartTimeRaw) - waveTimeSortKey(b.waveStartTimeRaw);
   if (timeDiff !== 0) return timeDiff;
@@ -269,7 +261,6 @@ export function mapAndSortExportRows(rows: ExportRegistrationInput[]): ExportReg
 }
 
 
-/** Advanced machine CSV from mapped rows. Optional column filter (Name always included). */
 export function exportRowsToCsv(
   rows: ExportRegistrationRow[],
   columnKeys?: ExportColumnKey[] | null,
@@ -279,7 +270,6 @@ export function exportRowsToCsv(
     .map((key) => MACHINE_CSV_FIELD[key])
     .filter((f): f is NonNullable<typeof f> => Boolean(f));
 
-  // Full default set when every machine field is selected (preserves registrationId + order).
   const usingDefaults = keys.length === DEFAULT_EXPORT_COLUMN_KEYS.length;
   if (usingDefaults) {
     const lines = [MACHINE_CSV_HEADERS.join(",")];
@@ -341,10 +331,6 @@ export type StartListGroup = {
   rows: ExportRegistrationRow[];
 };
 
-/**
- * Group rows by start wave for PDF / Excel section layout.
- * Preserves race-day order from the already-sorted export rows; Unassigned last.
- */
 export function groupByStartWave(rows: ExportRegistrationRow[]): StartListGroup[] {
   const map = new Map<string, ExportRegistrationRow[]>();
   for (const r of rows) {
@@ -358,7 +344,6 @@ export function groupByStartWave(rows: ExportRegistrationRow[]): StartListGroup[
     waveStartTime: groupRows.find((r) => r.waveStartTime)?.waveStartTime ?? "",
     rows: groupRows,
   }));
-  // Stable: named waves keep encounter order; Unassigned always last.
   groups.sort((a, b) => {
     if (a.wave === "Unassigned") return 1;
     if (b.wave === "Unassigned") return -1;

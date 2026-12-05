@@ -14,8 +14,6 @@ async function getApexOrganiserId(page: import("@playwright/test").Page): Promis
   return apex.id;
 }
 
-// Creates an event via the admin API so tests don't have to walk the whole
-// wizard for setup. `submit: true` + a verified organiser → APPROVED (live).
 async function createEventViaApi(
   page: import("@playwright/test").Page,
   title: string,
@@ -68,7 +66,6 @@ test.describe("admin event creation", () => {
     const select = page.locator("select").first();
     await expect(select).toBeVisible();
     await expect(select).toContainText("Apex Endurance Events");
-    // The listing editor below the selector still renders.
     await expect(page.getByRole("textbox", { name: "Event title" })).toBeVisible();
   });
 
@@ -81,18 +78,14 @@ test.describe("admin event creation", () => {
     await page.waitForLoadState("networkidle");
     await page.locator("select").first().selectOption(organiserId);
 
-    // Banner
     await chooseDiscipline(page, "Running");
     await page.getByRole("textbox", { name: "Event title" }).fill(title);
 
-    // Main column. No cover image is set so the draft save never hits S3:
-    // CI's e2e role is read-only.
     await page.getByRole("textbox", { name: "Event description" }).fill(`E2E description for ${title}`);
     await page.getByLabel("Ticket category name").fill("Standard Entry");
     await page.getByLabel("Ticket price").fill("50");
     await page.getByLabel("Tickets available", { exact: true }).fill("1000");
 
-    // Event Details card
     await pickSingleDayToday(page);
     await openDetail(page, "time");
     await pickTime(page, "Start time", { hour: "9", minute: "00", period: "AM" });
@@ -101,7 +94,6 @@ test.describe("admin event creation", () => {
     await page.getByPlaceholder(/e.g. Melbourne/i).fill("Sydney");
     await page.getByRole("combobox", { name: /state/i }).click();
     await page.getByRole("option", { name: /NSW/ }).click();
-    // No format to pick: it follows the tickets (#541).
     await expect(page.getByTestId("event-format")).toContainText("Individual");
     await openDetail(page, "divisions");
     await page.getByRole("button", { name: /^10km$/i }).click();
@@ -119,17 +111,14 @@ test.describe("admin event creation", () => {
 
     const eventId = await createEventViaApi(page, title, organiserId, true);
 
-    // Verified organiser → auto-approved, so it appears on the Approved tab.
     await page.goto("/admin/events?status=APPROVED");
     await expect(page.getByText(title, { exact: false })).toBeVisible({ timeout: 10000 });
 
-    // The event is attributed to the chosen organiser (posted to their profile).
     const evtRes = await page.request.get(`/api/admin/events/${eventId}`);
     expect(evtRes.ok()).toBeTruthy();
     const evt = await evtRes.json();
     expect(evt.organiserId).toBe(organiserId);
 
-    // Audit log records the create.
     const auditRes = await page.request.get("/api/admin/audit?action=CREATE_EVENT&limit=50");
     const audit = await auditRes.json();
     const logs = Array.isArray(audit.logs) ? audit.logs : [];
@@ -149,20 +138,12 @@ test.describe("admin event editing", () => {
     await page.goto(`/admin/events/${eventId}/edit`);
     await page.waitForLoadState("networkidle");
     await expect(page.getByRole("heading", { name: /edit event/i })).toBeVisible();
-    // Wait for the event to load into the form before typing. The editor fills
-    // its state from a fetch, and typing first lets that reply overwrite the
-    // new title, so the save persists the old one and the edit looks ignored.
     await expect(page.getByPlaceholder(/Apex Throwdown/i)).toHaveValue(originalTitle);
 
     await page.getByPlaceholder(/Apex Throwdown/i).fill(newTitle);
-    // A published event has no draft: its quick save keeps it live (#490).
     await page.getByRole("button", { name: /save changes/i }).click();
     await page.waitForURL("**/admin/events**", { timeout: 20000 });
 
-    // Still APPROVED, with the new title. Assert it on the event itself: the
-    // list is ordered createdAt desc and paged at 50, so under parallel CI load
-    // a freshly-edited event can fall off page one, and the rendered list is not
-    // a reliable oracle. Polling the API also absorbs the save's async tail.
     await expect.poll(async () => {
       const res = await page.request.get(`/api/admin/events/${eventId}`);
       if (!res.ok()) return null;
@@ -200,8 +181,6 @@ test.describe("admin user editing", () => {
     await page.getByPlaceholder(/search by name, email, or username/i).fill("harper.jones@startline.test");
     await page.getByRole("button", { name: /search/i }).click();
 
-    // The list refetches on search — wait until it collapses to the single
-    // match before grabbing an Edit button, or the click can hit a stale row.
     await expect(page.getByRole("button", { name: /edit/i })).toHaveCount(1, { timeout: 15000 });
 
     await page.getByRole("button", { name: /edit/i }).first().click();
@@ -211,12 +190,9 @@ test.describe("admin user editing", () => {
 
     await page.getByRole("button", { name: /save changes/i }).click();
 
-    // Await the dialog closing, then assert on the refetched list with a
-    // retrying expectation rather than racing a waitForResponse.
     await expect(page.getByText("Edit user")).not.toBeVisible({ timeout: 10000 });
     await expect(page.getByText(newName, { exact: false })).toBeVisible({ timeout: 15000 });
 
-    // Audit log records the edit.
     const auditRes = await page.request.get("/api/admin/audit?action=EDIT_USER&limit=50");
     const audit = await auditRes.json();
     const logs = Array.isArray(audit.logs) ? audit.logs : [];

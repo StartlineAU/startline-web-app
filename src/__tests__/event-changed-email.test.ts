@@ -22,9 +22,7 @@ describe("event changed email", () => {
     expect(html).toContain("2027-03-21");
     expect(html).toContain("Your entry still stands");
     expect(html).toContain("https://startlineau.com/refunds?event=evt-1");
-    // No promise of an automatic refund.
     expect(html).not.toContain("full refund");
-    // Organiser-controlled text is escaped.
     expect(html).toContain("Apex &lt;Endurance&gt;");
   });
 });
@@ -44,12 +42,10 @@ describe("refund request email", () => {
     });
 
     expect(subject).toBe("Refund request: Harbour 10K");
-    // The organiser is told the decision is theirs, and by when.
     expect(html).toContain("You decide on each request");
     expect(html).toContain("Thursday 4 March");
     expect(html).toContain("Harper Jones");
     expect(html).toContain("harper@example.com");
-    // Stored dates are shown the way the app writes them.
     expect(html).toContain("Sun, 21 Mar 2027");
     expect(html).toContain("Clash &lt;with&gt; another race");
     expect(html).toContain("/organiser/refunds");

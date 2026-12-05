@@ -15,7 +15,6 @@ interface NoteBoxProps {
   body: React.ReactNode
 }
 
-/** A callout in the well colour, its title in the status colour. */
 export function NoteBox({ tone, title, body }: NoteBoxProps) {
   return (
     <div className="sl-gutter" style={{ padding: '20px 40px 0' }}>

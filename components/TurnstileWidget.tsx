@@ -21,14 +21,6 @@ type Props = {
 
 const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
-/**
- * Renders a Cloudflare Turnstile widget and reports the token upward via
- * onTokenChange. Mounted per-form; the parent holds the token in state and
- * submits it with the request body for server-side verification.
- *
- * When no site key is configured (local dev, E2E) the widget renders nothing
- * and onTokenChange(null) is left as-is — the server fails open.
- */
 export default function TurnstileWidget({ siteKey, onTokenChange, onError, className }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);

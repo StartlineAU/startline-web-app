@@ -6,7 +6,6 @@ export type OrganiserPublicStats = {
   eventsHosted: number;
 };
 
-/** Public counters for an approved organiser profile. */
 export async function getOrganiserPublicStats(organiserId: string): Promise<OrganiserPublicStats> {
   const [registrations, followers, eventsHosted] = await Promise.all([
     prisma.registration.count({

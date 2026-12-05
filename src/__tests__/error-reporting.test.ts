@@ -84,7 +84,6 @@ describe("error reporting", () => {
     process.env.ENV = "prod";
     try {
       const line = formatErrorLine({ source: "server", message: "boom\nsecond line" });
-      // startline-infra's CloudWatch metric filter matches this exact phrase.
       expect(line.startsWith(`${ERROR_MARKER} env=prod {`)).toBe(true);
       expect(line).not.toContain("\n");
       expect(JSON.parse(line.slice(line.indexOf("{")))).toMatchObject({ source: "server", env: "prod" });

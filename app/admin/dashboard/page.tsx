@@ -83,7 +83,6 @@ export default async function AdminDashboardPage() {
       <main className="pt-14">
         <div className="max-w-[1200px] mx-auto px-6 py-10 page-in">
 
-          {/* Header */}
           <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 mb-10">
             <div>
               <div className="font-headline text-[11px] font-bold uppercase tracking-[0.25em] text-primary mb-3">
@@ -112,7 +111,6 @@ export default async function AdminDashboardPage() {
             )}
           </div>
 
-          {/* Stats grid */}
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-10">
             <StatCard
               label="Pending review"
@@ -161,7 +159,6 @@ export default async function AdminDashboardPage() {
             />
           </div>
 
-          {/* Quick links */}
           <div>
             <h2 className="font-headline text-xl font-black italic tracking-tighter text-light mb-4">
               Quick actions

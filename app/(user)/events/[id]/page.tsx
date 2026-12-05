@@ -53,10 +53,6 @@ export async function generateMetadata({
   };
 }
 
-/**
- * The screen itself lives in EventDetailView, which the events listing also
- * renders beside its results (issue #309).
- */
 export default async function EventDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const detail = await getEventDetail(id);

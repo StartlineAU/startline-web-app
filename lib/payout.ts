@@ -6,18 +6,8 @@ import { reportCaught } from "@/lib/error-reporting";
 
 const PAYOUT_CURRENCY = "aud";
 
-/**
- * A payout request can only be resumed automatically while Stripe can still
- * recognise its idempotency key. Stripe retains API v1 keys for at least 24
- * hours, but may prune them after that.
- */
 export const PAYOUT_IDEMPOTENCY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/**
- * How long a request may sit in SUBMITTING before another request may resume
- * it with the same idempotency key. This stops two concurrent admin clicks from
- * both calling Stripe, while still allowing a retry after a process died.
- */
 export const PAYOUT_LEASE_MS = 2 * 60 * 1000;
 
 const operationSelect = {
@@ -78,14 +68,11 @@ export type PayoutEligibleEvent = {
   endDate: string | null;
   organiser: { id: string; orgName: string | null; stripeAccountId: string | null };
   netCents: number;
-  /** Taken off for refunds and disputes that happened in Stripe (#550). */
   deductedCents: number;
-  /** A card dispute is open or a refund request is undecided, so the payout cannot run yet. */
   onHold: boolean;
   holdReason: "dispute" | "refunds" | null;
 };
 
-/** The part of a PaymentAdjustment (lib/payment-adjustments.ts) a payout reads. */
 export type PayoutAdjustment = {
   kind: "REFUND" | "DISPUTE";
   unallocatedCents: number;
@@ -97,12 +84,6 @@ const payoutAdjustmentsQuery = {
   select: { kind: true, unallocatedCents: true, feeCents: true, disputeStatus: true },
 } as const;
 
-/**
- * Cents to take off a payout for money that left in Stripe without an entry to
- * mark: refunded cents that matched no particular entry, and the fee on a
- * lost dispute. A refund or a lost dispute that did match entries is already
- * out of the payout, because those entries are no longer CONFIRMED.
- */
 export function adjustmentDeductionCents(adjustments: PayoutAdjustment[]): number {
   return adjustments.reduce((sum, adjustment) => {
     if (adjustment.kind === "REFUND") return sum + adjustment.unallocatedCents;
@@ -113,31 +94,19 @@ export function adjustmentDeductionCents(adjustments: PayoutAdjustment[]): numbe
   }, 0);
 }
 
-/** An open dispute holds the payout until Stripe decides it. */
 export function hasOpenDispute(adjustments: PayoutAdjustment[]): boolean {
   return adjustments.some((a) => a.kind === "DISPUTE" && a.disputeStatus === "OPEN");
 }
 
-/**
- * stripeFeeCents is required here, unlike on FeeSnapshot: a payout read that
- * left it out would silently pay the organiser the Stripe fee as well (#470).
- */
 export type PayoutRegistration = FeeSnapshot & {
   stripeFeeCents: number;
-  /** Absent means CONFIRMED, for callers that only ever pass confirmed rows. */
   status?: string;
 };
 
-/**
- * What the organiser's connected account actually holds for one entry: the
- * ticket price less any booking fee the organiser absorbed and less the Stripe
- * processing fee (#470). See entryOrganiserNetCents.
- */
 export function registrationPayoutCents(registration: PayoutRegistration): number {
   return entryOrganiserNetCents(registration);
 }
 
-/** Net payout for a set of confirmed entries, using each entry's own snapshot. */
 export function registrationsPayoutCents(registrations: PayoutRegistration[]): number {
   return registrations.reduce(
     (sum, registration) => sum + registrationPayoutCents(registration),
@@ -145,11 +114,6 @@ export function registrationsPayoutCents(registrations: PayoutRegistration[]): n
   );
 }
 
-/**
- * The event's payout: every confirmed entry's share. A refunded entry is no
- * longer confirmed, so its share simply is not paid out. Refunds and disputes
- * from Stripe that matched no entry come off the total (#550).
- */
 export function eventPayoutCents(
   registrations: PayoutRegistration[],
   adjustments: PayoutAdjustment[] = [],
@@ -158,13 +122,6 @@ export function eventPayoutCents(
   return Math.max(0, registrationsPayoutCents(confirmed) - adjustmentDeductionCents(adjustments));
 }
 
-/**
- * Refund requests on an event that could still move money: not yet decided, or
- * approved and not yet issued. An entry waiting on one holds its place but is
- * not CONFIRMED, so paying out now would either leave it out for good (declined
- * later) or pay out money that is about to go back (approved later). The payout
- * waits instead, like it does for an open dispute.
- */
 const PENDING_REFUND_TICKETS = {
   requestType: "refund",
   status: { in: ["OPEN" as const, "APPROVED" as const] },
@@ -180,7 +137,6 @@ async function pendingRefundsByEvent(eventIds: string[]): Promise<Map<string, nu
   return new Map(rows.map((r) => [r.eventId as string, r._count._all]));
 }
 
-/** Entries the payout reads: the confirmed ones. */
 const payoutRegistrationsQuery = {
   where: { status: "CONFIRMED" as const },
   select: {
@@ -217,27 +173,18 @@ export class PayoutError extends Error {
   }
 }
 
-/** The first attempt is the issue's suggested `payout-<eventId>` key. */
 export function payoutIdempotencyKey(eventId: string, attemptNumber: number): string {
   return attemptNumber === 1
     ? `payout-${eventId}`
     : `payout-${eventId}-${attemptNumber}`;
 }
 
-/**
- * Events whose payout can be run today: the event has finished, the organiser
- * has an onboarded Stripe Express account, and we haven't already paid them.
- * In-flight and reconciliation-required operations are deliberately excluded;
- * they appear in getPayoutAttention() instead.
- */
 export async function getPayoutEligibleEvents(): Promise<PayoutEligibleEvent[]> {
   const today = new Date().toISOString().split("T")[0];
 
   const events = await prisma.event.findMany({
     where: {
       registrationType: "startline",
-      // A cancelled event's takings go back to the athletes, never to the
-      // organiser (lib/event-cancellation.ts).
       status: { not: "CANCELLED" },
       payoutTriggered: false,
       organiser: { stripeOnboardingComplete: true, stripeAccountId: { not: null } },
@@ -291,7 +238,6 @@ export async function getPayoutEligibleEvents(): Promise<PayoutEligibleEvent[]> 
   return eligible;
 }
 
-/** Payout operations that need an admin to look at Stripe before anyone retries. */
 export async function getPayoutAttention(): Promise<PayoutAttention[]> {
   const operations = await prisma.payoutOperation.findMany({
     where: {
@@ -328,18 +274,6 @@ export async function getPayoutAttention(): Promise<PayoutAttention[]> {
   }));
 }
 
-/**
- * Push the organiser's full net earnings for an event from their Stripe
- * Express balance to their nominated bank account, then mark the event paid.
- *
- * The process is split into a durable claim, the Stripe request, and the
- * recorded result. A retry after the result write fails resumes the same
- * attempt with the same idempotency key rather than starting a second payout.
- *
- * The net is read from each entry's fee snapshot. An athlete-paid entry leaves
- * the ticket price in the connected account; an organiser-paid entry leaves the
- * ticket price minus the platform fee.
- */
 export async function runPayoutForEvent(eventId: string): Promise<PayoutResult> {
   const event = await loadEvent(eventId);
 
@@ -357,10 +291,6 @@ export async function runPayoutForEvent(eventId: string): Promise<PayoutResult> 
   if (existing?.status === PayoutStatus.SUBMITTING) {
     return resumeSubmitting(event, existing);
   }
-  // Checked before anything new is started (an attempt already in flight is
-  // finished above, since Stripe may have moved the money): an entry whose
-  // cancellation refund is still being retried looks CONFIRMED, and paying it
-  // out would hand the organiser money owed to the athlete.
   if (event.status === "CANCELLED") {
     throw new PayoutError(
       "This event was cancelled. Its takings are refunded to the athletes, so there is nothing to pay out.",
@@ -374,8 +304,6 @@ export async function runPayoutForEvent(eventId: string): Promise<PayoutResult> 
     throw new PayoutError("Organiser has no Stripe account.", 422, "NO_STRIPE_ACCOUNT");
   }
 
-  // Held, not refused for good: once Stripe closes the dispute the payout runs
-  // with whatever the outcome took off it.
   if (hasOpenDispute(event.paymentAdjustments)) {
     throw new PayoutError(
       "A card dispute on this event is still open. The payout is held until Stripe closes it.",
@@ -523,10 +451,6 @@ async function ensureOperation(
   if (existing) {
     if (existing.amountCents === netCents) return existing;
 
-    // A PENDING or FAILED operation has not moved money yet, so a retry can
-    // correct an amount recorded before the fee snapshot was applied. A
-    // concurrent claim is left alone; the claim transaction resumes it with
-    // the amount Stripe was already asked for.
     const updated = await prisma.payoutOperation.updateMany({
       where: {
         id: existing.id,
@@ -559,8 +483,6 @@ async function ensureOperation(
       select: operationSelect,
     });
   } catch (err) {
-    // A concurrent request got there first. Load the winner and let the claim
-    // transaction decide whether this request starts or resumes an attempt.
     if (!isUniqueConstraintError(err)) throw err;
     const existing = await prisma.payoutOperation.findUnique({
       where: { eventId: event.id },
@@ -694,8 +616,6 @@ async function recordSubmission(
       }),
     ]);
   } catch (err) {
-    // Stripe has the money request, but we could not record it. Leave the
-    // operation in SUBMITTING so the next request resumes the same key.
     console.error("Payout submitted but could not be recorded:", err);
     reportCaught(err, "payout:record");
     throw new PayoutError(
@@ -813,7 +733,6 @@ function isUniqueConstraintError(err: unknown): boolean {
     && (err as { code?: string }).code === "P2002";
 }
 
-/** A connection/5xx/rate-limit failure may have reached Stripe. */
 export function isAmbiguousStripeError(err: unknown): boolean {
   if (typeof err !== "object" || err === null) return true;
 

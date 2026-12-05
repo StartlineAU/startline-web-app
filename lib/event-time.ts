@@ -1,13 +1,6 @@
-/**
- * Event dates and times are entered at the venue, so they are stored as local
- * wall-clock values plus an IANA timezone. Lifecycle decisions use the derived
- * UTC instants below: daylight-saving transitions mean a fixed offset or the
- * server's own timezone would put some events at the wrong moment.
- */
 
 export const DEFAULT_EVENT_TIME_ZONE = "Australia/Sydney";
 
-/** Australian state/territory abbreviations to their IANA timezone. */
 const STATE_TIME_ZONES: Record<string, string> = {
   nsw: "Australia/Sydney",
   vic: "Australia/Melbourne",
@@ -65,7 +58,6 @@ function zonedParts(date: Date, timeZone: string) {
   };
 }
 
-/** The timezone's offset from UTC at a specific instant, in milliseconds. */
 function timeZoneOffsetMs(date: Date, timeZone: string): number {
   const parts = zonedParts(date, timeZone);
   const asUtc = Date.UTC(
@@ -79,11 +71,6 @@ function timeZoneOffsetMs(date: Date, timeZone: string): number {
   return asUtc - Math.floor(date.getTime() / 1000) * 1000;
 }
 
-/**
- * Convert a venue-local date/time to the UTC instant it names. The offset is
- * looked up against the candidate instant and refined once, which handles the
- * offset changing on a daylight-saving boundary.
- */
 export function localDateTimeToUtc(
   date: string,
   time: string,
@@ -124,11 +111,6 @@ export interface EventTimeWindow {
   endsAtUtc: Date | null;
 }
 
-/**
- * The UTC window an event occupies. A missing end time historically meant the
- * event was current until the end of its calendar day, so that remains the
- * fallback instead of a blank end making the event look instantaneous.
- */
 export function eventUtcWindow(input: EventTimeInput): EventTimeWindow {
   const timeZone =
     input.timeZone && input.timeZone.includes("/")
@@ -144,7 +126,6 @@ export function eventUtcWindow(input: EventTimeInput): EventTimeWindow {
   };
 }
 
-/** The stored fields to merge into an event create/update. */
 export function eventTimeData(input: EventTimeInput) {
   const window = eventUtcWindow(input);
   return {
@@ -154,7 +135,6 @@ export function eventTimeData(input: EventTimeInput) {
   };
 }
 
-/** Render a UTC instant in the event's own timezone. */
 export function formatInEventTimeZone(
   date: Date,
   timeZone: string,

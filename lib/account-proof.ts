@@ -5,17 +5,6 @@ import {
 } from "@/lib/cognito-sign-in-methods";
 import type { SignInMethods } from "@/lib/sign-in-methods";
 
-/**
- * Proof, beyond a signed-in session, that the person at the keyboard owns the
- * account. Asked for before changes a stolen session must not be able to make
- * on its own: adding a way in (linking Google or Apple) and deleting the
- * account.
- *
- *   password-and-code  an account with an authenticator app
- *   password           an account with a password
- *   recent-sign-in     a Google/Apple-only account, which has neither: it must
- *                      have signed in within the last few minutes
- */
 export type AccountProofKind = "password-and-code" | "password" | "recent-sign-in";
 
 export const RECENT_SIGN_IN_SECONDS = 10 * 60;
@@ -32,7 +21,6 @@ export async function requireAccountProof(
   body: { password?: string; code?: string },
   now: number = Date.now(),
 ): Promise<void> {
-  // Dev/E2E bypass identities have no Cognito user to check against.
   if (session.bypass) return;
   if (!session.username) {
     throw new SignInMethodError("unavailable", 503, "Sign-in methods cannot be managed in this environment.");

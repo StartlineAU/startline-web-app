@@ -15,16 +15,11 @@ const deleteSchema = z.object({
   code: z.string().regex(/^\d{6}$/).optional(),
 });
 
-// GET /api/user/account
-// What deleting this account would run into: the organisations that have to be
-// handed over or closed first, and the upcoming entries the person would lose
-// access to. The delete screen shows these before anything is removed.
 export async function GET() {
   const session = await getUserSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
 
   try {
-    // Which proof the delete will ask for, so the screen shows the right fields.
     const cognitoSession = await getServerSession();
     const methods = cognitoSession ? await getSessionSignInMethods(cognitoSession) : null;
     return NextResponse.json({
@@ -37,14 +32,6 @@ export async function GET() {
   }
 }
 
-// DELETE /api/user/account
-// Body: { confirm: "DELETE" }. Removes the sign-in and the account record.
-//
-// What goes: the profile, private details, follows, saved events,
-// notifications and organisation memberships. What stays: entries the person
-// made, detached from the account (Registration.userId becomes null), because
-// they are the organiser's entry list and financial record. Reviews stay
-// without an author for the same reason.
 export async function DELETE(req: Request) {
   const session = await getUserSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
@@ -71,7 +58,6 @@ export async function DELETE(req: Request) {
     );
   }
 
-  // A session alone is not enough to delete the account: see lib/account-proof.ts.
   const cognitoSession = await getServerSession();
   const methods = cognitoSession ? await getSessionSignInMethods(cognitoSession) : null;
   if (!cognitoSession || !methods) {
@@ -87,8 +73,6 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: "Could not check your password." }, { status: 500 });
   }
 
-  // The sign-in goes first. If it cannot be removed nothing else is touched,
-  // so nobody is left with a login that has no account behind it.
   const accessToken = await getAccessToken();
   if (!accessToken) return NextResponse.json({ error: "No session." }, { status: 401 });
   try {
@@ -100,10 +84,6 @@ export async function DELETE(req: Request) {
 
   try {
     await prisma.$transaction(async (tx) => {
-      // Organisations they set up but no longer own keep running. Their
-      // account email is where notifications go, so move it to a current
-      // owner. One at a time: the column is unique and a clash must not
-      // undo the rest.
       const organisations = await tx.organiser.findMany({
         where: { email: session.email },
         select: {
@@ -120,8 +100,6 @@ export async function DELETE(req: Request) {
       await tx.user.delete({ where: { id: session.sub } });
     });
   } catch (err) {
-    // The login is already gone, so the person cannot retry. Log loudly: an
-    // admin has to remove the leftover record by hand.
     console.error("Account record survived a deleted login:", session.sub, err);
     return NextResponse.json({ ok: true, partial: true });
   }

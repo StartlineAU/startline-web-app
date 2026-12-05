@@ -11,17 +11,9 @@ interface EventCardProps {
   event: UserEvent;
   className?: string;
   cardClassName?: string;
-  /**
-   * Open something in place instead of navigating (Activity's ticket overlay).
-   * The link keeps its href, so a modified click or "open in new tab" still
-   * reaches the event page.
-   */
   onOpen?: () => void;
-  /** Drop the heart, e.g. on an event the visitor is already entered in. */
   hideSave?: boolean;
-  /** Drop the price row, e.g. on an event the visitor has already paid for. */
   hidePrice?: boolean;
-  /** Map sidebar mode: render a div that calls onSelect on click instead of a Link. */
   onSelect?: () => void;
   selected?: boolean;
 }
@@ -39,7 +31,6 @@ export default function EventCard({ event, className, cardClassName, onOpen, hid
       cardClassName
     )}>
 
-      {/* Image */}
       <div className="relative w-full aspect-video overflow-hidden rounded-t-2xl shrink-0">
         <Image
           src={img}
@@ -51,21 +42,18 @@ export default function EventCard({ event, className, cardClassName, onOpen, hid
         />
         <div className="absolute inset-0 bg-gradient-to-t from-dark/60 via-transparent to-transparent" />
 
-        {/* Save button */}
         {!hideSave && (
           <div className="absolute top-3 left-3">
             <SaveEventButton eventId={event.id} className="bg-dark-light/80 backdrop-blur-sm hover:bg-dark-light" />
           </div>
         )}
 
-        {/* Date badge */}
         <div className="absolute top-3 right-3 bg-dark-light/90 backdrop-blur-sm rounded-lg px-3 py-2 text-center leading-tight">
           <span className="block font-headline text-[9px] font-bold uppercase tracking-widest text-muted">{month}</span>
           <span className="block font-headline text-xl font-black text-light leading-none mt-0.5">{day}</span>
         </div>
       </div>
 
-      {/* Content — flex column so price anchors to the bottom across cards */}
       <div className="p-4 flex flex-col flex-1 min-h-0">
         <span className="font-headline text-[10px] font-bold uppercase tracking-widest text-primary block mb-1">
           {typeLabel}
@@ -77,10 +65,6 @@ export default function EventCard({ event, className, cardClassName, onOpen, hid
         <div className="space-y-1.5 mb-3">
           <div className="flex items-center gap-2 font-headline text-[10px] font-medium uppercase tracking-widest text-muted">
             <MapPin className="w-3 h-3 text-primary flex-shrink-0" />
-            {/* Suburb, city, state — "St Kilda, Melbourne, VIC". The suburb
-                lives in the venue, which is the optional field organisers fill
-                with "Bondi Beach" or "St Kilda", so it is dropped when blank.
-                Matches the label the event form shows on its own map. */}
             <span className="truncate">
               {[event.location, event.city, STATE_LABELS[event.state]].filter(Boolean).join(", ")}
             </span>
@@ -106,7 +90,7 @@ export default function EventCard({ event, className, cardClassName, onOpen, hid
             rating={event.organiser?.rating}
             nestedInLink
             nameClassName="text-light hover:text-primary"
-            className="self-start mb-3 bg-dark-lighter border border-dark-lighter rounded-lg pl-1 pr-2.5 py-1"
+            className="self-start max-w-full mb-3 bg-dark-lighter border border-dark-lighter rounded-lg pl-1 pr-2.5 py-1"
           />
         )}
 
@@ -116,18 +100,8 @@ export default function EventCard({ event, className, cardClassName, onOpen, hid
           </p>
         )}
 
-        {/* Price and the More info link share the bottom row. The row carries
-            the mt-auto so it anchors to the card's foot whether or not either
-            half is present.
-
-            In map mode the link stays in the layout at all times and only its
-            visibility changes, so selecting a card cannot shift the price by
-            even a pixel. */}
         {((event.fromPrice !== null && !hidePrice) || onSelect) && (
           <div className="mt-auto pt-1 flex items-center gap-3">
-            {/* A free event says so. "From $0" reads like a placeholder for a
-                price that has not been set yet. Matches the wording the event
-                page and the listing wizard's preview card already use. */}
             {event.fromPrice !== null && !hidePrice && (
               <span className="font-headline text-sm font-bold">
                 {event.fromPrice === 0 ? (
@@ -141,10 +115,6 @@ export default function EventCard({ event, className, cardClassName, onOpen, hid
               </span>
             )}
 
-            {/* In map mode the card selects rather than navigates, so a selected
-                card needs its own way through to the event. stopPropagation
-                keeps the click off the card's select handler, which would
-                otherwise toggle the selection off on the way out. */}
             {onSelect && (
               <Link
                 href={`/events/${event.id}`}

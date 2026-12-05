@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
 
-// The upload surface is three routes, not one. In production a single file is
-// presign -> S3 direct -> complete, and in local/Docker mode it is presign ->
-// /api/upload. Every one of them was unlimited, so these assert the wiring: the
-// right budget on the right route, checked before any work is done.
 
 const mocks = vi.hoisted(() => {
   class PutObjectCommand {
@@ -65,17 +61,12 @@ import { POST as complete } from "@/app/api/upload/complete/route";
 
 const SUB = "cog_sarah";
 
-/** What rateLimit returns when the caller is over budget. */
 const tooMany = () =>
   NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 });
 
 const post = (url: string, body: unknown) =>
   new Request(url, { method: "POST", body: JSON.stringify(body) }) as never;
 
-// The routes read the upload type first, because it decides whose session
-// counts (lib/upload-access.ts). /api/upload's form carries a type and no
-// file: it then 400s on the missing file, after the limiter, and never
-// reaches S3.
 const postForm = (url: string) => {
   const form = new FormData();
   form.append("type", "photo");
@@ -147,9 +138,6 @@ describe("upload rate limits", () => {
     });
   }
 
-  // Each route carries its own counter, so a proxy-mode upload (presign answers
-  // "proxy", the client then posts to /api/upload) spends one slot in each
-  // rather than two in a shared one.
   it("gives every route its own counter", async () => {
     await call.upload();
     await call.presign();
@@ -159,11 +147,7 @@ describe("upload rate limits", () => {
     expect(new Set(prefixes).size).toBe(3);
   });
 
-  // The design invariant. By the time complete is called the file is already in
-  // the bucket, so a 429 there strands an object nothing will verify or delete.
   it("keeps complete well above the signing rate so it cannot strand an upload", async () => {
-    // Read back off the routes themselves, not off the table above, so this
-    // still bites if someone lowers the limit in the route.
     await call.presign();
     const presignLimit = optionsFor().limit;
     await call.complete();

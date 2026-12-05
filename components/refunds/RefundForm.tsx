@@ -13,7 +13,6 @@ const inputCls =
   "w-full bg-dark-light border border-dark-lighter rounded-[10px] px-[15px] py-3 text-[14.5px] text-light placeholder:text-placeholder outline-none focus:border-primary";
 const labelCls = "font-headline font-bold text-[10.5px] uppercase tracking-[0.15em] text-light";
 
-/** The slice of `/api/user/registrations` this form reads. */
 type Entry = {
   id: string;
   eventId: string;
@@ -21,12 +20,10 @@ type Entry = {
   athleteName: string;
   paidCents: number;
   ticketCents: number;
-  /** What the change-of-mind policy returns today (lib/refund-policy.ts). */
   refundAmountCents: number;
-  /** The athlete whose place it is, or the buyer who paid for it. */
+  refundExplanation?: string;
   canRefund: boolean;
   eventCancelled: boolean;
-  /** Past the event's last day (lib/refund-policy.ts, `eventHasEnded`). */
   eventEnded: boolean;
   event: { title: string; eventDate: string; city: string | null; state: string | null };
 };
@@ -39,11 +36,6 @@ function formatEventDate(isoDate: string) {
   return d.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
-/**
- * Why an entry the athlete has cannot be picked here. Free entries withdraw
- * from Activity, a cancelled event refunds itself, and a request already in
- * flight should not be raised twice.
- */
 function ineligibleReason(entries: Entry[]): string | null {
   if (!entries.some((e) => e.canRefund)) {
     return "You can only request a refund for your own entry, or one you paid for.";
@@ -64,7 +56,6 @@ function ineligibleReason(entries: Entry[]): string | null {
   return "This entry cannot be refunded from here.";
 }
 
-/** An entry the page verified from a confirmation email's refund link. */
 export interface LinkedEntry {
   token: string;
   registrationId: string;
@@ -73,7 +64,6 @@ export interface LinkedEntry {
   event: Entry["event"] & { id: string };
 }
 
-/** One option per entry: a buyer can hold several places at one event. */
 function optionFor(registrationId: string, athleteName: string, event: Entry["event"]): SelectOption {
   const place = [event.city, event.state].filter(Boolean).join(", ");
   return {
@@ -83,11 +73,6 @@ function optionFor(registrationId: string, athleteName: string, event: Entry["ev
   };
 }
 
-/**
- * What the page found when it checked a refund link. "expired": the link no
- * longer verifies, so signing in is the way forward. "final": the link is
- * genuine but its entry cannot be refunded now, and signing in would not change that.
- */
 export type LinkNotice = { kind: "expired" | "final"; message: string };
 
 export default function RefundForm({
@@ -96,21 +81,12 @@ export default function RefundForm({
   linkedEntry,
   linkNotice,
 }: {
-  /** Activity's "Request a refund" link names the entry. */
   initialRegistrationId: string | null;
-  /** Older links name only the event. */
   initialEventId: string | null;
-  /**
-   * The entry a confirmation email's link stands for. It counts as the
-   * athlete's own whichever account they are signed in with, or none.
-   */
   linkedEntry: LinkedEntry | null;
-  /** A refund link was followed and its entry cannot be refunded through it. */
   linkNotice: LinkNotice | null;
 }) {
   const { status, user } = useAuthContext();
-  // Captured once: opening the sign-in modal strips the query string, and the
-  // event the athlete came for should still be chosen after they sign in.
   const [wantedRegistrationId] = useState(initialRegistrationId);
   const [wantedEventId] = useState(initialEventId);
   const [linked] = useState(linkedEntry);
@@ -119,7 +95,6 @@ export default function RefundForm({
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [accountName, setAccountName] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
-  // Both null until edited, so the account's or the entry's details show by default.
   const [nameInput, setName] = useState<string | null>(null);
   const [emailInput, setEmail] = useState<string | null>(null);
   const email = emailInput ?? user?.email ?? linked?.athleteEmail ?? "";
@@ -144,8 +119,6 @@ export default function RefundForm({
     return () => { cancelled = true; };
   }, [status]);
 
-  // Every paid place the visitor may ask about: their own, and any they bought
-  // for someone else on a group purchase (the refund goes to the buyer's card).
   const refundable = useMemo(
     () => (entries ?? []).filter(
       (r) => r.canRefund && r.status === "CONFIRMED" && r.paidCents > 0 && !r.eventCancelled && !r.eventEnded,
@@ -162,8 +135,6 @@ export default function RefundForm({
     return out;
   }, [refundable, linked]);
 
-  // Prefilled from Activity or an email, until the athlete picks another. An
-  // event-only link picks the event's entry when there is just one.
   const preselected = useMemo(() => {
     if (wantedRegistrationId && options.some((o) => o.value === wantedRegistrationId)) return wantedRegistrationId;
     if (linked) return linked.registrationId;
@@ -176,8 +147,6 @@ export default function RefundForm({
   const registrationId = pickedId ?? preselected;
   const picked = refundable.find((r) => r.id === registrationId) ?? null;
   const viaLink = !!linked && registrationId === linked.registrationId;
-  // The entry's own name on a link request; otherwise the account's, as the
-  // requester may be the buyer asking for someone else's place.
   const name = nameInput ?? (viaLink && linked ? linked.athleteName : accountName ?? linked?.athleteName) ?? "";
 
   const wantedNotice = useMemo(() => {
@@ -190,8 +159,6 @@ export default function RefundForm({
 
   const linkMessage = notice?.message ?? null;
 
-  // A genuine link to an entry that cannot be refunded: say why, and do not
-  // send the athlete to sign in for an answer that will not change.
   if (status === "unauthenticated" && notice?.kind === "final") {
     return (
       <div className="rounded-xl border border-dark-lighter bg-dark p-6">
@@ -208,7 +175,6 @@ export default function RefundForm({
     );
   }
 
-  // A refund link is enough on its own: the athlete may have no account at all.
   if (status === "unauthenticated" && !linked) {
     return (
       <div className="rounded-xl border border-dark-lighter bg-dark p-6">
@@ -287,7 +253,6 @@ export default function RefundForm({
           email: email.trim(),
           requestType: "refund",
           registrationId,
-          // The email link proves the entry is theirs when their account cannot.
           refundToken: viaLink && linked ? linked.token : undefined,
           reason: reason.trim(),
           turnstileToken: turnstileToken ?? undefined,
@@ -325,8 +290,13 @@ export default function RefundForm({
         )}
         {picked && (
           <p data-testid="refund-quote" className="text-[12.5px] text-muted-light">
-            Under the refund policy today you would get {money(picked.refundAmountCents)} of the{" "}
-            {money(picked.ticketCents)} ticket price. You paid {money(picked.paidCents)} in all.
+            {picked.refundExplanation ?? (
+              <>
+                Under the refund policy today you would get {money(picked.refundAmountCents)} of the{" "}
+                {money(picked.ticketCents)} ticket price.
+              </>
+            )}{" "}
+            You paid {money(picked.paidCents)} in all.
           </p>
         )}
       </div>
@@ -336,7 +306,6 @@ export default function RefundForm({
       </label>
       <label className="grid gap-1.5">
         <span className={labelCls}>Email</span>
-        {/* A request from an email link is recorded against the entry's own address. */}
         {viaLink && linked ? (
           <input type="email" value={linked.athleteEmail} readOnly aria-readonly="true" className={`${inputCls} text-muted`} />
         ) : (

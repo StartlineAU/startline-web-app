@@ -58,8 +58,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const hydrate = useCallback(async () => {
     if (process.env.NODE_ENV === "development" && typeof document !== "undefined" && document.cookie.includes("__e2e_bypass")) {
-      // The cookie's value names the identity, so changing it is an account
-      // switch, which is what lets e2e cover one.
       const identity = document.cookie.match(/(?:^|;\s*)__e2e_bypass=([^;]*)/)?.[1] ?? "";
       const sub = `dev-bypass-${identity}`;
       setUser(prev => (prev?.sub === sub ? prev : { sub, email: "bypass@startline.test" }));
@@ -85,7 +83,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             ? loginId
             : "");
 
-      // Same account: keep the object, so a re-check on focus re-renders nothing.
       setUser(prev =>
         prev?.sub === current.userId && prev.email === email
           ? prev
@@ -102,10 +99,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     startTransition(() => hydrate());
   }, [hydrate]);
 
-  // Every tab shares one set of Cognito cookies, so signing in or out in one
-  // tab changes the account under all the others. Re-read it when a tab comes
-  // back into view, or it keeps showing the account it loaded with while every
-  // request it makes goes out as the new one.
   useEffect(() => {
     const recheck = async () => {
       if (document.visibilityState !== "visible") return;
@@ -125,8 +118,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const { userId } = await getCurrentUser();
         if (userId !== userRef.current?.sub) startTransition(() => hydrate());
       } catch {
-        // A failed check (offline, a refresh mid-flight) says nothing about
-        // which account this is, so it signs nobody out.
       }
     };
     document.addEventListener("visibilitychange", recheck);
@@ -137,10 +128,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrate]);
 
-  // Role and memberships belong to the account, so refetch them whenever it
-  // changes, not only when status does: a switch from one account to another
-  // stays "authenticated" throughout and would keep the previous one's role,
-  // which is how an athlete ended up with the admin's menu.
   const sub = user?.sub ?? null;
   useEffect(() => {
     startTransition(() => {

@@ -4,7 +4,6 @@ import { sanitizeWaveInput } from "@/lib/start-waves";
 
 describe("isValidAbn", () => {
   it("accepts a real ABN, with or without spaces", () => {
-    // The ATO's published example.
     expect(isValidAbn("51 824 753 556")).toBe(true);
     expect(isValidAbn("51824753556")).toBe(true);
   });

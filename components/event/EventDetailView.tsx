@@ -28,10 +28,6 @@ import {
 } from "@/lib/utils";
 import { formatEventArea } from "@/lib/event-place";
 
-/* ── Shared building blocks ────────────────────────────────────
-   Exported so the listing editor (EventPageEditor) dresses its
-   controls in exactly the type the athlete page uses. Change the
-   look here and both change together (issue #528). */
 
 export const BANNER_TITLE_CLASS =
   "font-headline font-black italic tracking-tighter text-light leading-tight mb-2 text-[28px] sm:text-4xl lg:text-5xl";
@@ -46,16 +42,10 @@ export const RICH_TEXT_CLASS =
   "[&_h4]:font-headline [&_h4]:font-bold [&_h4]:text-sm [&_h4]:text-light [&_h4]:mt-3 [&_h4]:mb-1 " +
   "[&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-2 [&_li]:mb-0.5";
 
-/** A required marker for the editor. Shown beside labels the organiser must fill in. */
 export function RequiredMark() {
   return <span className="text-primary font-black ml-1" title="Required" aria-hidden="true">*</span>;
 }
 
-/**
- * `info` is the editor's info bubble beside the heading; the public page
- * passes none. It sits next to the heading, not inside it, so the heading's
- * accessible name stays just its text.
- */
 export function SectionHeading({ children, required, info }: { children: ReactNode; required?: boolean; info?: ReactNode }) {
   const heading = (
     <h2 className={`font-headline text-lg font-black uppercase tracking-widest text-primary ${info ? "" : "mb-3"}`}>
@@ -110,16 +100,10 @@ export function PrizePoolCard({ amount, details, children }: { amount: string; d
   );
 }
 
-/**
- * Regions of the page the listing editor swaps for its own controls. Anything
- * left out renders exactly as athletes see it. `undefined` means "use the
- * public rendering"; `null` hides the region.
- */
 export type EventDetailSlots = Partial<Record<
   | "bannerMedia" | "bannerOverlay" | "discipline" | "title" | "meta" | "topLink"
   | "overview" | "prizePool" | "pricing" | "gallery" | "contact" | "reviews"
   | "actions" | "details" | "information" | "refund" | "footer"
-  /** The editor's info bubbles beside headings that stay in this file. */
   | "overviewInfo" | "detailsInfo",
   ReactNode
 >>;
@@ -128,19 +112,6 @@ function slot(slots: EventDetailSlots | undefined, key: keyof EventDetailSlots, 
   return slots && key in slots ? slots[key] : fallback();
 }
 
-/**
- * The event information screen.
- *
- * `page` is /events/[id]. `panel` is the same screen rendered beside the
- * results on the events listing (issue #309), so it lays itself out against
- * the width of its container rather than the viewport — the listing pane is
- * desktop-wide but far from viewport-wide — and swaps the back link for a way
- * through to the full page.
- *
- * `edit` is the organiser's own view of an unsaved listing (issue #528): it
- * takes controls through `slots`, links nowhere and has no sticky register
- * bar, since there is no saved event behind it yet.
- */
 export default function EventDetailView({
   data,
   variant = "page",
@@ -150,7 +121,6 @@ export default function EventDetailView({
 }: {
   data: EventDetailData;
   variant?: "page" | "panel";
-  /** The admin preview supplies its own way back to the review queue. */
   hideBackLink?: boolean;
   mode?: "public" | "edit";
   slots?: EventDetailSlots;
@@ -162,7 +132,6 @@ export default function EventDetailView({
   const today = todayIso();
   const drops = (event.ticketDrops ?? []).map((drop) => {
     const closes = drop.closes || drop.date;
-    // A team ticket's price is per person; the team total is shown beside it.
     const teamSize = teamSizeOf(drop);
     const price = parseFloat(drop.price ?? "");
     const teamPrice = teamSize && Number.isFinite(price) && price > 0
@@ -179,8 +148,6 @@ export default function EventDetailView({
     (!!event.registrationUrl ||
       (event.registrationType === "startline" && !!event.ticketDrops && event.ticketDrops.length > 0));
   const freeEvent = isFreeEvent(event.ticketDrops);
-  // A fully free Startline event is an RSVP for the signed-in account, not a
-  // ticket checkout, so the button says what the next screen will do.
   const freeRsvp = freeEvent && event.registrationType === "startline";
   const dateLabel = !event.date
     ? "Date TBC"
@@ -203,11 +170,7 @@ export default function EventDetailView({
         </div>
       )}
 
-      {/* ── Banner ── */}
       <div
-        // The editor stacks an upload prompt above the title fields, which a
-        // phone-width 4:3 banner has no room for: a phone gets the most height,
-        // since the title wraps there. min-height wins over max-height.
         className={`relative overflow-hidden w-full ${mode === "edit" && !isPanel ? "min-h-[440px] sm:min-h-[400px]" : ""}`}
         style={isPanel
           ? { aspectRatio: "16/7", maxHeight: "260px" }
@@ -226,17 +189,11 @@ export default function EventDetailView({
         ) : (
           <div className="absolute inset-0 placeholder-stripes scan-grid" />
         ))}
-        {/* The panel's banner is a wide, short crop, so the title sits over
-            more of the photo than it does on the page and needs a heavier
-            scrim. Note the stops name `darker`, not `dark-darker`: the latter
-            is not a gradient colour Tailwind knows, so the page's overlay
-            below renders fully transparent (pre-existing, left alone here). */}
         <div className={`absolute inset-0 pointer-events-none bg-gradient-to-t ${
           isPanel ? "from-darker via-darker/80 to-darker/30" : "from-darker via-darker/50 to-transparent"
         }`} />
         {slots?.bannerOverlay}
 
-        {/* Title overlaid at bottom of banner */}
         <div className="absolute bottom-0 left-0 right-0 pb-5 pointer-events-none">
           <div className={`pointer-events-auto ${isPanel ? "px-5" : "max-w-[1440px] mx-auto px-4 sm:px-6"}`}>
             <div className="mb-3">
@@ -255,8 +212,6 @@ export default function EventDetailView({
               <div className="flex flex-wrap items-center gap-3">
                 <span className={BANNER_META_CLASS}>
                   <MapPin className="w-3.5 h-3.5 text-primary" />
-                  {/* The venue name is optional: fall back to the city, as the
-                      listing editor's preview does (#530). */}
                   {formatEventArea(event.location || event.city, STATE_LABELS[event.state])}
                 </span>
                 <span className={BANNER_META_CLASS}>
@@ -283,7 +238,6 @@ export default function EventDetailView({
 
         <div className={`grid gap-6 ${isPanel ? "grid-cols-1 @3xl:grid-cols-3" : "grid-cols-1 lg:grid-cols-3 lg:gap-8"}`}>
 
-          {/* ── Main content — after the details card on mobile, first on desktop ── */}
           <div className={`min-w-0 space-y-6 sm:space-y-8 ${
             isPanel ? "order-2 @3xl:order-none @3xl:col-span-2" : "order-2 lg:order-none lg:col-span-2"
           }`}>
@@ -358,7 +312,6 @@ export default function EventDetailView({
               </div>
             ))}
 
-            {/* Only what the organiser chose to show, resolved on the server. */}
             {slot(slots, "contact", () => organiserContact && (
               <div>
                 <SectionHeading>Contact the organiser</SectionHeading>
@@ -378,12 +331,8 @@ export default function EventDetailView({
 
           </div>
 
-          {/* ── Sidebar: CTAs + details — first on mobile so key facts aren't buried ── */}
           <div className={`min-w-0 space-y-4 ${isPanel ? "order-1 @3xl:order-none" : "order-1 lg:order-none"}`}>
             {slot(slots, "actions", () => (
-              /* CTAs — top of sidebar so they're visible above the fold on desktop.
-                 The page hides them on mobile (sticky bar instead); the panel and
-                 the organiser's preview have no sticky bar, so they always show them. */
               <div className="flex flex-col gap-3">
                 {(inert || registrationClosed || hasRegistration) && (
                 <div className={`flex-col gap-3 ${isPanel || inert ? "flex" : "hidden lg:flex"}`}>
@@ -425,10 +374,6 @@ export default function EventDetailView({
                   )}
                 </div>
                 )}
-                {/* Two buttons, not one box holding two icons with captions
-                    beside them: only the icons were clickable there, and the
-                    captions were not part of the control (issue #309). They sit
-                    straight under the register button: there is no maps link. */}
                 {!inert && (
                   <div className="grid grid-cols-2 gap-3">
                     <SaveEventButton eventId={event.id} label="Save" />
@@ -467,10 +412,6 @@ export default function EventDetailView({
                   {event.categories && event.categories.length > 0 && (
                     <div>
                       <p className="font-headline text-[10px] font-medium uppercase tracking-widest text-muted mb-1">Divisions</p>
-                      {/* Outline pills in the same idiom as the pricing rows'
-                          "Closed" tag and the listing's filter chips. The tinted
-                          green squares they replace matched nothing else on the
-                          page (issue #309). */}
                       <div className="flex flex-wrap gap-1.5">
                         {event.categories.map((c) => (
                           <span key={c} className="font-headline text-[11px] font-bold uppercase tracking-widest text-light border border-dark-lighter px-2.5 py-1 rounded-full">
@@ -521,7 +462,6 @@ export default function EventDetailView({
               </SidebarCard>
             ))}
 
-            {/* A free event takes no money, so there is no policy to publish. */}
             {slot(slots, "refund", () => !freeEvent && (
               <SidebarCard title="Refund & Transfer Policy">
                 <ul className="space-y-1">
@@ -542,7 +482,6 @@ export default function EventDetailView({
         {slots?.footer}
       </section>
 
-      {/* ── Mobile sticky bottom CTA bar — public page only ── */}
       {!isPanel && !inert && hasRegistration && (
         <>
           <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-dark-darker border-t border-dark-lighter px-4 py-3 safe-area-bottom">
@@ -579,7 +518,6 @@ export default function EventDetailView({
             </div>
           </div>
 
-          {/* Spacer so sticky bar doesn't cover content on mobile */}
           <div className="lg:hidden h-20" />
         </>
       )}

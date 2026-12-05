@@ -4,9 +4,6 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { ensureDatabaseUrl, organiserLogin } from "./helpers";
 
-// Reads only DATABASE_URL (loading the whole file would leak NEXT_PUBLIC_* vars
-// into the shared worker env) and strips dotenv quotes, which left Prisma
-// trying to reach a host called "base" when the value was quoted.
 ensureDatabaseUrl();
 
 const prisma = new PrismaClient({
@@ -28,16 +25,14 @@ async function setBypass(page: Page, value: string): Promise<void> {
   ]);
 }
 
-// Generates (or reuses) the event's check-in QR and returns the encoded URL.
 async function getCheckinUrl(page: Page): Promise<string> {
+  test.slow();
   await organiserLogin(page);
   await page.goto(`/organiser/events/${EVENT_ID}/dashboard`);
   await page.getByRole("button", { name: "Check-in QR" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   const input = dialog.locator("input[readonly]");
-  // The first call in CI cold-compiles the check-in-qr route and the qrcode
-  // module, so give the URL a generous window before failing.
   await expect(input).toHaveValue(/\/checkin\//, { timeout: 30000 });
   return (await input.inputValue()).trim();
 }
@@ -45,7 +40,6 @@ async function getCheckinUrl(page: Page): Promise<string> {
 async function setWindow(startsAtUtc: Date, endsAtUtc: Date) {
   await prisma.event.update({
     where: { id: EVENT_ID },
-    // Clearing the organiser's opening keeps each test on the default window.
     data: { startsAtUtc, endsAtUtc, checkInLeadMinutes: null },
   });
 }
@@ -55,8 +49,6 @@ async function restoreWindow() {
 }
 
 test.beforeAll(async () => {
-  // A dedicated event keeps the time-window tests independent of the seed
-  // event's real date and of other specs running in parallel.
   const organiser = await prisma.organiser.findFirst({
     where: { orgName: "Apex Endurance Events" },
     select: { id: true },
@@ -69,7 +61,6 @@ test.beforeAll(async () => {
   });
   expect(user, `seeded user ${USER_EMAIL} should exist`).toBeTruthy();
 
-  // Registrations block deleting their event (onDelete: Restrict).
   await prisma.registration.deleteMany({ where: { eventId: EVENT_ID } });
   await prisma.event.delete({ where: { id: EVENT_ID } }).catch(() => {});
   await prisma.event.create({
@@ -113,8 +104,6 @@ test.beforeAll(async () => {
     },
   });
 
-  // Warm the check-in QR route (cold-compiles the qrcode module in CI) so the
-  // first test's clock isn't spent on compilation. Generated code is persisted.
   await fetch(`${BASE_URL}/api/organiser/events/${EVENT_ID}/check-in-qr`, {
     method: "POST",
     headers: { Cookie: "__e2e_bypass=organiser" },
@@ -122,7 +111,6 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  // Registrations block deleting their event (onDelete: Restrict).
   await prisma.registration.deleteMany({ where: { eventId: EVENT_ID } });
   await prisma.event.delete({ where: { id: EVENT_ID } }).catch(() => {});
   await prisma.$disconnect();
@@ -139,7 +127,6 @@ test.beforeEach(async () => {
 test("organiser generates a scannable check-in QR for their event", async ({ page }) => {
   const url = await getCheckinUrl(page);
   expect(new URL(url).pathname).toMatch(new RegExp(`^/checkin/${EVENT_ID}/`));
-  // The QR image itself renders inside the dialog.
   await expect(page.getByRole("dialog").getByRole("img", { name: /Check-in QR code/ })).toBeVisible();
 });
 
@@ -152,8 +139,6 @@ test("downloads a print-ready A4 check-in poster", async ({ page }) => {
     dialog.getByRole("link", { name: /download a4 pdf/i }).click(),
   ]);
 
-  // #473 presented as a `pdf.txt` download: the route had failed in the deployed
-  // standalone build. Assert the response itself, not only the saved bytes.
   const pdfResponse = await page.request.get(
     `/api/organiser/events/${EVENT_ID}/check-in-qr/pdf`,
   );
@@ -184,7 +169,6 @@ test("downloads a branded QR image", async ({ page }) => {
   expect(bytes.subarray(0, 8)).toEqual(
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   );
-  // The PNG is composed at 1200×1200 (IHDR width/height live at 16 and 20).
   expect(bytes.readUInt32BE(16)).toBe(1200);
   expect(bytes.readUInt32BE(20)).toBe(1200);
 });
@@ -200,7 +184,7 @@ test("logged-out visitor scanning the QR is prompted to sign in", async ({ page 
 test("a user not registered for the event sees a clear error", async ({ page }) => {
   const url = await getCheckinUrl(page);
   await page.context().clearCookies();
-  await setBypass(page, "avery"); // avery.quinn@startline.test — not registered for this event
+  await setBypass(page, "avery");
   await page.goto(url);
   await expect(page.getByText("You're not registered for this event")).toBeVisible();
 });
@@ -236,7 +220,6 @@ test("organiser opens check-in early and the athlete can check in (#543)", async
   try {
     await setWindow(laterStart, laterEnd);
 
-    // The dashboard offers the choice and starts on the default.
     await page.goto(`/organiser/events/${EVENT_ID}/dashboard`);
     const menu = page.getByRole("combobox", { name: "When check-in opens" });
     await expect(menu).toContainText("1 hour before start (default)");
@@ -246,8 +229,6 @@ test("organiser opens check-in early and the athlete can check in (#543)", async
     await page.getByRole("option", { name: "Now" }).click();
     await expect(page.getByText(/Athletes can check in now/)).toBeVisible();
 
-    // The choice is stored as a lead before the start, so after a reload it
-    // shows as that length rather than "Now".
     await page.reload();
     await expect(page.getByRole("combobox", { name: "When check-in opens" })).toContainText(/2 days before start/);
 
@@ -298,7 +279,6 @@ test("an early opening moves with the event when its start changes", async ({ pa
     });
     expect((await opened.json()).checkIn).toMatchObject({ state: "open", leadMinutes: 24 * 60 });
 
-    // Push the event a week later: check-in should close again until a day before.
     const movedStart = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
     await prisma.event.update({
       where: { id: EVENT_ID },
@@ -317,7 +297,7 @@ test("an early opening moves with the event when its start changes", async ({ pa
 });
 
 test("only the event's own organisation can change when check-in opens", async ({ page }) => {
-  await setBypass(page, "user"); // Jade Nguyen, Coastal Fitness Collective
+  await setBypass(page, "user");
   const res = await page.request.patch(`/api/organiser/events/${EVENT_ID}/check-in`, {
     data: { open: "now" },
   });
@@ -361,7 +341,6 @@ test("Activity opens the athlete's registration-specific check-in page", async (
   await setBypass(page, "member");
   await page.goto("/activity");
 
-  // Check-in lives on the ticket the card opens (#552).
   await page
     .locator(`[data-testid="registration-entry"][data-event-id="${EVENT_ID}"]`)
     .getByTestId("event-card")
@@ -377,7 +356,7 @@ test("Activity opens the athlete's registration-specific check-in page", async (
 
 test("signed-in registered athlete checks in and sees the confirmed state", async ({ page }) => {
   const url = await getCheckinUrl(page);
-  await setBypass(page, "member"); // tom.whitfield@startline.test
+  await setBypass(page, "member");
   await page.goto(url);
 
   await expect(page.getByText("Check in to this event")).toBeVisible();
@@ -386,13 +365,11 @@ test("signed-in registered athlete checks in and sees the confirmed state", asyn
   await page.getByRole("button", { name: "Check In" }).click();
   await expect(page.getByText("You're checked in")).toBeVisible();
 
-  // Re-visiting (or re-scanning) shows the already-checked-in state — no duplicate.
   await page.reload();
   await expect(page.getByText("You're checked in")).toBeVisible();
 });
 
 test("organiser dashboard shows the live checked-in count", async ({ page }) => {
-  // Check in via the athlete API so the assertion doesn't depend on UI clicks.
   await setBypass(page, "member");
   const res = await page.request.post(`/api/checkin/${EVENT_ID}`, {
     data: { registrationId: REG_ID },

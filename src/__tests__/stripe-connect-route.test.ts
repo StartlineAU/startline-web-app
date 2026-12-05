@@ -1,8 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// Issue #322: an organiser with a real ABN could not start Stripe onboarding
-// and only ever saw "Failed to create Stripe onboarding link.". These cover the
-// cases that message used to hide.
 
 const mocks = vi.hoisted(() => ({
   requireOrganiser: vi.fn(),
@@ -103,7 +100,6 @@ describe("POST /api/organiser/stripe/connect", () => {
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("STRIPE_SECRET_KEY"));
   });
 
-  // Issue #379: v1 account creation is off by default on new platforms.
   it("creates an Accounts v2 account on first connect and returns the onboarding link", async () => {
     mocks.organiser.findUnique.mockResolvedValue({ stripeAccountId: null, email: "hugo@example.com" });
     const POST = await loadRoute();
@@ -138,9 +134,6 @@ describe("POST /api/organiser/stripe/connect", () => {
     });
   });
 
-  // Issue #336: the organiser may be a company. Stripe's hosted onboarding asks
-  // which legal entity it is, so the account must not be created as an
-  // individual or preloaded with a person's details.
   it("leaves the legal entity type for Stripe to ask during onboarding", async () => {
     mocks.organiser.findUnique.mockResolvedValue({
       stripeAccountId: null, email: "hugo@example.com",
@@ -161,7 +154,6 @@ describe("POST /api/organiser/stripe/connect", () => {
       stripeAccountId: "acct_old", email: "hugo@example.com",
       legalName: "Hugo Berg", dob: "1990-04-07", stripeOnboardingComplete: false,
     });
-    // Typed into Stripe's own form on an earlier visit: Stripe's copy wins.
     mocks.retrieveAccount.mockResolvedValue({
       id: "acct_old",
       identity: { entity_type: "individual", individual: { given_name: "Hugh", surname: "Berg" } },
@@ -247,8 +239,6 @@ describe("POST /api/organiser/stripe/connect", () => {
     expect(mocks.createAccountLink).toHaveBeenCalledWith(expect.objectContaining({ account: "acct_old" }));
   });
 
-  // An id from the other Stripe mode (or a deleted account) can never produce
-  // a link, so without this the organiser would be stuck permanently.
   it("replaces a stored account Stripe no longer recognises", async () => {
     mocks.organiser.findUnique.mockResolvedValue({ stripeAccountId: "acct_test_mode", email: "hugo@example.com" });
     mocks.createAccountLink
@@ -297,8 +287,6 @@ describe("POST /api/organiser/stripe/connect", () => {
     );
   });
 
-  // Production's site URL is the athlete host, which rewrites /organiser/* to
-  // the waitlist, so Stripe has to send the organiser back to their own portal.
   it("sends the organiser back to the organiser portal in production", async () => {
     mocks.organiser.findUnique.mockResolvedValue({ stripeAccountId: "acct_old", email: "hugo@example.com" });
     const POST = await loadRoute("https://startlineau.com");
@@ -315,8 +303,6 @@ describe("POST /api/organiser/stripe/connect", () => {
     }));
   });
 
-  // v2 accounts have no payout schedule of their own. Without this, Stripe
-  // would sweep ticket money to the bank before lib/payout.ts runs.
   it("holds payouts for the manual payout run on every connect", async () => {
     mocks.organiser.findUnique.mockResolvedValue({ stripeAccountId: "acct_old", email: "hugo@example.com" });
     const POST = await loadRoute();

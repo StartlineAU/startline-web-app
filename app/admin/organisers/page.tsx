@@ -18,7 +18,6 @@ interface OrganiserRow {
   abn: string | null;
   status: string;
   verified: boolean;
-  // Set up by an admin, nobody has claimed it as Owner yet (lib/organiser-claim.ts).
   pendingClaim: boolean;
   claimInvite: { email: string; sentAt: string; expiresAt: string; state: "pending" | "accepted" | "expired" } | null;
   stripeOnboardingComplete: boolean;
@@ -187,8 +186,6 @@ export default function AdminOrganisersPage() {
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [addOpen,    setAddOpen]    = useState(false);
   const [claimBusyId, setClaimBusyId] = useState<string | null>(null);
-  // The link from the last invite sent, so it can be passed on by hand if the
-  // email does not arrive.
   const [sentLink,   setSentLink]   = useState<{ email: string; url: string } | null>(null);
   const [notice,     setNotice]     = useState("");
 
@@ -228,7 +225,7 @@ export default function AdminOrganisersPage() {
         const updated = await res.json() as { verified: boolean };
         setOrganisers((prev) => (prev ?? []).map((o) => o.id === id ? { ...o, verified: updated.verified } : o));
       }
-    } catch { /* silent */ }
+    } catch { }
   }, [setOrganisers]);
 
   const toggleSuspend = useCallback(async (id: string) => {
@@ -238,7 +235,7 @@ export default function AdminOrganisersPage() {
         const updated = await res.json() as { status: string };
         setOrganisers((prev) => (prev ?? []).map((o) => o.id === id ? { ...o, status: updated.status } : o));
       }
-    } catch { /* silent */ }
+    } catch { }
   }, [setOrganisers]);
 
   const sendClaim = useCallback(async (o: OrganiserRow) => {
@@ -361,7 +358,6 @@ export default function AdminOrganisersPage() {
         />
       )}
 
-      {/* Members viewer modal */}
       {viewOrg && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4" onClick={() => setViewOrg(null)}>
           <div className="bg-dark border border-dark-lighter rounded-2xl p-6 max-w-md w-full shadow-2xl" onClick={(e) => e.stopPropagation()}>

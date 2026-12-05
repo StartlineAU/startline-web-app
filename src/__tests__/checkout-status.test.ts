@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-// /api/checkout/status (#569): what became of a paid order once the card was
-// authorised, and a fallback confirm while the athlete waits.
 
 const mocks = vi.hoisted(() => ({
   retrieve: vi.fn(),
@@ -38,7 +36,6 @@ const intent = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-/** The authorisation's charge, created this many seconds ago. */
 const authorisedSecondsAgo = (seconds: number) =>
   mocks.chargeRetrieve.mockResolvedValue({ id: "ch_abc", created: Math.floor(Date.now() / 1000) - seconds });
 
@@ -57,7 +54,6 @@ beforeEach(() => {
   mocks.count.mockResolvedValue(0);
   mocks.findMany.mockResolvedValue([]);
   mocks.confirmPaidOrder.mockResolvedValue(null);
-  // Past the webhook's head start unless a test says otherwise.
   authorisedSecondsAgo(30);
 });
 
@@ -97,7 +93,6 @@ describe("POST /api/checkout/status", () => {
   it("reports a sold-out order as not confirmed and not charged, with the reason", async () => {
     mocks.confirmPaidOrder.mockImplementation(async () => {
       mocks.findMany.mockResolvedValue([{ status: "CANCELLED" }]);
-      // The hold is gone by the time the route looks again.
       mocks.retrieve.mockResolvedValue(intent({ status: "canceled" }));
       return "This event is sold out.";
     });
@@ -154,7 +149,6 @@ describe("POST /api/checkout/status", () => {
   });
 
   it("reports a refusal made without a claim straight away, not as pending", async () => {
-    // An order for an unknown event is released without writing any rows.
     mocks.confirmPaidOrder.mockImplementation(async () => {
       mocks.retrieve.mockResolvedValue(intent({ status: "canceled" }));
       return "Something went wrong with your order. Please try again.";

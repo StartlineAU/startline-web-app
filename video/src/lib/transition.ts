@@ -1,21 +1,12 @@
 import { interpolate, spring } from 'remotion';
 import { CLAMP } from './colors';
 
-/**
- * Returns CSS transform + opacity values for a scene's entrance and exit.
- *
- * Entrance: slides in from +X with spring physics, fades + scales up slightly.
- * Exit: slides out to -X with ease-in quad, fades + scales up slightly.
- *
- * Both run over OVERLAP frames so adjacent scenes cross-fade cleanly.
- */
 export function useSceneTransition(
   frame: number,
   fps: number,
   durationInFrames: number,
   overlap = 18,
 ) {
-  // ── Entrance (spring, 0 → overlap) ──────────────────────────────────────
   const enterSpring = spring({
     fps,
     frame,
@@ -27,10 +18,8 @@ export function useSceneTransition(
   const enterOpacity = interpolate(enterSpring, [0, 1], [0, 1]);
   const enterScale   = interpolate(enterSpring, [0, 1], [0.97, 1]);
 
-  // ── Exit (linear ease-in, durationInFrames - overlap → durationInFrames) ─
   const exitStart = durationInFrames - overlap;
   const exitP = interpolate(frame, [exitStart, durationInFrames], [0, 1], CLAMP);
-  // ease-in quad
   const exitEased = exitP * exitP;
 
   const exitX       = interpolate(exitEased, [0, 1], [0, -52]);
@@ -44,7 +33,6 @@ export function useSceneTransition(
   };
 }
 
-/** Fade-up helper for individual elements inside a scene. */
 export function fadeUp(
   frame: number,
   fps: number,
@@ -63,7 +51,6 @@ export function fadeUp(
   };
 }
 
-/** Fade-in only (no translation). */
 export function fadeIn(frame: number, fps: number, delay = 0) {
   const s = spring({
     fps,
@@ -74,7 +61,6 @@ export function fadeIn(frame: number, fps: number, delay = 0) {
   return { opacity: interpolate(s, [0, 1], [0, 1]) };
 }
 
-/** Scale-in from slightly smaller. */
 export function scaleIn(frame: number, fps: number, delay = 0) {
   const s = spring({
     fps,
@@ -88,7 +74,6 @@ export function scaleIn(frame: number, fps: number, delay = 0) {
   };
 }
 
-/** Count-up from 0 to target over a frame range. */
 export function countUp(
   frame: number,
   target: number,
@@ -96,7 +81,6 @@ export function countUp(
   endFrame: number,
 ) {
   const p = interpolate(frame, [startFrame, endFrame], [0, 1], CLAMP);
-  // Ease-out cubic
   const eased = 1 - Math.pow(1 - p, 3);
   return Math.round(eased * target);
 }

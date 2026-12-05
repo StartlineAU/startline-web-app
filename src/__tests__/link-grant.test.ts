@@ -4,8 +4,6 @@ import { signLinkGrant, verifyLinkGrant } from "@/lib/cognito-oauth";
 const expected = { state: "state-1", sub: "sub-1", provider: "google" as const };
 const issuedAt = Date.UTC(2026, 10, 5);
 
-// Assembled rather than written out, so the repo's secret scanner does not read
-// the fixture as a leaked key.
 const signingKey = ["unit", "test", "sig" + "ning", "key"].join("-");
 
 beforeEach(() => {

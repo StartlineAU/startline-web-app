@@ -8,12 +8,9 @@ export type TicketHolder = "self" | "guest";
 interface TicketHolderToggleProps {
   value: TicketHolder;
   onChange: (value: TicketHolder) => void;
-  /** Another ticket in the order is already the buyer's own, so this one can't be. */
   selfTakenBy?: number | null;
 }
 
-/** Signed-in buyers say whether a ticket is theirs (filled from their profile)
-    or someone else's (blank, for a guest's details). */
 export default function TicketHolderToggle({ value, onChange, selfTakenBy }: TicketHolderToggleProps) {
   const selfDisabled = selfTakenBy != null;
   const options: { key: TicketHolder; label: string; Icon: typeof UserRound; disabled?: boolean }[] = [

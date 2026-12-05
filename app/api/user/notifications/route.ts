@@ -5,7 +5,6 @@ import { z } from "zod";
 
 const markReadSchema = z.object({ ids: z.array(z.string().min(1).max(255)).optional() });
 
-// GET /api/user/notifications — the 30 most recent notifications for the athlete.
 export async function GET() {
   const session = await getUserSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
@@ -26,7 +25,6 @@ export async function GET() {
   }
 }
 
-// PATCH /api/user/notifications — mark read. Body: { ids?: string[] } (omit = all).
 export async function PATCH(req: NextRequest) {
   const session = await getUserSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });

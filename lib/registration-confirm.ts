@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { describeTiersWithDates, parseTiers } from "@/lib/refund-policy";
+import { receiptRefundNotes } from "@/lib/refund-itemisation";
 import type { Prisma, RegistrationStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { entryClaimUrl, entryRefundUrl, sendRegistrationConfirmationEmail, sendTeamDetailsNeededEmail } from "@/lib/email";
@@ -29,22 +30,15 @@ import { findTakenTeamNames } from "@/lib/team-entries";
 import { BLOCKED_ENTRY_MESSAGE, findOrganiserBlock } from "@/lib/organiser-blocks";
 import { reportCaught } from "@/lib/error-reporting";
 
-/** One ticket, priced from the database rather than from the client. */
 export interface PricedEntry {
   participant: CompactParticipant;
   waveLabel: string | null;
   priceCents: number;
   platformFeeCents: number;
-  /**
-   * This entry's share of the Stripe processing fee the organiser absorbs
-   * (#470). Absent on the free path, where nothing is charged.
-   */
   stripeFeeCents?: number;
-  /** Index of this entry's team in the order, for a team-ticket member. */
   team?: number;
 }
 
-/** The event fields needed to write and announce a registration. */
 export interface ConfirmEvent {
   id: string;
   title: string;
@@ -56,9 +50,7 @@ export interface ConfirmEvent {
   venue: string;
   city: string;
   state: string;
-  /** For the "Add to calendar" link; the email leaves it out when absent. */
   startsAtUtc?: Date | string | null;
-  /** The refund policy the entry is sold under, shown in the email when selected. */
   refundTiers?: unknown;
   endsAtUtc?: Date | string | null;
 }
@@ -66,22 +58,12 @@ export interface ConfirmEvent {
 const formatCents = (c: number) => `$${(c / 100).toFixed(2)}`;
 const normalizeEmail = (email: string | undefined) => (email ?? "").trim().toLowerCase();
 
-/**
- * Entries that stop the signed-in athlete from RSVPing again. A refund request
- * still holds the place until it is processed, so it blocks; a cancelled or
- * refunded entry has given the place back and does not.
- */
 export const RSVP_DUPLICATE_STATUSES: RegistrationStatus[] = ["CONFIRMED", "REFUND_REQUESTED"];
 
-/** Match on the person, not just the address: one email can carry several entries. */
 export function entryIdentityKey(email: string, first: string, last: string, dob: string): string {
   return `${normalizeEmail(email)}|${first.trim().toLowerCase()}|${last.trim().toLowerCase()}|${dob}`;
 }
 
-/**
- * The attendee details for a free RSVP. The account is the attendee, so the
- * name and email come from the session and there is no date of birth.
- */
 export function rsvpParticipantFromSession(session: { email: string; name?: string | null }): RegistrationFormData {
   const accountName = session.name?.trim() || session.email;
   const { firstName, lastName } = splitFullName(accountName);
@@ -94,11 +76,6 @@ export function rsvpParticipantFromSession(session: { email: string; name?: stri
   };
 }
 
-/**
- * Whether the account already holds a blocking entry for this event. Mirrors
- * the duplicate checks in insertConfirmedRegistrations, including the
- * email-and-person fallback for entries created before the account was linked.
- */
 export async function findBlockingRsvpRegistration(opts: {
   eventId: string;
   userId: string;
@@ -150,28 +127,12 @@ export async function findBlockingRsvpRegistration(opts: {
   );
 }
 
-/**
- * Give each guest participant who has no account yet a Cognito user and a User
- * row, so the entry shows on their Activity once they sign in. Returns email to
- * User id for the accounts created here.
- *
- * Nobody checks that a guest owns the addresses they type, so an address that
- * already has an account is left completely alone: its name, its Cognito link
- * and its entries list are not touched, and the entry is not linked to it. The
- * owner still sees the entry, because Activity and check-in also match entries
- * by the account's verified email.
- *
- * Failures are logged and skipped: a registration is never lost over account
- * creation.
- */
 export async function ensureParticipantUsers(
   entries: PricedEntry[],
 ): Promise<Record<string, string>> {
   const userIdByEmail: Record<string, string> = {};
   const seen = new Set<string>();
   for (const { participant } of entries) {
-    // A place left for later is the buyer's, whose account the buyer's own
-    // entry already covers.
     if (participant.pnd) continue;
     const email = normalizeEmail(participant.em);
     if (!email || seen.has(email)) continue;
@@ -199,71 +160,22 @@ export async function ensureParticipantUsers(
 }
 
 export type ConfirmOutcome =
-  // alreadyRecorded: rows for this PaymentIntent already exist (a webhook
-  // redelivery), so nothing was written and nothing should be announced.
   | { ok: true; registrationIds: string[]; alreadyRecorded?: boolean }
   | { ok: false; error: string; reason: "capacity" | "duplicate" | "stale" | "blocked" };
 
-/**
- * Write the registrations for an order.
- *
- * The capacity check runs inside the same transaction as the insert, so two
- * concurrent orders can never both pass the count and oversell the event.
- */
 export async function insertConfirmedRegistrations(opts: {
   event: ConfirmEvent;
   organiserId: string;
   entries: PricedEntry[];
-  /** User id of the signed-in buyer, or "" when the order is a guest checkout. */
   buyerUserId: string;
-  /** Guest accounts created by ensureParticipantUsers, keyed by email. */
   userIdByEmail: Record<string, string>;
   stripePaymentIntentId: string | null;
-  /**
-   * Whether the athlete accepted the terms and the event waiver for this order,
-   * as recorded by the server: the free paths require it in the request, a paid
-   * order carries it on its PaymentIntent. Stored as is, never assumed.
-   */
   termsAccepted: boolean;
-  /**
-   * Refuse an entry for someone who already holds one for this event. A paid
-   * order is protected from double submission by its PaymentIntent, which is
-   * created once and checked for on the way in; a free order has no such token,
-   * so the guard is the athlete's own identity.
-   */
   rejectExistingEntries?: boolean;
-  /**
-   * Refuse a second entry for the signed-in account. A free RSVP carries no
-   * name or date of birth from the athlete, so the email-and-person check above
-   * cannot see an earlier RSVP that was stored with a date of birth.
-   */
   rejectExistingUserEntries?: boolean;
-  /**
-   * Statuses that count as an existing entry for the duplicate guards above.
-   * Defaults to every status except CANCELLED and REMOVED, preserving the
-   * other order flows. A removed entry does not stop a fresh one by itself:
-   * the organisation's block list does that. The free RSVP passes RSVP_DUPLICATE_STATUSES so an entry that has
-   * already been cancelled or refunded no longer blocks a fresh RSVP.
-   */
   duplicateStatuses?: RegistrationStatus[];
-  /**
-   * Teams in the order, from groupOrderTeams. Each becomes a Team row and its
-   * members' entries are linked to it. The first member is the captain.
-   */
   teams?: OrderTeam[];
-  /**
-   * Runs under the event lock, after the PaymentIntent idempotency check and
-   * before anything is inserted. The paid webhook re-reads the event here: a
-   * price or status change while guest accounts are being created must refuse
-   * the order, not confirm it. Return an error to abort without writing.
-   */
   beforeInsert?: (tx: Prisma.TransactionClient) => Promise<string | null>;
-  /**
-   * Runs under the event lock, after the entries are written and before the
-   * transaction commits. A paid order captures its card here (#569): a capture
-   * that throws rolls the entries back, so there is never an entry without the
-   * money or money taken for a place that was not saved.
-   */
   afterInsert?: () => Promise<void>;
 }): Promise<ConfirmOutcome> {
   const { event, organiserId, entries, buyerUserId, userIdByEmail, stripePaymentIntentId } = opts;
@@ -274,15 +186,8 @@ export async function insertConfirmedRegistrations(opts: {
     : { notIn: ["CANCELLED", "REMOVED"] as RegistrationStatus[] };
 
   return prisma.$transaction(async (tx) => {
-    // Confirms for one event run one at a time. Every check below (duplicate
-    // entries, team names, tier and event capacity) reads rows and then
-    // writes; under READ COMMITTED two concurrent confirms could both pass and
-    // both write, overselling a tier or entering two teams with one name.
-    // Every writer that can add or change an entry takes this same lock.
     await lockEventEntries(tx, event.id);
 
-    // A PaymentIntent belongs to one event, so under that event's lock this
-    // check cannot race another delivery of the same payment.
     if (stripePaymentIntentId) {
       const recorded = await tx.registration.count({ where: { stripePaymentIntentId } });
       if (recorded > 0) return { ok: true as const, registrationIds: [], alreadyRecorded: true };
@@ -293,9 +198,6 @@ export async function insertConfirmedRegistrations(opts: {
       if (stale) return { ok: false as const, reason: "stale" as const, error: stale };
     }
 
-    // Every path that creates an entry comes through here, so this is the
-    // backstop for the organisation's block list (#571). The routes check
-    // earlier too, so a blocked person is normally stopped before paying.
     const block = await findOrganiserBlock(
       organiserId,
       {
@@ -321,15 +223,12 @@ export async function insertConfirmedRegistrations(opts: {
     }
 
     if (opts.rejectExistingEntries) {
-      // A place left for later names nobody yet, so it cannot duplicate anyone.
       const named = entries.filter((e) => !e.participant.pnd);
       const emails = [...new Set(named.map((e) => normalizeEmail(e.participant.em)).filter(Boolean))];
       const existing = await tx.registration.findMany({
         where: { eventId: event.id, status: duplicateStatus, athleteEmail: { in: emails, mode: "insensitive" } },
         select: { athleteEmail: true, firstName: true, lastName: true, dateOfBirth: true },
       });
-      // Match on the person, not just the address: one email can legitimately
-      // carry several entries (a parent registering their children).
       const taken = new Set(
         existing.map((r) =>
           entryIdentityKey(r.athleteEmail, r.firstName ?? "", r.lastName ?? "", r.dateOfBirth ?? ""),
@@ -344,7 +243,6 @@ export async function insertConfirmedRegistrations(opts: {
             error: `${athleteNameFromParticipant(participant)} is already registered for this event.`,
           };
         }
-        // Catches duplicates inside a single order too.
         taken.add(key);
       }
     }
@@ -361,7 +259,6 @@ export async function insertConfirmedRegistrations(opts: {
       }
     }
 
-    // Tier quantities count tickets, or teams for a team tier.
     const requestedByWave = requestedUnitsByWave(entries);
     const usedLabels = Object.keys(requestedByWave);
     const needsCapCheck = event.cap != null;
@@ -390,7 +287,6 @@ export async function insertConfirmedRegistrations(opts: {
       return { ok: false as const, reason: "capacity" as const, error: capacityError };
     }
 
-    // Team rows first, so each member's entry can point at its team.
     const teamIdByIndex = new Map<number, string>();
     for (const team of teams) {
       const id = randomUUID();
@@ -407,7 +303,6 @@ export async function insertConfirmedRegistrations(opts: {
       });
     }
 
-    // "Team member N" for each place left for later.
     const memberNumbers = pendingMemberNumbers(teams, (i) => entries[i]?.participant.pnd === 1);
     const athleteUserIds = athleteUserIdsFor(entries, buyerUserId, userIdByEmail);
 
@@ -415,8 +310,6 @@ export async function insertConfirmedRegistrations(opts: {
       data: entries.map(({ participant, waveLabel, priceCents, platformFeeCents, stripeFeeCents, team }, index) => {
         const email = normalizeEmail(participant.em);
         if (participant.pnd) {
-          // A team place with nobody named yet: it holds the buyer's email and
-          // account until the member's details are added.
           return {
             id: registrationIds[index],
             eventId: event.id,
@@ -473,21 +366,8 @@ export async function insertConfirmedRegistrations(opts: {
   }, opts.afterInsert ? AFTER_INSERT_TRANSACTION : CONFIRM_TRANSACTION);
 }
 
-/**
- * Confirms for one event queue on the advisory lock. Prisma's defaults (2 s to
- * start, 5 s to finish) failed free confirmations when a popular event opened
- * and a queue formed. The work under the lock is a handful of reads and one
- * insert, so the limits only need to cover the wait.
- */
 const CONFIRM_TRANSACTION = { maxWait: 10_000, timeout: 15_000 };
 
-/**
- * Which ticket was the signed-in buyer's own on an order created before the
- * "Me" flag existed. Mirrors the #592 backfill: a named entry on the
- * account's email, the one whose name matches the account's if there are
- * several (a parent entering their children on one address), else the first.
- * Null when no entry is on the buyer's address.
- */
 export function legacySelfIndex(
   participants: CompactParticipant[],
   buyer: { email: string; name: string | null },
@@ -505,19 +385,6 @@ export function legacySelfIndex(
   return (byName ?? candidates[0]).index;
 }
 
-/**
- * The account racing in each entry, aligned with `entries` (#592). Every
- * entry's userId is the buyer's, so this is what a profile's race history
- * reads.
- *
- * - A signed-in buyer's own ticket (`me`) is theirs.
- * - A guest checkout's accounts were created here for that address, so the
- *   first named entry on each address is that account's. Later ones on the
- *   same address (a parent's children) are not.
- * - Everyone else is null: a guest's address is not verified, so it is never
- *   linked to an account here. Their account finds the entry by its verified
- *   email instead, the way Activity does.
- */
 export function athleteUserIdsFor(
   entries: Pick<PricedEntry, "participant">[],
   buyerUserId: string,
@@ -541,24 +408,13 @@ export function athleteUserIdsFor(
   });
 }
 
-/**
- * Room for a Stripe call inside the transaction. Prisma's default 5 s timeout
- * is shorter than a slow capture. The capture's own timeout is shorter still
- * (lib/paid-order-confirm.ts), so Stripe gives up before the transaction does.
- */
 const AFTER_INSERT_TRANSACTION = { maxWait: 10_000, timeout: 20_000 };
 
-/**
- * Tell the organiser and email the athletes. Best-effort throughout: the
- * registrations are already written, so nothing here may throw back at the
- * caller.
- */
 export async function announceRegistrations(
   event: ConfirmEvent,
   organiserId: string,
   entries: PricedEntry[],
   teams: OrderTeam[] = [],
-  /** The written entries' ids, aligned with `entries`, from the confirm step. */
   registrationIds: string[] = [],
 ): Promise<void> {
   const named = entries.filter(({ participant }) => !participant.pnd);
@@ -572,8 +428,6 @@ export async function announceRegistrations(
       ? `${names[0]} registered for ${event.title}`
       : `${entries.length} participants registered for ${event.title}: ${names.join(", ")}`;
 
-  // The organisation can turn registration notifications off. If the lookup
-  // fails, tell them anyway: a missed notification is worse than an extra one.
   let notifyOrganiser = true;
   try {
     const organiser = await prisma.organiser.findUnique({
@@ -599,13 +453,8 @@ export async function announceRegistrations(
     }).catch((err: unknown) => console.error("Failed to create notification:", err));
   }
 
-  // Awaited, not fire-and-forget: on Lambda the container can freeze as soon
-  // as the response is sent, and an unawaited send may never go out. They run
-  // in parallel, and sendEntryConfirmation never throws.
   await Promise.all(entries.map(({ participant, waveLabel, priceCents, platformFeeCents, team }, index) => {
     const entryTeam = team != null ? teamByIndex.get(team) : undefined;
-    // A place left for later has nobody to confirm to yet: its member gets
-    // this email when their details are added.
     if (!participant.em || participant.pnd) return Promise.resolve();
     return sendEntryConfirmation(event, {
       registrationId: registrationIds[index],
@@ -620,11 +469,6 @@ export async function announceRegistrations(
   if (pendingCount > 0) await askBuyerForTeamDetails(event, entries, teams, registrationIds);
 }
 
-/**
- * Tell the buyer which team places still need a member's details: by email,
- * and in their Activity notifications when the places sit on an account.
- * Best-effort: logs and never throws.
- */
 async function askBuyerForTeamDetails(
   event: ConfirmEvent,
   entries: PricedEntry[],
@@ -647,6 +491,7 @@ async function askBuyerForTeamDetails(
   try {
     await sendTeamDetailsNeededEmail(buyerEmail, {
       buyerName: buyer ? athleteNameFromParticipant(buyer.participant) : null,
+      eventId: event.id,
       eventTitle: event.title,
       eventDate: event.eventDate,
       teams: summary,
@@ -677,18 +522,9 @@ async function askBuyerForTeamDetails(
   }
 }
 
-/**
- * Email one entry its confirmation. Best-effort: logs and never throws.
- *
- * When the athlete absorbs the platform fee, the amount charged is
- * price + fee, and the email total reflects that. When the organiser absorbs
- * it, the athlete pays the ticket price only and the service fee shown to them
- * is $0. A free entry is $0 across the board.
- */
 export async function sendEntryConfirmation(
   event: ConfirmEvent,
   entry: {
-    /** The written entry, for its "Add to my profile" link. */
     registrationId: string;
     email: string;
     waveLabel: string | null;
@@ -700,7 +536,6 @@ export async function sendEntryConfirmation(
   try {
     const token = signEntryClaim({ registrationId: entry.registrationId, athleteEmail: entry.email });
     const claimUrl = token ? entryClaimUrl(token) : null;
-    // A free entry withdraws from Activity; only a paid one has a refund to ask for.
     const refundToken = entry.priceCents > 0
       ? signEntryRefund({ registrationId: entry.registrationId, athleteEmail: entry.email })
       : null;
@@ -708,6 +543,7 @@ export async function sendEntryConfirmation(
     const athletePaysFee = event.feeStructure === "athlete";
     const feeCents = athletePaysFee ? entry.platformFeeCents : 0;
     const location = formatEventPlace(event);
+    const soldTiers = event.refundTiers !== undefined ? parseTiers(event.refundTiers) : [];
     const calendarUrl = googleCalendarUrl({
       title: event.title,
       startsAtUtc: event.startsAtUtc,
@@ -724,9 +560,15 @@ export async function sendEntryConfirmation(
       calendarUrl,
       claimUrl,
       refundUrl,
-      // The policy as dates, so the athlete has it in writing as sold.
       refundPolicyLines: refundUrl && event.refundTiers !== undefined
-        ? describeTiersWithDates(parseTiers(event.refundTiers), event.eventDate)
+        ? describeTiersWithDates(soldTiers, event.eventDate)
+        : undefined,
+      refundNotes: event.refundTiers !== undefined
+        ? receiptRefundNotes({
+            ticketCents: entry.priceCents,
+            feeCents,
+            policyRefunds: soldTiers.some((t) => t.percent > 0),
+          })
         : undefined,
       ...(entry.team ? { team: `${entry.team.name} (team of ${entry.team.size})` } : {}),
       registrationFee:  formatCents(entry.priceCents),

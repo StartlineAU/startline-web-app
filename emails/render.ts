@@ -3,7 +3,6 @@ import type { ReactElement } from 'react'
 
 export interface RenderedEmail {
   html: string
-  /** Plain-text part, so clients that block HTML still read the email. */
   text: string
 }
 

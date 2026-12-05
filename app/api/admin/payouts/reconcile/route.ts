@@ -212,8 +212,6 @@ async function confirmNoPayout(
     );
   }
 
-  // A request that is still inside its lease could reach Stripe after the
-  // admin clears it. Wait until the lease expires, then reconcile.
   if (
     operation.status === PayoutStatus.SUBMITTING
     && Date.now() - operation.updatedAt.getTime() < PAYOUT_LEASE_MS

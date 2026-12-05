@@ -6,13 +6,10 @@ interface SuburbSuggestion {
   city: string;
   state: string;
   eventCount: number;
-  /** Present when the query matched a venue rather than the city name. */
   venue?: string;
-  /** Present only on nearby fallback results, in km from the searched place. */
   distanceKm?: number;
 }
 
-/** A state's match for a name that exists in more than one state. */
 interface PlaceChoice {
   label: string;
   city: string;
@@ -28,27 +25,12 @@ interface Props {
   value: string;
   onChange: (city: string) => void;
   onSelect?: (city: string) => void;
-  /** Receives the current text so a fast Enter cannot use a stale value. */
   onEnter?: (query?: string) => void;
   placeholder?: string;
   className?: string;
-  /**
-   * The event field's active selection. Passed through so suggestions and
-   * their counts reflect what the listing would actually show, rather than
-   * offering a suburb whose only events this filter excludes.
-   */
   filter?: { discipline: string; division: string | null } | null;
 }
 
-/**
- * Location typeahead for the search bars.
- *
- * Distinct from SuburbAutocomplete, which offers any Australian locality from
- * the geocoder and is what the organiser's event form needs. Here the aim is
- * the opposite: only suggest places that actually host events, so a suggestion
- * can never lead to an empty listing. When the typed suburb hosts none, the
- * endpoint returns the nearest suburbs that do, flagged as nearby.
- */
 export default function EventLocationAutocomplete({
   value,
   onChange,
@@ -110,9 +92,6 @@ export default function EventLocationAutocomplete({
     }
   };
 
-  // Re-run against the new filter so the list never shows counts taken under
-  // the previous one. Setting state here is the point: the counts on screen are
-  // stale until the refetch lands.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (value.trim().length >= 2) fetchSuggestions(value);
@@ -128,16 +107,12 @@ export default function EventLocationAutocomplete({
 
   const select = (option: Option) => {
     if (option.kind === "place") {
-      // The label carries the state, so the distance search resolves to the
-      // place the visitor chose instead of the first match for the plain name.
       onChange(option.item.label);
       setOpen(false);
       onSelect?.(option.item.label);
       return;
     }
 
-    // A venue match narrows to that venue; the listing's where filter matches
-    // venue as well as city, so the more specific term is the useful one.
     const text = option.item.venue ?? option.item.city;
     onChange(text);
     setOpen(false);
@@ -151,8 +126,6 @@ export default function EventLocationAutocomplete({
         e.preventDefault();
         select(options[activeIdx]);
       } else if (open && options.some((option) => option.kind === "place")) {
-        // Several states match: make the visitor choose rather than silently
-        // searching the first one (#352).
         e.preventDefault();
       } else {
         onEnter?.(value);

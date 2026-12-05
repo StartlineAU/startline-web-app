@@ -9,9 +9,6 @@ export interface OrganiserClaimEmailProps {
   expiresInDays: number
 }
 
-// Sent when Startline has set up an organisation's profile on its behalf and
-// invites the organiser to take it over as Owner. Nothing changes for the
-// recipient unless they open the link and accept.
 export function OrganiserClaimEmail({ organisationName, inviteUrl, expiresInDays }: OrganiserClaimEmailProps) {
   return (
     <Shell preview={`Claim ${organisationName} on Startline`}>

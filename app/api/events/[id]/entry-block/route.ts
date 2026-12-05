@@ -6,15 +6,6 @@ import { BLOCKED_ENTRY_MESSAGE, isBlockedByOrganiser } from "@/lib/organiser-blo
 
 export const dynamic = "force-dynamic";
 
-/**
- * GET — whether the signed-in athlete is on this event's organisation block
- * list (#571). The registration page asks before showing the form, so a
- * blocked athlete is told up front rather than after filling everything in.
- * Kept off the public availability route because the answer is per person.
- *
- * Signed out answers `{ blocked: false }`: a guest is checked by email when
- * they submit.
- */
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

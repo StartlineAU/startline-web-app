@@ -15,16 +15,11 @@ import {
 
 export interface PendingTeamPlace {
   id: string;
-  /** "Team member 2", until the details are in. */
   athleteName: string;
   teamName: string | null;
   eventTitle: string;
 }
 
-/**
- * Add the details of a team member the buyer left for later at checkout.
- * The same form checkout uses, posted to /api/user/registrations/[id]/details.
- */
 export default function TeamMemberDetailsDialog({
   place,
   onClose,
@@ -88,7 +83,7 @@ export default function TeamMemberDetailsDialog({
 
   return (
     <Dialog open={!!place} onOpenChange={(open) => { if (!open) { reset(); onClose(); } }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto" data-testid="team-member-details-dialog">
+      <DialogContent className="flex max-h-[90vh] flex-col" data-testid="team-member-details-dialog">
         <DialogHeader>
           <DialogTitle>Add {place?.athleteName ?? "team member"}</DialogTitle>
           <DialogDescription>
@@ -97,6 +92,7 @@ export default function TeamMemberDetailsDialog({
           </DialogDescription>
         </DialogHeader>
 
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
         <ParticipantFormSection
           frameless
           index={0}
@@ -115,6 +111,7 @@ export default function TeamMemberDetailsDialog({
         />
 
         {error && <p className="text-[13px] text-red-300">{error}</p>}
+        </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => { reset(); onClose(); }}>Not now</Button>
           <Button onClick={save} disabled={saving}>

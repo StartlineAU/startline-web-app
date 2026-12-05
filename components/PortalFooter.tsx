@@ -5,11 +5,6 @@ import { LEGAL_ENTITY_ABN, LEGAL_ENTITY_NAME } from "@/lib/legal";
 const linkCls =
   "font-headline text-[10px] font-medium uppercase tracking-widest text-muted hover:text-primary transition-colors";
 
-/**
- * The one-row footer. The organiser and admin portals use it as is; the
- * athlete site's app screens pass `organiserLoginHref` to add a way into the
- * organiser portal, which the full footer offers and this one otherwise lacks.
- */
 export default function PortalFooter({ organiserLoginHref }: { organiserLoginHref?: string } = {}) {
   return (
     <footer className="bg-dark border-t border-dark-lighter mt-auto">
@@ -26,7 +21,6 @@ export default function PortalFooter({ organiserLoginHref }: { organiserLoginHre
               { href: "/terms", label: "Terms" },
               { href: "/contact", label: "Contact" },
               { href: "/refunds", label: "Refunds" },
-              // Athlete site only; the portals are already inside one.
               ...(organiserLoginHref ? [{ href: organiserLoginHref, label: "Organiser Login" }] : []),
             ].map((link) => (
               <Link key={link.href} href={link.href} className={linkCls}>

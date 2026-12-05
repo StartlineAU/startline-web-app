@@ -34,21 +34,12 @@ const bodySchema = z.object({
   estimatedFinish: z.string().max(20).optional(),
 });
 
-/** Events that still take changes to who is racing. */
 const OPEN_STATUSES = new Set(["APPROVED", "IN_PROGRESS"]);
 
 const PLACE_GONE = "This team place was cancelled or refunded, so there is no one to add.";
 
 class Conflict extends Error {}
 
-/**
- * POST: add the details of a team member the buyer left for later (#541).
- *
- * The place is already paid for and held. Only whoever holds it (the buyer,
- * by account or email) can name its member, and only once: after that it is
- * an ordinary entry the organiser can swap if it has to change. The member
- * gets their own confirmation email.
- */
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -84,7 +75,6 @@ export async function POST(
     },
   });
 
-  // Scoped to the caller's own places, by account or by email.
   const isOwner =
     !!registration &&
     (registration.userId === session.sub ||
@@ -117,7 +107,6 @@ export async function POST(
   const detailsError = memberDetailsError(person, registration.event.minAge);
   if (detailsError) return NextResponse.json({ error: detailsError }, { status: 400 });
 
-  // Checkout refuses a second entry for the same person; so does this.
   const clash = await findHeldEntryFor(registration.eventId, registration.id, person);
   if (clash) {
     return NextResponse.json(
@@ -126,15 +115,10 @@ export async function POST(
     );
   }
 
-  // The organisation's block list (#571) covers a member added later too.
   if (await isBlockedByOrganiser(registration.event.organiserId, { emails: [person.email] })) {
     return NextResponse.json({ error: BLOCKED_ENTRY_MESSAGE }, { status: 403 });
   }
 
-  // The member gets an account like any guest entrant, so the entry shows on
-  // their own Activity. Done before the transaction: it calls Cognito. The
-  // place stays on the buyer's account too, as a place bought for someone at
-  // checkout does.
   await ensureParticipantUsers([
     { participant: compactParticipant(person), waveLabel: null, priceCents: 0, platformFeeCents: 0 },
   ]);
@@ -142,15 +126,12 @@ export async function POST(
   const details = memberDetailsData(person);
   try {
     await prisma.$transaction(async (tx) => {
-      // The confirm transaction takes the same lock, so a checkout cannot
-      // enter this person between the check and the write.
       await lockEventEntries(tx, registration.eventId);
 
       const updated = await tx.registration.updateMany({
         where: { id: registration.id, detailsPending: true, status: { in: TEAM_HELD_STATUSES } },
         data: { ...details, ...memberExtrasData(person), detailsPending: false },
       });
-      // Someone else named this place, or it was refunded, in the meantime.
       if (updated.count === 0) throw new Conflict("This team member's details have already been added, or the place was released.");
       if (await findHeldEntryFor(registration.eventId, registration.id, person, tx)) {
         throw new Conflict("That person already holds an entry for this event.");

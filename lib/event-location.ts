@@ -1,16 +1,3 @@
-/**
- * What counts as a real event location (#530). A pending listing reached
- * review with a city of spaces, which then showed as ", VIC" everywhere.
- *
- * Two layers:
- * - `locationFieldErrors` is the shape of each field. It runs in the editor
- *   and again on the server, and needs nothing but the text.
- * - `verifyEventLocation` (server only, `lib/event-location-verify.ts`) asks
- *   the geocoder whether the address and city exist, in the state given.
- *   When the geocoder cannot be reached (local dev and CI have no AWS
- *   credentials) it falls back to the shape check rather than blocking
- *   every submit.
- */
 
 import { STATE_LABELS } from "@/types";
 
@@ -24,25 +11,14 @@ export interface LocationFields {
 export type LocationField = "venue" | "address" | "city" | "state";
 export type LocationFieldErrors = Partial<Record<LocationField, string>>;
 
-/** Spaces in a row are one space; leading and trailing ones go. */
 export function tidyLocationText(value: string | null | undefined): string {
   return (value ?? "").replace(/\s+/g, " ").trim();
 }
 
-// Letters in any script (Māori, accented and Indigenous place names), digits,
-// spaces, apostrophes, hyphens and full stops: "St Kilda", "O'Connor",
-// "Kalgoorlie-Boulder", "1770", "A1 Mine Settlement". It starts and ends with
-// a letter or digit (or a closing "." as in "Mt.").
 const CITY = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} '’.-]*[\p{L}\p{M}\p{N}.]$|^[\p{L}\p{N}]$/u;
-// A street address adds digits and the usual separators: "Unit 4/12 Smith St".
 const ADDRESS_CHARS = /^[\p{L}\p{M}\p{N} '’.,\-/#&()]+$/u;
 const LETTER = /\p{L}/u;
 
-/**
- * Field-by-field problems with a location. Empty fields are only an error
- * where `required` asks for them: a draft can be saved half done, but what it
- * holds must still look like a place.
- */
 export function locationFieldErrors(
   fields: LocationFields,
   { required = false }: { required?: boolean } = {},
@@ -78,7 +54,6 @@ export function locationFieldErrors(
   return errors;
 }
 
-/** The first problem with a location as a sentence, or null. */
 export function firstLocationError(fields: LocationFields, options?: { required?: boolean }): string | null {
   const errors = locationFieldErrors(fields, options);
   return errors.address ?? errors.city ?? errors.state ?? errors.venue ?? null;

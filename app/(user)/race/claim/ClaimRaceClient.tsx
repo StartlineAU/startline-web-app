@@ -17,8 +17,6 @@ export type ClaimSummary = {
   place: string;
 };
 
-// Signing in strips the query string (NavBar replaces the URL once it has read
-// ?signin=true), so the token waits here and the page reloads with it.
 const PENDING_KEY = "startline_pending_claim";
 
 function readPending(): string | null {
@@ -44,11 +42,8 @@ export default function ClaimRaceClient({ token, summary }: { token: string | nu
 
   const [noToken, setNoToken] = useState(false);
 
-  // Back from signing in without the token in the URL: put it back. With
-  // nothing to put back, say the link is not valid rather than wait forever.
   useEffect(() => {
     if (token) {
-      // A link that turned out not to be valid is not worth coming back to.
       if (!summary) writePending(null);
       return;
     }

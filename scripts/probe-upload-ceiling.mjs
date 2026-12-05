@@ -1,28 +1,3 @@
-/**
- * Proves where a deployed environment rejects an upload, and whether the
- * direct-to-S3 path is live.
- *
- * Uploads used to POST the file through /api/upload, which runs on Amplify's
- * WEB_COMPUTE (Lambda-backed) platform. The multipart body is base64-encoded
- * into the invocation payload, so the 6 MB payload ceiling lands just under
- * 4.5 MB of actual file. Files between that and our own image cap were killed
- * by the platform before any of our code ran, with a 413 carrying no body at
- * all, which is why the wizard could only say "please try again".
- *
- * No credentials needed. An unauthenticated POST is a clean probe: if it
- * reaches our handler it answers 401 with JSON, and if the platform kills it
- * first you see the platform's answer instead. The status tells you which
- * layer replied.
- *
- * Usage:
- *   node scripts/probe-upload-ceiling.mjs <base-url>
- *   PROBE_BASE_URL=https://... pnpm upload:probe
- *
- * The base URL is required. This repo is public, so no deployed environment is
- * committed as a default; ask a maintainer for the staging URL.
- *
- * Exits non-zero if the fix has regressed.
- */
 
 const base = (process.argv[2] || process.env.PROBE_BASE_URL || "").replace(/\/$/, "");
 if (!base) {
@@ -34,7 +9,6 @@ if (!base) {
   process.exit(1);
 }
 
-// Either side of the measured ceiling, plus the size that was reported failing.
 const SIZES_KB = [1024, 4096, 4400, 4608, 8192];
 const KB = 1024;
 
@@ -51,8 +25,6 @@ const mb = kb => (kb / 1024).toFixed(2);
 async function main() {
   console.log(`\nProbing ${base}\n`);
 
-  // 1. Is the direct-to-S3 path deployed at all? A 404 means this environment
-  //    is still running the old code and every other result below is moot.
   console.log("1. Direct-to-S3 route");
   let presignLive = false;
   try {
@@ -61,9 +33,6 @@ async function main() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ type: "photo", contentType: "image/jpeg", size: 8 * 1024 * KB }),
     });
-    // Only our handler's own 401 proves the route is deployed and reachable. A
-    // 405 is the waitlist rewrite answering for a page route, and it used to
-    // pass this check (#335, B7).
     const body = await res.text();
     presignLive = res.status === 401 && body.includes("Unauthorised");
     const reason = presignLive
@@ -79,8 +48,6 @@ async function main() {
   }
   if (!presignLive) process.exitCode = 1;
 
-  // 2. Show the ceiling that made the fix necessary. This probes the legacy
-  //    proxy route, which still exists to serve local dev.
   console.log("\n2. Compute-runtime payload ceiling (legacy /api/upload)");
   let lastOk = null;
   let firstRejected = null;

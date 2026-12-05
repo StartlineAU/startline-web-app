@@ -80,7 +80,6 @@ export async function POST(
     await followOrganiser(session.sub, id);
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      // Already following — treat as success
     } else {
       console.error("Follow create error:", err);
       return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
@@ -114,7 +113,6 @@ export async function DELETE(
     await unfollowOrganiser(session.sub, id);
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
-      // Not following — treat as success
     } else {
       console.error("Follow delete error:", err);
       return NextResponse.json({ error: "Service unavailable." }, { status: 503 });

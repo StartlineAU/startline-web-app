@@ -1,18 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// Google and Apple sign-in leave the site for Cognito's hosted endpoint, which
-// the suite cannot complete. These cover everything on our side of it: the
-// buttons, the request that starts the flow, and every way the callback page
-// can come back. The dev server runs with a fake Cognito domain (see
-// playwright.config.ts and ci.yml); the redirect to it is intercepted here.
 
 const AUTHORIZE = "**/oauth2/authorize**";
 
-// Next renders an empty role="alert" route announcer, so match the message.
 const callbackError = (page: Page) => page.locator('p[role="alert"]');
 
-// Deliberately not helpers.goToHomepage: that waits for networkidle, which the
-// navbar's polling never reaches (see AGENTS.md), so it burns the whole timeout.
 async function openSignInModal(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "SIGN IN" }).click();
@@ -87,7 +79,6 @@ test.describe("/auth/callback", () => {
       "/auth/callback?error=invalid_request&error_description=" +
       encodeURIComponent("Already found an entry for username google_1234567890 ");
 
-    // Just needs to be on the origin so sessionStorage is that origin's.
     await page.goto("/");
     await page.evaluate(() => {
       sessionStorage.setItem("startline_social_provider", "google");
@@ -98,11 +89,8 @@ test.describe("/auth/callback", () => {
     await page.goto(linked);
     const url = await authorize;
     expect(url.searchParams.get("identity_provider")).toBe("Google");
-    // Let the retry's navigation land before going back, or the second goto
-    // below is interrupted by it.
     await page.waitForURL(/amazoncognito\.com/);
 
-    // The retry is spent, so the same reply again is shown, not looped.
     await page.goto(linked);
     await expect(callbackError(page)).toHaveText("We couldn't sign you in. Please try again.");
   });

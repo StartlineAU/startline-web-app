@@ -1,8 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { organiserLogin, multiOrganiserLogin } from "./helpers";
 
-// One settings menu, opened from the account dropdown directly above Sign Out.
-// Everyone gets "My account"; an owner or manager also gets their organisation.
 
 async function loginAs(page: Page, identity: string): Promise<void> {
   await page.context().addCookies([
@@ -18,14 +16,9 @@ async function openFromAthleteMenu(page: Page) {
   return settings;
 }
 
-// The account menu is one component, so both portals list the same rows in the
-// same order: Home, Athlete profile, the organisation, Settings, Sign Out.
 const ACCOUNT_MENU_ROWS = ["Home", "Athlete profile", "Apex Endurance Events", "Settings", "Sign Out"];
 
 test.describe("account menu", () => {
-  // Tabs share one set of auth cookies, so a sign-in in another tab changes the
-  // account under this one without a reload. The header used to keep the old
-  // account's name and admin rows when the new account had no name of its own.
   test("follows a switch to another account made outside the tab", async ({ page }) => {
     test.slow();
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -39,7 +32,6 @@ test.describe("account menu", () => {
     await expect(menu.locator('a[href="/admin/dashboard"]')).toBeVisible({ timeout: 30000 });
     await trigger.click();
 
-    // An account with no profile yet, so nothing it fetches overwrites the old name.
     await loginAs(page, "profile");
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
@@ -58,7 +50,6 @@ test.describe("account menu", () => {
 
       const menu = page.getByTestId("user-menu-panel");
       const rows = menu.getByRole("link").or(menu.getByRole("button"));
-      // The organisation row arrives with the role fetch, after the menu opens.
       await expect(rows).toHaveText(ACCOUNT_MENU_ROWS, { timeout: 30000 });
       await expect(menu.getByText("My athlete account")).toBeVisible();
       await expect(menu.getByText("My organiser account")).toBeVisible();
@@ -70,7 +61,6 @@ test.describe("account menu", () => {
       await page.goto(path);
       await page.getByRole("button", { name: "Toggle menu" }).click();
 
-      // Scoped to the nav: the events page has cards that name the organiser too.
       const nav = page.locator("nav").first();
       await expect(nav.getByRole("link", { name: "Athlete profile" })).toBeVisible();
       await expect(nav.getByRole("button", { name: /apex endurance events/i })).toBeVisible();
@@ -100,7 +90,6 @@ test.describe("settings menu", () => {
     await loginAs(page, "athlete");
     await page.goto("/");
 
-    // Security moved into the menu, so the dropdown no longer links to it.
     await page.getByTestId("user-menu").click();
     const panel = page.getByTestId("user-menu-panel");
     await expect(panel.getByRole("link", { name: "Security" })).toHaveCount(0);
@@ -110,14 +99,12 @@ test.describe("settings menu", () => {
     await expect(settings.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
     await expect(settings.getByRole("button", { name: "Login & security" })).toBeVisible();
     await expect(settings.getByRole("button", { name: "Cookies" })).toBeVisible();
-    // The profile fetch has landed, so the membership fetch has had its turn too.
     await expect(settings.getByLabel(/username/i)).toBeVisible();
     await expect(settings.getByRole("button", { name: "Personal details" })).toBeVisible();
     await expect(settings.getByRole("button", { name: "Organisation profile" })).toHaveCount(0);
   });
 
   test("an owner gets their organisation's settings beside their own", async ({ page }) => {
-    // Several sections load in turn here, each compiling on first use in dev.
     test.slow();
     await organiserLogin(page);
     await page.goto("/");
@@ -131,10 +118,8 @@ test.describe("settings menu", () => {
     await expect(settings.getByText("Cover photo")).toBeVisible();
 
     await sections.getByRole("button", { name: "Login & security" }).click();
-    // Waits on the MFA status, whose route is slow to compile on first use.
     await expect(settings.getByRole("heading", { name: "Authenticator app" })).toBeVisible({ timeout: 40000 });
     await expect(settings.getByRole("button", { name: /change password/i })).toBeVisible();
-    // The page promised security keys that were never built.
     await expect(settings.getByText(/security key|passkey/i)).toHaveCount(0);
   });
 
@@ -181,7 +166,6 @@ test.describe("settings menu", () => {
 
     const settings = page.getByRole("dialog", { name: "Settings" });
     await expect(settings.getByRole("heading", { name: "Login & security" })).toBeVisible();
-    // The flag is read once and stripped, so a refresh does not reopen the menu.
     await expect(page).toHaveURL(/\/$/);
   });
 
@@ -204,7 +188,6 @@ test.describe("settings menu", () => {
     ]);
     await expect(settings.getByText("Saved")).toBeVisible();
 
-    // Only the image went to the server. The whole form used to go with it.
     expect(puts).toEqual([]);
     const profile = await (await page.request.get("/api/organiser/profile")).json();
     expect(profile.bio).not.toBe("Half-typed and not ready to save.");
@@ -227,7 +210,6 @@ test.describe("settings menu", () => {
     await expect(settings.getByRole("heading", { name: "Login & security" })).toBeVisible();
     await expect(sections).toBeHidden();
 
-    // Nothing is squeezed sideways: the section has the full width.
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBe(false);
 
@@ -237,13 +219,8 @@ test.describe("settings menu", () => {
 });
 
 test.describe("turning off the authenticator app", () => {
-  // The bypass identities have no Cognito user, so the MFA route is mocked.
-  // Whether the password and code are really checked is covered by
-  // src/__tests__/cognito-sign-in-methods.test.ts; this covers the prompt.
   async function mockMfa(page: Page, options: { refuseCode?: string } = {}) {
     const requests: Array<Record<string, unknown>> = [];
-    // The section reads its state from /api/user/security; the card's actions
-    // post to /api/user/mfa.
     await page.route("**/api/user/security", async (route) => {
       await route.fulfill({ json: { providers: [], hasPassword: true, mfaEnabled: true } });
     });

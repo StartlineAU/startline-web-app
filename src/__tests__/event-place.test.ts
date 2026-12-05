@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatEventArea, formatEventPlace } from "@/lib/event-place";
 
-// #530: a pending listing with no venue name showed ", Melbourne VIC", and
-// one with no city ", VIC".
 describe("formatEventPlace", () => {
   it("joins venue, city and state", () => {
     expect(formatEventPlace({ venue: "Olympic Park", city: "Melbourne", state: "vic" })).toBe("Olympic Park, Melbourne VIC");

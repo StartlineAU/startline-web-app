@@ -68,8 +68,6 @@ describe("diffEventFields", () => {
     expect(materialGroupsChanged(changes)).toEqual(["date and time", "location", "event type"]);
   });
 
-  // Format follows the tickets (#541): adding a team ticket to an individual
-  // event changes it, and must not tell every entrant they are owed a refund.
   it("logs a format change without making it material", () => {
     const changes = diffEventFields(stored, { format: "both" });
     expect(changes.map((c) => c.field)).toContain("format");
@@ -83,7 +81,6 @@ describe("baselineChanges", () => {
     expect(baseline.find((c) => c.field === "eventDate")).toEqual({
       field: "eventDate", label: "Start date", from: null, to: "2027-03-14", material: true,
     });
-    // Blank fields are not "original information" worth recording.
     expect(baseline.some((c) => c.field === "address")).toBe(false);
   });
 });

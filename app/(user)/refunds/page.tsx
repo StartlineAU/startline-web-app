@@ -2,9 +2,6 @@ import type { Metadata } from "next";
 import RefundForm from "@/components/refunds/RefundForm";
 import { REFUND_LINK_PROBLEM_MESSAGE, refundLinkEntry, refundLinkProblem } from "@/lib/entry-refund-link";
 
-// A confirmation email's refund link carries a bearer token for one entry:
-// keep it out of search results and out of the Referer sent to anything the
-// page loads.
 export const metadata: Metadata = {
   title: "Refunds",
   description: "Request a refund for an event you entered on Startline.",
@@ -18,14 +15,10 @@ export default async function RefundsPage({
   searchParams: Promise<{ event?: string | string[]; registration?: string | string[]; t?: string | string[] }>;
 }) {
   const params = await searchParams;
-  // Activity's "Request a refund" links here with the event already chosen;
-  // a confirmation email's link adds a token for the entry itself.
   const event = typeof params.event === "string" ? params.event : null;
   const registration = typeof params.registration === "string" ? params.registration : null;
   const token = typeof params.t === "string" ? params.t : null;
   const found = token ? await refundLinkEntry(token) : null;
-  // A genuine link to an entry that cannot be refunded any more says why,
-  // rather than calling the link expired or asking for a sign-in.
   const problem = found ? refundLinkProblem(found) : null;
   const linked = found && !problem ? found : null;
 

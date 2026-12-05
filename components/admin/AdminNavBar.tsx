@@ -80,14 +80,12 @@ export default function AdminNavBar() {
       <nav className="fixed top-0 left-0 right-0 z-50 bg-dark-darker/80 backdrop-blur-xl border-b-2 border-primary pt-safe">
         <div className="grid grid-cols-[1fr_auto_1fr] items-center h-14 max-w-[1200px] mx-auto px-4 sm:px-6 gap-4">
 
-          {/* ── Logo ── */}
           <div className="shrink-0 flex items-center gap-3 min-w-0 justify-self-start">
             <Link href="/" className="py-1 flex items-center gap-2">
               <Image src="/images/logo-title.svg" alt="Startline" width={110} height={28} className="h-6 w-auto" />
             </Link>
           </div>
 
-          {/* ── Desktop grouped nav dropdowns (centered) ── */}
           <div className="hidden md:flex items-center justify-center gap-0.5">
             <Link
               href={DASHBOARD.href}
@@ -135,15 +133,12 @@ export default function AdminNavBar() {
             ))}
           </div>
 
-          {/* ── Right side ── */}
           <div className="flex items-center gap-2 shrink-0 justify-self-end">
 
-            {/* Portal badge */}
             <span className="hidden md:inline-flex items-center gap-1.5 font-headline text-[10px] font-bold uppercase tracking-widest text-primary/80 border border-primary/40 rounded px-1.5 py-0.5">
               <ShieldCheck className="w-2.5 h-2.5" /> Admin
             </span>
 
-            {/* Desktop: user menu */}
             {status === "authenticated" && (
               <div ref={userRef} className="hidden md:block relative">
                 <button onClick={() => { setIsUserOpen(o => !o); setOpenGroup(null); }}
@@ -180,7 +175,6 @@ export default function AdminNavBar() {
               </div>
             )}
 
-            {/* Mobile hamburger */}
             <button onClick={() => { setIsMenuOpen(!isMenuOpen); }}
               className="md:hidden flex items-center justify-center w-9 h-9 rounded-lg hover:bg-white/10 transition-colors"
               aria-label="Toggle menu" aria-expanded={isMenuOpen}>
@@ -189,7 +183,6 @@ export default function AdminNavBar() {
           </div>
         </div>
 
-        {/* ── Mobile dropdown ── */}
         {isMenuOpen && (
           <div className="md:hidden bg-dark-darker/95 backdrop-blur-xl border-t border-white/[0.05] max-h-[calc(100dvh-3.5rem)] overflow-y-auto">
             <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-1.5">

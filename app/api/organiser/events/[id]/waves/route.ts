@@ -21,7 +21,6 @@ async function assertOwnedEvent(eventId: string, organiserId: string) {
   return { event };
 }
 
-// GET — the event's start waves with live assigned counts.
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -39,11 +38,6 @@ export async function GET(
   return NextResponse.json({ startWaves: await wavesWithCounts(id) });
 }
 
-// PATCH — replace the event's start waves. Body: { startWaves: WaveDef[] }.
-// Reconciles against the StartWave table by id: rows present are updated, new
-// ones created, missing ones deleted. The denormalised Registration.startWaveLabel
-// is kept in sync (renames follow, deletes clear it), and the legacy
-// Event.startWaves JSON is mirrored so not-yet-migrated readers keep working.
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -80,8 +74,6 @@ export async function PATCH(
       const existingById = new Map(existing.map((w) => [w.id, w]));
       const incomingIds = new Set(sanitized.map((w) => w.id));
 
-      // Delete waves no longer present; clear the label on their registrations first
-      // (while the FK is still set — the delete then SetNulls startWaveId).
       const delIds = existing.filter((w) => !incomingIds.has(w.id)).map((w) => w.id);
       if (delIds.length) {
         await tx.registration.updateMany({
@@ -134,8 +126,6 @@ export async function PATCH(
       await tx.event.update({ where: { id }, data: { startWaves: jsonMirror } });
     });
   } catch (err) {
-    // A label collision (e.g. two waves swapping names in one save) trips the
-    // (eventId, label) unique index. Surface it cleanly rather than as a 500.
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       return NextResponse.json({ error: "Two waves can't share a name." }, { status: 409 });
     }

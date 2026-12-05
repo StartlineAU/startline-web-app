@@ -1,11 +1,3 @@
-/**
- * Plain-language reason for a failed browser location lookup (#352).
- *
- * The locate button used to clear the Where field on every failure, so a
- * denied permission looked the same as a request that was still loading. The
- * code is the GeolocationPositionError code (1 denied, 2 unavailable,
- * 3 timeout); undefined covers a browser without the API.
- */
 export function locationErrorMessage(code?: number | null): string {
   switch (code) {
     case 1:

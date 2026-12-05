@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { ChevronRight, Search, Users, Pencil } from "lucide-react";
 import { formatFinishMinutes } from "@/lib/registration-form";
 
-/** Wave start times: HH:MM AM/PM (zero-padded), matching the design playbook. */
 function formatWaveStartTime(timeString: string): string {
   const [hours, minutes = "00"] = timeString.split(":");
   const hour = parseInt(hours, 10);
@@ -44,7 +43,6 @@ export interface ResultsWave {
 }
 
 export interface ResultsAthlete {
-  /** Team entry: the team's name. A team shares one result. */
   teamName?: string | null;
   id: string;
   name: string;
@@ -59,7 +57,6 @@ export interface ResultsAthlete {
 interface Props {
   waves: ResultsWave[];
   athletes: ResultsAthlete[];
-  /** False while bib numbers are turned off for the event (#566). */
   showBibs?: boolean;
   onEditResult: (athleteId: string) => void;
 }
@@ -126,16 +123,15 @@ export default function WaveResultsBoard({ waves, athletes, showBibs = true, onE
         className="flex items-center gap-2 sm:gap-3 px-2 py-2 rounded-lg hover:bg-white/[0.03] group"
       >
         <span className="min-w-0 flex-1">
-          <span className="font-headline text-[13.5px] font-bold text-white/90 truncate block">
-            {a.name}
+          <span className="flex min-w-0 items-center gap-2 font-headline text-[13.5px] font-bold text-white/90">
+            <span className="min-w-0 truncate">{a.name}</span>
             {a.teamName && (
-              <span className="ml-2 inline-flex items-center align-middle font-headline text-[9px] font-bold uppercase tracking-widest text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.5">
+              <span className="block shrink-0 max-w-[45%] truncate font-headline text-[9px] font-bold uppercase tracking-widest text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.5" title={a.teamName}>
                 {a.teamName}
               </span>
             )}
           </span>
           <span className="block text-[11px] text-muted-dark truncate mt-0.5">{a.email}</span>
-          {/* Phones have no room for columns: the same values stack under the name. */}
           <span className="sm:hidden mt-1.5 flex flex-wrap gap-x-3 gap-y-1 font-headline text-[11px]" data-testid="result-summary">
             {showBibs && (
               <span className={a.bibNumber ? "text-light" : "text-muted-dark"}>
@@ -309,7 +305,6 @@ export default function WaveResultsBoard({ waves, athletes, showBibs = true, onE
         {waves.map((w) =>
           renderWaveGroup(w.id, w.label, w.startTime, waveRuleParts(w)),
         )}
-        {/* With no waves there is nothing to be unassigned from: it is the whole field. */}
         {renderWaveGroup(UNASSIGNED, waves.length === 0 ? "All athletes" : "Unassigned", undefined)}
       </div>
     </div>

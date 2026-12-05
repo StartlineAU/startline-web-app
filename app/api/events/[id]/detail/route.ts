@@ -1,11 +1,6 @@
 import { NextResponse } from "next/server";
 import { getEventDetail } from "@/lib/event-detail";
 
-/**
- * The event information screen's data, for the panel the events listing shows
- * beside its results (issue #309). Same payload the /events/[id] page builds,
- * so the two cannot drift.
- */
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },

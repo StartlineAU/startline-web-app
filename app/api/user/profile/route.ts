@@ -24,7 +24,6 @@ function badRequest(msg: string) {
   return NextResponse.json({ error: msg }, { status: 400 });
 }
 
-// Optional fields: blank clears them, anything else must pass the rule.
 const blankOr = (rule: (v: string) => boolean) => (v: string) => !v.trim() || rule(v);
 
 const profileUpdateSchema = z.object({
@@ -46,6 +45,7 @@ const profileUpdateSchema = z.object({
     .optional(),
   emergencyContactPhone: z.string().max(50).refine(blankOr(isValidPhone), PHONE_HINT).nullable().optional(),
   notifyFollowedOrganiserEvents: z.boolean().optional(),
+  notifyReviewReminders: z.boolean().optional(),
 });
 
 const privateSelect = {
@@ -68,6 +68,7 @@ const profileSelect = {
   state: true,
   createdAt: true,
   notifyFollowedOrganiserEvents: true,
+  notifyReviewReminders: true,
   ...privateSelect,
 } as const;
 
@@ -137,7 +138,6 @@ export async function GET() {
   return NextResponse.json({
     ...profile,
     organiser: memberships[0]?.organiser ?? null,
-    // Prefer profile-saved values; fall back to Cognito attributes for older accounts.
     mobile: user.mobile ?? session.phoneNumber ?? null,
     dateOfBirth: user.dateOfBirth ?? session.birthdate ?? null,
     history: {
@@ -165,8 +165,6 @@ export async function PUT(req: Request) {
 
   if ("name" in body) {
     const name = normalizeOptionalString(body.name);
-    // The display name renders on the public profile alongside the username,
-    // so it gets the same filter rather than being a way around it.
     if (name && containsProfanity(name)) {
       return badRequest("That display name isn't allowed. Please choose another.");
     }
@@ -180,8 +178,6 @@ export async function PUT(req: Request) {
         where: { id: session.sub },
         select: { username: true },
       });
-      // Allow keeping an existing handle even if it later became reserved
-      // (e.g. seed users created before the reserved list grew).
       if (current?.username !== username) {
         const validation = validateUsername(username);
         if (!validation.valid) return badRequest(validation.reason);
@@ -199,6 +195,7 @@ export async function PUT(req: Request) {
   if ("profilePicUrl" in body) data.profilePicUrl = body.profilePicUrl || null;
   if ("isPublic" in body) data.isPublic = body.isPublic;
   if ("notifyFollowedOrganiserEvents" in body) data.notifyFollowedOrganiserEvents = body.notifyFollowedOrganiserEvents;
+  if ("notifyReviewReminders" in body) data.notifyReviewReminders = body.notifyReviewReminders;
   if ("city" in body) data.city = normalizeOptionalString(body.city);
   if ("state" in body) data.state = normalizeOptionalString(body.state);
 
@@ -208,8 +205,6 @@ export async function PUT(req: Request) {
     if (dob && !/^\d{4}-\d{2}-\d{2}$/.test(dob)) {
       return badRequest("Date of birth must be YYYY-MM-DD.");
     }
-    // The age gate lives here as well as in the forms: a client-side check is
-    // only a courtesy, and this is the one write that stores the answer.
     if (dob && !isAtLeastYearsOld(dob)) {
       return badRequest(`You must be at least ${MIN_AGE} years old to use Startline.`);
     }

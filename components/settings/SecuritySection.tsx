@@ -40,10 +40,6 @@ async function postMfa(body: Record<string, unknown>): Promise<{ ok: boolean; da
   return { ok: r.ok, data: await r.json().catch(() => ({})) };
 }
 
-// ── Set a password ───────────────────────────────────────────────────────────
-// A provider-only profile has no current password to verify. The server adds a
-// permanent password to the existing Cognito profile, so the app account and
-// all of its data stay on the same subject.
 
 function SetPasswordCard({ onSet }: { onSet: () => void }) {
   const [newPw, setNewPw] = useState("");
@@ -123,7 +119,6 @@ function SetPasswordCard({ onSet }: { onSet: () => void }) {
   );
 }
 
-// ── Change password ──────────────────────────────────────────────────────────
 
 function PasswordCard() {
   const [currentPw, setCurrentPw] = useState("");
@@ -200,9 +195,6 @@ function PasswordCard() {
   );
 }
 
-// ── Authenticator app ────────────────────────────────────────────────────────
-// TOTP is a Cognito challenge on the password flow. A Google or Apple sign-in
-// goes through the provider, so the copy says exactly what the code protects.
 
 function AuthenticatorCard({
   enabled, canUse, onChange,
@@ -217,10 +209,8 @@ function AuthenticatorCard({
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [secretCopied, setSecretCopied] = useState(false);
   const [totpCode, setTotpCode] = useState("");
-  // Turning the app off takes the password and a current code, like a sign-in.
   const [disablePassword, setDisablePassword] = useState("");
   const [disableCode, setDisableCode] = useState("");
-  // Shown once, straight after setup. Nothing can read them back later.
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [codesCopied, setCodesCopied] = useState(false);
   const [message, setMessage] = useState<Message>(null);
@@ -236,8 +226,6 @@ function AuthenticatorCard({
         setStep("idle");
         return;
       }
-      // The QR code is drawn in the browser. The secret is the second factor
-      // itself, so it is never put in a URL sent to another service.
       const account = encodeURIComponent(user?.email || "account");
       const uri = `otpauth://totp/Startline:${account}?secret=${data.secretCode}&issuer=Startline`;
       setQrDataUrl(await QRCode.toDataURL(uri, { width: 384, margin: 1 }));
@@ -448,7 +436,6 @@ function AuthenticatorCard({
   );
 }
 
-// ── Section ──────────────────────────────────────────────────────────────────
 
 export default function SecuritySection() {
   const [state, setState] = useState<SecurityState | null>(null);
@@ -483,7 +470,6 @@ export default function SecuritySection() {
   };
 
   const methodsChanged = async () => {
-    // The ID token still carries the old identity until it is refreshed.
     await fetchAuthSession({ forceRefresh: true }).catch(() => {});
     reload();
   };

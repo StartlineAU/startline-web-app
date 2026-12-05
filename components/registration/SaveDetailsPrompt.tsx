@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Check, UserRound } from "lucide-react";
 
-/** Fields a registration can add to the buyer's profile (PUT /api/user/profile). */
 export interface ProfileUpdate {
   name?: string;
   mobile?: string;
@@ -24,8 +23,6 @@ function rows(update: ProfileUpdate): [string, string][] {
   return out;
 }
 
-/** Shown on the confirmation screen when the buyer typed details their
-    profile doesn't have yet. Nothing is saved unless they say so. */
 export default function SaveDetailsPrompt({ update }: { update: ProfileUpdate }) {
   const [state, setState] = useState<"ask" | "saving" | "saved" | "error" | "dismissed">("ask");
 

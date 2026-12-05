@@ -8,6 +8,15 @@ Next.js 15 (App Router) fitness event discovery platform. Three portals:
 | `organiser/` | organiser.startlineau.com | Event management |
 | `admin/` | admin.startlineau.com | Approvals, org management |
 
+## Comments
+
+- Treat comments as tech debt. If code needs a comment to explain it, rename,
+  restructure, type it or add a test instead.
+- Do not add narrative comments or commented-out code.
+- Keep comments only for tool directives, licence notices, generated-file
+  markers and externally consumed API documentation. Applied Prisma migrations
+  are immutable: never edit their comments.
+
 ## Development
 
 - **Package manager:** pnpm 11.11.0
@@ -190,7 +199,13 @@ event can fill while the athlete is at the card form.
 
 A refund issued from the Stripe dashboard, or a card dispute, reaches the
 database through `/api/stripe/webhook` (#550), handled in
-`lib/payment-adjustments.ts`. Releasing an uncaptured hold also reports
+`lib/payment-adjustments.ts`. The webhook endpoint must be subscribed to
+`charge.refunded`, `charge.refund.updated`, `charge.dispute.created` and
+`charge.dispute.closed` as well as `payment_intent.succeeded` and
+`account.updated`, in **both** Stripe modes.
+The endpoint is configured by hand in the Dashboard, so adding an event type
+here means adding it there too.
+Releasing an uncaptured hold also reports
 `charge.refunded`; it is skipped because no money moved.
 
 - Each refund or dispute is one `PaymentAdjustment` row, keyed on the Stripe id,
@@ -205,6 +220,14 @@ database through `/api/stripe/webhook` (#550), handled in
   lifts.
 - Anything that lands after the payout is flagged `afterPayout` and emailed to
   admins: the money has to be recovered from the organiser by hand (terms 5.6).
+  `/admin/payouts` lists what each event still owes (`lib/organiser-recovery.ts`)
+  until an admin marks each amount recovered (`PaymentAdjustment.recoveredAt`).
+  Refunds Startline issues itself reverse the transfer, so they are not counted.
+- A refund can fail after Stripe accepted it (a closed card).
+  `charge.refund.updated` with `failed` sets `Registration.refundFailedAt` on the
+  entries carrying that refund id and emails admins (`lib/refund-failures.ts`).
+  The entry stays `REFUNDED`, is not retried automatically, and is listed under
+  Failed refunds on `/admin/payouts` until an admin resolves it with a note.
 
 ## Uploads
 
@@ -568,7 +591,20 @@ One menu for the whole account, `components/settings/SettingsModal.tsx`, mounted
   organisation; they transfer ownership or delete it. An organisation can only
   be deleted while it has never taken an entry (`lib/account-deletion.ts`).
 - Athletes can turn off "new event from an organiser you follow"
-  (`User.notifyFollowedOrganiserEvents`). Entry emails are always sent.
+  (`User.notifyFollowedOrganiserEvents`) and review reminders
+  (`User.notifyReviewReminders`). Entry emails are always sent.
+
+### Review reminders
+
+The morning after an event finishes (09:00 in the event's timezone), the
+lifecycle sweep asks each athlete who raced it to review the organiser, once,
+by email and feed notice (`lib/review-reminders.ts`). "Who raced it" is the
+own-entry rule from `lib/own-entry.ts`, the same one the review route checks
+(`lib/review-eligibility.ts`): a teammate entered by email is asked and can
+review, the buyer of their place is not. Each athlete is claimed by stamping
+`Registration.reviewReminderSentAt` conditionally; `Event.reviewRemindersSentAt`
+only marks the event as done. Links go to `/organisers/<id>?review=<eventId>`
+(`reviewFormPath`), which opens the form, or sign-in first.
 - Section fetches must ignore a reply that arrives after cleanup: in development the effect runs twice, and the late reply overwrites what was typed or toggled.
 
 ## Editing events
@@ -605,7 +641,10 @@ Settings → Refunds (`OrganisationRefundsSection`, owner only) holds
 with `Event.refundFollowsOrg` true. The listing editor's refund card shows the
 organisation's policy and can set one for that event alone
 (`refundFollowsOrg: false`, a preset plus notes); "Use my organisation's
-policy" switches it back. Whenever an event's tiers change, by either route,
+policy" switches it back. Organiser and admin edits resolve the policy through
+`resolveEventRefundPolicy`, and both create routes through
+`newEventRefundPolicy` (`lib/organisation-refund-policy.ts`), so an admin follows
+the same rules. Whenever an event's tiers change, by any route,
 the tiers each existing entry was sold under are frozen first into
 `Registration.soldRefundTiers` (`freezeEventRefundTiers`,
 `saveOrganisationRefundPolicy`), so a change, stricter or not, only reaches
@@ -756,9 +795,11 @@ mobile bypass header.
   - The scheme must be in both Cognito app clients' callback and logout URLs
     (`startline-infra`) and in the app's manifest and `Info.plist`.
 - **App links.** `/.well-known/apple-app-site-association` and
-  `/.well-known/assetlinks.json` answer 404 until `APPLE_TEAM_ID` and
-  `ANDROID_CERT_SHA256` in `lib/mobile-app.ts` are filled in. They are on the
-  waitlist gate's allow-list because the OS fetches them from the apex.
+  `/.well-known/assetlinks.json` answer 404 until `APPLE_TEAM_ID` (build-time
+  env) and `ANDROID_CERT_SHA256` in `lib/mobile-app.ts` are filled in. The
+  paths in `APP_LINK_PATHS` must each have a native screen; organiser pages
+  stay on the web. Both files are on the waitlist gate's allow-list because
+  the OS fetches them from the apex and from `www`.
 - **Sign-out in the app is local.** It clears the tokens without visiting
   Cognito's logout page. The system browser keeps its own Cognito session, so
   the next Google sign-in may not ask which account to use.

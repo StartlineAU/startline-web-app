@@ -18,8 +18,6 @@ async function apexId(): Promise<string> {
   return org!.id;
 }
 
-// Jade is invited to Apex here; undo it so the next run and other specs see
-// the seeded roster.
 async function cleanUp() {
   const organiserId = await apexId();
   await prisma.organiserInvite.deleteMany({ where: { organiserId, email: { in: [INVITEE, NOBODY] } } });
@@ -42,8 +40,6 @@ test.describe("organiser members", () => {
 
     await expect(page.getByRole("heading", { name: /members/i })).toBeVisible();
     await expect(page.getByText("sarah.mitchell@startline.test")).toBeVisible();
-    // Scoped to main: the sidebar renders its own "Owner" badge, so an unscoped
-    // locator is a strict-mode violation the moment the nav finishes rendering.
     await expect(page.getByRole("main").getByText("Owner", { exact: true })).toBeVisible();
     await expect(page.getByText("tom.whitfield@startline.test")).toBeVisible();
     await expect(page.getByText("Manager", { exact: true }).first()).toBeVisible();
@@ -62,11 +58,9 @@ test.describe("organiser members", () => {
     const token = new URL(inviteUrl).searchParams.get("token");
     expect(token).toBeTruthy();
 
-    // Invited, not a member yet.
     const organiserId = await apexId();
     expect(await prisma.organiserMember.count({ where: { organiserId, user: { email: INVITEE } } })).toBe(0);
 
-    // Someone else holding the link cannot use it.
     const wrong = await fetch(`${BASE_URL}/api/organiser/invites/accept`, {
       method: "POST",
       headers: { Cookie: "__e2e_bypass=athlete", "Content-Type": "application/json" },
@@ -74,7 +68,6 @@ test.describe("organiser members", () => {
     });
     expect(wrong.status).toBe(403);
 
-    // The invited account accepts.
     const accepted = await fetch(`${BASE_URL}/api/organiser/invites/accept`, {
       method: "POST",
       headers: { Cookie: "__e2e_bypass=user", "Content-Type": "application/json" },

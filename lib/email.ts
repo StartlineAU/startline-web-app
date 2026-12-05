@@ -8,6 +8,7 @@ import { EventSubmittedForReviewEmail } from "@/emails/event-submitted-for-revie
 import { ReviewReportedEmail } from "@/emails/review-reported";
 import { TeamDetailsNeededEmail } from "@/emails/team-details-needed";
 import { FollowedOrganiserEventEmail } from "@/emails/followed-organiser-event";
+import { ReviewReminderEmail } from "@/emails/review-reminder";
 import { EventChangedEmail } from "@/emails/event-changed";
 import { EventAnnouncementEmail } from "@/emails/event-announcement";
 import { RemovedFromEventEmail } from "@/emails/removed-from-event";
@@ -17,6 +18,7 @@ import { RefundRequestEmail } from "@/emails/refund-request";
 import { RefundOverrideEmail } from "@/emails/refund-override";
 import { RefundDecisionEmail, type RefundDecisionOutcome } from "@/emails/refund-decision";
 import { EventCancelledEmail } from "@/emails/event-cancelled";
+import { EventCancelledByStartlineEmail } from "@/emails/event-cancelled-by-startline";
 import { AccountSecurityNoticeEmail } from "@/emails/account-security-notice";
 import { OrganiserInviteEmail } from "@/emails/organiser-invite";
 import { OrganiserClaimEmail } from "@/emails/organiser-claim";
@@ -27,10 +29,9 @@ import { formatEmailDate, formatEmailTime } from "@/lib/email-format";
 import { formatEventPlace } from "@/lib/event-place";
 import { adminUrl, organiserUrl } from "@/lib/portal-domains";
 import { reportCaught } from "@/lib/error-reporting";
+import { reviewFormPath } from "@/lib/review-helpers";
+import { activityEntryUrl } from "@/lib/activity-links";
 
-// Every email is a React Email template under emails/, rendered to HTML plus
-// a plain-text part. Templates escape whatever they are given, so nothing here
-// builds HTML by hand.
 
 const getResend = () => {
   if (!process.env.RESEND_API_KEY) return null;
@@ -53,13 +54,6 @@ const firstNameGreeting = (name?: string | null) => {
   return first ? `Hi ${first},` : "Hi,";
 };
 
-/**
- * Send one email, and throw if Resend did not accept it.
- *
- * The Resend SDK never throws: a 429, an outage or a refused address comes
- * back as `{ error }`. Checking it here means every caller's existing catch
- * sees the failure and reports it.
- */
 async function sendOne(to: string | string[], { subject, html, text }: BuiltEmail) {
   const resend = getResend();
   if (!resend) return;
@@ -69,18 +63,8 @@ async function sendOne(to: string | string[], { subject, html, text }: BuiltEmai
   }
 }
 
-/** Resend's batch endpoint takes at most this many messages per call. */
 const BATCH_LIMIT = 100;
 
-/**
- * Send a set of personalised emails with one Resend call per 100 messages.
- *
- * Fan-outs (followers, entrants, wave changes) used to send one request per
- * person. That held the organiser's request open for every send, and a burst
- * over Resend's per-second limit dropped the rest with a 429. A failed chunk is
- * logged and skipped so the next chunk still goes. Returns how many were
- * accepted.
- */
 export async function sendEmailBatch(
   messages: { to: string; email: BuiltEmail }[],
   what: string,
@@ -109,32 +93,25 @@ export async function sendEmailBatch(
   return sent;
 }
 
-// ── Registration Confirmation ─────────────────────────────────────────────────
 export interface RegistrationEmailData {
   eventId: string;
   eventName: string;
   eventSeries?: string;
-  /** `yyyy-mm-dd` as stored, or already formatted. */
   eventDate: string;
-  /** `HH:mm` as stored, or already formatted. */
   startTime: string;
   category: string;
-  /** Display-ready; see formatEventPlace. */
   location: string;
   bib?: string;
-  /** Team entry, display-ready: "Harbour Hustlers (team of 4)". */
   team?: string;
   registrationFee: string;
   serviceFee: string;
   total: string;
   userEmail: string;
   calendarUrl?: string | null;
-  /** The entry's "Add to my profile" link, when one could be signed. */
   claimUrl?: string | null;
-  /** The entry's "Request a refund" link, for a paid entry when one could be signed. */
   refundUrl?: string | null;
-  /** The change-of-mind policy the entry was sold under, as dated lines. */
   refundPolicyLines?: string[];
+  refundNotes?: { ticket: string | null; fee: string | null; total: string | null };
 }
 
 export async function buildRegistrationConfirmationEmail(data: RegistrationEmailData): Promise<BuiltEmail> {
@@ -148,12 +125,10 @@ export async function buildRegistrationConfirmationEmail(data: RegistrationEmail
   return { subject: `You're registered for ${data.eventName}`, ...rendered };
 }
 
-/** Where an entry's "Request a refund" link lands: the refund form, with that entry chosen. */
 export function entryRefundUrl(token: string, eventId: string, { siteUrl = SITE } = {}): string {
   return `${siteUrl}/refunds?event=${encodeURIComponent(eventId)}&t=${encodeURIComponent(token)}`;
 }
 
-/** Where an entry's "Add to my profile" link lands (#598). */
 export function entryClaimUrl(token: string, { siteUrl = SITE } = {}): string {
   return `${siteUrl}/race/claim?t=${encodeURIComponent(token)}`;
 }
@@ -163,9 +138,6 @@ export async function sendRegistrationConfirmationEmail(to: string, data: Regist
   await sendOne(to, await buildRegistrationConfirmationEmail(data));
 }
 
-// ── Event approved / rejected (organiser) ─────────────────────────────────────
-// `to` is every recipient on one message. They all belong to the same
-// organisation, so seeing each other's address is expected.
 export async function buildEventApprovedEmail(eventTitle: string, { siteUrl = SITE } = {}): Promise<BuiltEmail> {
   const rendered = await renderEmail(
     EventApprovedEmail({ eventTitle, dashboardUrl: organiserUrl("/organiser/dashboard", siteUrl) }),
@@ -178,7 +150,6 @@ export async function sendEventApprovedEmail(email: string | string[], eventTitl
   await sendOne(email, await buildEventApprovedEmail(eventTitle));
 }
 
-// ── Event finished (organisers, #561) ─────────────────────────────────────────
 export interface EventFinishedEmailData {
   eventId: string;
   eventTitle: string;
@@ -194,7 +165,6 @@ export async function buildEventFinishedEmail(
   const rendered = await renderEmail(
     EventFinishedEmail({
       ...data,
-      // A finished event's dashboard opens on results.
       dashboardUrl: organiserUrl(`/organiser/events/${encodeURIComponent(eventId)}/dashboard`, siteUrl),
     }),
   );
@@ -222,7 +192,6 @@ export async function sendEventRejectedEmail(email: string | string[], eventTitl
   await sendOne(email, await buildEventRejectedEmail(eventTitle, reason));
 }
 
-// ── Event submitted for review (admins) ───────────────────────────────────────
 export interface EventSubmittedForReviewEmailData {
   eventId: string;
   eventTitle: string;
@@ -231,7 +200,6 @@ export interface EventSubmittedForReviewEmailData {
   city?: string | null;
   state?: string | null;
   discipline?: string | null;
-  /** From approvalBlocker(): why approve will be unavailable, if it will be. */
   blocker?: string | null;
 }
 
@@ -240,8 +208,6 @@ interface AdminEmailOptions {
   siteUrl?: string;
 }
 
-// Staging shares the Resend key, so without the tag a test submission there
-// reads exactly like a real organiser waiting on prod.
 const stagingTag = (environment: string | undefined) => (environment === "staging" ? "[Staging] " : "");
 
 export async function buildEventSubmittedForReviewEmail(
@@ -265,11 +231,6 @@ export async function buildEventSubmittedForReviewEmail(
   return { subject: `${tag}New event to review: ${data.eventTitle}`, ...rendered };
 }
 
-/**
- * One email per admin rather than one to all of them, so each lands as a
- * personal notification. Resend's batch endpoint takes up to 100 per call and
- * keeps a burst of sends clear of its per-second rate limit.
- */
 export async function sendEventSubmittedForReviewEmails(
   recipients: string[],
   data: EventSubmittedForReviewEmailData,
@@ -293,7 +254,6 @@ async function sendToEachAdmin(recipients: string[], { subject, html, text }: Bu
   }
 }
 
-// ── Review reported (admins) ──────────────────────────────────────────────────
 export interface ReviewReportedEmailData {
   reviewTitle: string;
   reviewBody: string;
@@ -301,7 +261,6 @@ export interface ReviewReportedEmailData {
   organiserName: string;
   eventTitle?: string | null;
   reason: string;
-  /** Reports on this review so far, including this one. */
   reportCount: number;
 }
 
@@ -331,7 +290,6 @@ export async function sendReviewReportedEmails(recipients: string[], data: Revie
   await sendToEachAdmin(recipients, await buildReviewReportedEmail(data), "review report notification");
 }
 
-// ── Refund or dispute in Stripe (admins) ──────────────────────────────────────
 export interface PaymentAdjustmentEmailData {
   heading: string;
   tone: "success" | "info" | "danger" | "warning";
@@ -362,9 +320,9 @@ export async function sendPaymentAdjustmentEmails(recipients: string[], data: Pa
   await sendToEachAdmin(recipients, await buildPaymentAdjustmentEmail(data), "payment adjustment alert");
 }
 
-// ── Team details needed (buyer) ───────────────────────────────────────────────
 export interface TeamDetailsNeededEmailData {
   buyerName?: string | null;
+  eventId: string;
   eventTitle: string;
   eventDate?: string | null;
   teams: { name: string; size: number; missing: number }[];
@@ -381,7 +339,7 @@ export async function buildTeamDetailsNeededEmail(
       eventTitle: data.eventTitle,
       eventDate: formatEmailDate(data.eventDate),
       teams: data.teams,
-      activityUrl: `${siteUrl}/activity`,
+      activityUrl: activityEntryUrl(siteUrl, data.eventId, "team-details"),
       sentTo: to,
     }),
   );
@@ -393,7 +351,6 @@ export async function sendTeamDetailsNeededEmail(to: string, data: TeamDetailsNe
   await sendOne(to, await buildTeamDetailsNeededEmail(to, data));
 }
 
-// ── Followed organiser event live ─────────────────────────────────────────────
 export interface FollowedOrganiserEventEmailData {
   followerName?: string | null;
   organiserName: string;
@@ -432,11 +389,42 @@ export async function sendFollowedOrganiserEventEmails(
   return sendEmailBatch(messages, "followed organiser event emails");
 }
 
-// ── Event changed (athlete) ───────────────────────────────────────────────────
-// The organiser moved the date, time or venue, or changed the type of an event
-// this athlete had already entered. There is no automatic refund: anyone
-// affected is told to raise it through Support, where the organiser decides
-// and Startline issues the refund.
+export interface ReviewReminderEmailData {
+  athleteName?: string | null;
+  eventId: string;
+  eventTitle: string;
+  organiserId: string;
+  organiserName: string;
+}
+
+export async function buildReviewReminderEmail(
+  to: string,
+  data: ReviewReminderEmailData,
+  { siteUrl = SITE } = {},
+): Promise<BuiltEmail> {
+  const rendered = await renderEmail(
+    ReviewReminderEmail({
+      greeting: firstNameGreeting(data.athleteName),
+      eventTitle: data.eventTitle,
+      organiserName: data.organiserName,
+      reviewUrl: `${siteUrl}${reviewFormPath(data.organiserId, data.eventId)}`,
+      alertsUrl: `${siteUrl}/?settings=alerts`,
+      sentTo: to,
+    }),
+  );
+  return { subject: `How was ${data.eventTitle}? Review ${data.organiserName}`, ...rendered };
+}
+
+export async function sendReviewReminderEmails(
+  items: { to: string; data: ReviewReminderEmailData }[],
+) {
+  if (items.length === 0 || !getResend()) return 0;
+  const messages = await Promise.all(
+    items.map(async ({ to, data }) => ({ to, email: await buildReviewReminderEmail(to, data) })),
+  );
+  return sendEmailBatch(messages, "review reminder emails");
+}
+
 export interface EventChangeLine {
   label: string;
   from: string;
@@ -475,15 +463,11 @@ export async function sendEventChangedEmails(items: { to: string; data: EventCha
   return sendEmailBatch(messages, "event changed emails");
 }
 
-// ── Event announcement (athletes) ─────────────────────────────────────────────
-// The organiser posted an announcement for an event this athlete has entered.
-// It is also on their ticket in Activity, so the email links there.
 export interface EventAnnouncementEmailData {
   athleteName?: string | null;
   eventTitle: string;
   organiserName: string;
   announcementTitle: string;
-  /** Plain text, one line per paragraph or list item. */
   body: string;
 }
 
@@ -514,7 +498,6 @@ export async function sendEventAnnouncementEmails(
   return sendEmailBatch(messages, "event announcement");
 }
 
-// ── Organiser removed an athlete's entry (#571) ───────────────────────────────
 export interface RemovedFromEventEmailData {
   athleteName?: string | null;
   eventTitle: string;
@@ -524,7 +507,6 @@ export interface RemovedFromEventEmailData {
   refundCents: number;
   noRefund: boolean;
   blocked: boolean;
-  /** Set when the place on this team was given to someone else. */
   teamName?: string | null;
 }
 
@@ -555,9 +537,6 @@ export async function sendRemovedFromEventEmail(to: string, data: RemovedFromEve
   await sendOne(to, await buildRemovedFromEventEmail(data));
 }
 
-// ── Edit of a published event waiting for review (admins) ─────────────────────
-// An unverified organiser cannot change a live listing in place. Admins get
-// this while the approved version stays on sale.
 export interface EventEditPendingReviewEmailData {
   eventId: string;
   eventTitle: string;
@@ -590,7 +569,6 @@ export async function sendEventEditPendingReviewEmails(
   await sendToEachAdmin(recipients, await buildEventEditPendingReviewEmail(data), "event edit review notification");
 }
 
-// ── Edit decision (organiser) ─────────────────────────────────────────────────
 export interface EventEditDecisionEmailData {
   eventTitle: string;
   approved: boolean;
@@ -613,10 +591,6 @@ export async function sendEventEditDecisionEmail(to: string, data: EventEditDeci
   await sendOne(to, await buildEventEditDecisionEmail(data));
 }
 
-// ── Refund request (organiser and admins) ─────────────────────────────────────
-// The organiser decides on a refund ticket and Startline issues the refund
-// (#570). Admins are told too, so they can issue it or step in once the
-// organiser's window has passed. Nothing is issued from the form.
 export interface RefundRequestEmailData {
   ticketId: string;
   athleteName: string;
@@ -626,7 +600,6 @@ export interface RefundRequestEmailData {
   reason: string;
   eventUrl: string;
   audience: "organiser" | "admin";
-  /** When the organiser's window to respond closes. */
   respondBy: Date;
 }
 
@@ -653,21 +626,16 @@ export async function sendRefundRequestEmail(to: string, data: RefundRequestEmai
   await sendOne(to, await buildRefundRequestEmail(data));
 }
 
-// ── Refund request outcome (athlete) ──────────────────────────────────────────
-// Where the athlete's own refund request has got to (#492). Always sent: the
-// athlete asked, so they hear back whatever the organisation's settings.
 export interface RefundDecisionEmailData {
   outcome: RefundDecisionOutcome;
   athleteName?: string | null;
   eventTitle: string;
   organiserName: string;
-  /** The refund issued, or the policy quote on a request. Null to leave it out. */
   amountCents: number | null;
   full: boolean;
   reasonLabel?: string | null;
   note?: string | null;
   respondBy?: string | null;
-  /** Who decided: the organiser (default) or Startline. */
   decidedBy?: "organiser" | "startline";
   ticketId: string;
 }
@@ -697,7 +665,6 @@ export async function buildRefundDecisionEmail(
       decidedBy: data.decidedBy ?? "organiser",
       ticketRef: data.ticketId.slice(0, 8),
       activityUrl: `${siteUrl}/activity`,
-      // "Need help from Startline?" is a question, not a new refund request.
       supportUrl: `${siteUrl}/contact`,
     }),
   );
@@ -709,9 +676,6 @@ export async function sendRefundDecisionEmail(to: string, data: RefundDecisionEm
   await sendOne(to, await buildRefundDecisionEmail(data));
 }
 
-// ── Refund override (organiser) ───────────────────────────────────────────────
-// Startline decided a refund ticket over the organisation's head. Always sent:
-// an override is the exception the organisation must hear about.
 export interface RefundOverrideEmailData {
   athleteName: string;
   eventTitle: string;
@@ -733,16 +697,13 @@ export async function sendRefundOverrideEmails(to: string[], data: RefundOverrid
   return sendEmailBatch(to.map((addr) => ({ to: addr, email })), "refund override");
 }
 
-// ── Event cancelled (athletes) ────────────────────────────────────────────────
-// The event is off. Says how much is coming back so the athlete can check it
-// against what they paid: everything, booking fee included.
 export interface EventCancelledEmailData {
   eventId: string;
   eventTitle: string;
   eventDate: string | null;
-  /** Cents being returned to this athlete. 0 for a free entry. */
   refundCents: number;
   reason: string | null;
+  cancelledBy?: "organiser" | "admin";
 }
 
 export async function buildEventCancelledEmail(data: EventCancelledEmailData): Promise<BuiltEmail> {
@@ -752,8 +713,7 @@ export async function buildEventCancelledEmail(data: EventCancelledEmailData): P
       eventDate: formatEmailDate(data.eventDate),
       refundAmount: data.refundCents > 0 ? `$${(data.refundCents / 100).toFixed(2)}` : null,
       reason: data.reason,
-      // The event page, not Activity: it says the event is cancelled and that
-      // everyone is refunded in full, and it reads the same signed out (#596).
+      reasonFrom: data.cancelledBy === "admin" ? "Startline" : "the organiser",
       eventUrl: `${SITE}/events/${encodeURIComponent(data.eventId)}`,
     }),
   );
@@ -769,11 +729,46 @@ export async function sendEventCancelledEmails(
   return sendEmailBatch(messages, "event cancelled");
 }
 
-// ── Paid entry not confirmed (#569) ──────────────────────────────────────────
-// The athlete paid, but the order could not become entries: the event filled,
-// closed or changed while they were at the card form. Usually the card was only
-// authorised and the hold is released; an older or already-captured payment is
-// refunded instead.
+export interface EventCancelledByStartlineEmailData {
+  eventId: string;
+  eventTitle: string;
+  eventDate: string | null;
+  reason: string | null;
+  effect: string;
+  paidEntries: number;
+  refundCents: number;
+  releasedEntries: number;
+}
+
+export async function buildEventCancelledByStartlineEmail(
+  data: EventCancelledByStartlineEmailData,
+  { siteUrl = SITE } = {},
+): Promise<BuiltEmail> {
+  const rendered = await renderEmail(
+    EventCancelledByStartlineEmail({
+      eventTitle: data.eventTitle,
+      eventDate: formatEmailDate(data.eventDate),
+      reason: data.reason,
+      effect: data.effect,
+      refunds: data.paidEntries > 0
+        ? `${data.paidEntries} paid ${data.paidEntries === 1 ? "entry" : "entries"}, $${(data.refundCents / 100).toFixed(2)} in all`
+        : null,
+      released: data.releasedEntries,
+      eventUrl: organiserUrl(`/organiser/events/${encodeURIComponent(data.eventId)}`, siteUrl),
+      supportEmail: SUPPORT_EMAIL,
+    }),
+  );
+  return { subject: `Startline cancelled your event "${data.eventTitle}"`, ...rendered };
+}
+
+export async function sendEventCancelledByStartlineEmail(
+  to: string[],
+  data: EventCancelledByStartlineEmailData,
+): Promise<void> {
+  if (to.length === 0 || !getResend()) return;
+  await sendOne(to, await buildEventCancelledByStartlineEmail(data));
+}
+
 export interface EntryNotConfirmedEmailData {
   athleteName?: string | null;
   eventId: string;
@@ -809,10 +804,6 @@ export async function sendEntryNotConfirmedEmail(to: string, data: EntryNotConfi
   await sendOne(to, await buildEntryNotConfirmedEmail(data));
 }
 
-// ── Account security notice ──────────────────────────────────────────────────
-// Something that controls access to the account changed. Sent so that a change
-// made with a stolen session reaches the owner. Never throws: the change has
-// already happened and must not be reported as failed over an email.
 export async function buildAccountSecurityNoticeEmail(change: string): Promise<BuiltEmail> {
   const rendered = await renderEmail(AccountSecurityNoticeEmail({ change, supportEmail: SUPPORT_EMAIL }));
   return { subject: "A security change was made to your Startline account", ...rendered };
@@ -828,7 +819,6 @@ export async function sendAccountSecurityNotice(to: string | null | undefined, c
   }
 }
 
-// ── Organiser invitation ─────────────────────────────────────────────────────
 export interface OrganiserInviteEmailData {
   organisationName: string;
   inviteUrl: string;
@@ -845,8 +835,6 @@ export async function sendOrganiserInviteEmail(to: string, data: OrganiserInvite
   await sendOne(to, await buildOrganiserInviteEmail(data));
 }
 
-// ── Organiser claim invitation ───────────────────────────────────────────────
-// An admin set the organisation up; this invites the organiser to own it.
 export async function buildOrganiserClaimEmail(data: OrganiserInviteEmailData): Promise<BuiltEmail> {
   const rendered = await renderEmail(OrganiserClaimEmail(data));
   return { subject: `Claim ${data.organisationName} on Startline`, ...rendered };

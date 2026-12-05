@@ -1,11 +1,6 @@
 import type Stripe from "stripe";
 import type { CompactParticipant } from "@/lib/registration-form";
 
-/**
- * Parse participant data written into PaymentIntent metadata by the checkout
- * route. Supports the modern multi-participant format (participantCount +
- * participant0..N) and the legacy single-ticket fields.
- */
 export function parseParticipantsFromMetadata(meta: Stripe.Metadata): CompactParticipant[] {
   const participantCount = parseInt(meta.participantCount ?? "0", 10);
   if (participantCount > 0) {
@@ -33,7 +28,6 @@ export function parseParticipantsFromMetadata(meta: Stripe.Metadata): CompactPar
   return [];
 }
 
-/** Team names written by the checkout route, indexed by each participant's `tm`. */
 export function parseTeamNamesFromMetadata(meta: Stripe.Metadata): string[] {
   if (!meta.teams) return [];
   try {
@@ -44,24 +38,11 @@ export function parseTeamNamesFromMetadata(meta: Stripe.Metadata): string[] {
   }
 }
 
-/** Stripe's own limits. Asserted before the PaymentIntent call, not discovered from a 400. */
 export const STRIPE_METADATA_MAX_KEYS = 50;
 export const STRIPE_METADATA_MAX_VALUE_CHARS = 500;
 
-/**
- * Refuse to call Stripe with metadata it will reject. Throwing here fails the
- * checkout request cleanly; discovering it from Stripe would mean an athlete
- * watching a card form die for no stated reason.
- */
-/**
- * PaymentIntent metadata written by a checkout that sends the buyer's "Me"
- * ticket carries this key, even when the buyer marked none. An intent without
- * it was created before #592 deployed and paid after.
- */
 export const SELF_FLAGS_METADATA_KEY = "selfFlags";
 
-// Keys added to the PaymentIntent after checkout creates it: termsAcceptedAt,
-// written by /api/checkout/accept-terms.
 const METADATA_KEYS_ADDED_LATER = 1;
 
 export function assertMetadataBudget(meta: Record<string, string>): void {

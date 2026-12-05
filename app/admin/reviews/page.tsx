@@ -25,9 +25,7 @@ interface ReviewRow {
   isPublished: boolean;
   createdAt: string;
   organiser: { id: string; orgName: string | null; email: string };
-  /** Reports on this review, capped to a preview on the Reported tab and empty elsewhere. */
   reports: { id: string; reason: string | null; createdAt: string }[];
-  /** The true total, so the badge is right on every tab. */
   reportCount: number;
 }
 
@@ -152,7 +150,6 @@ function ReviewCard({
           )}
         </div>
 
-        {/* Actions */}
         <div className="flex flex-wrap justify-end items-center gap-1.5 shrink-0">
           {review.reportCount > 0 && (
             <button
@@ -225,7 +222,6 @@ function AdminReviewsContent() {
   };
 
   const handleChanged = (updated: ReviewRow) => {
-    // Swap the row in, then drop it if it no longer belongs on this tab.
     const belongs = (r: ReviewRow) =>
       activeFilter === "reported"  ? r.reportCount > 0
       : activeFilter === "published" ? r.isPublished
@@ -264,7 +260,6 @@ function AdminReviewsContent() {
             </button>
           </div>
 
-          {/* Tabs */}
           <div className="flex gap-1 mb-6 border-b border-dark-lighter">
             {TABS.map(({ filter, label }) => (
               <button

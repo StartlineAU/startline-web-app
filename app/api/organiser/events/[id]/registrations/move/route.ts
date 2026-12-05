@@ -9,13 +9,9 @@ import { RACE_FEATURES_SELECT, organiserSeesWaves } from "@/lib/race-features";
 
 const moveBodySchema = z.object({
   registrationIds: z.array(z.string().min(1).max(255)).min(1),
-  /** Destination wave id, or null to move athletes out of any wave. */
   destWaveId: z.string().max(255).nullable().optional(),
 });
 
-// POST — move a set of athletes into one start wave (or out, with destWaveId null)
-// in a single transaction. Exceeding the destination's capacity warns but never
-// blocks: organisers do this under time pressure and sometimes must overfill.
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -46,7 +42,6 @@ export async function POST(
   const ids = parsedBody.data.registrationIds.filter(Boolean);
   const destWaveId = parsedBody.data.destWaveId ?? null;
 
-  // Resolve the destination wave (label + capacity), scoped to this event.
   let destLabel: string | null = null;
   let destCapacity: number | null = null;
   if (destWaveId !== null) {
@@ -61,14 +56,12 @@ export async function POST(
     destCapacity = wave.capacity;
   }
 
-  // Only touch registrations that actually belong to this event.
   const owned = await prisma.registration.findMany({
     where: { id: { in: ids }, eventId: id },
     select: { id: true },
   });
   const requestedIds = owned.map((r) => r.id);
   const unmatched = ids.filter((rid) => !requestedIds.includes(rid));
-  // A team starts together: moving one member moves the whole team.
   const teammates = await teammatesOf(id, requestedIds);
   const ownedIds = [...new Set(requestedIds.flatMap((rid) => teammates.get(rid) ?? [rid]))];
 
@@ -83,8 +76,6 @@ export async function POST(
     moved = res.count;
   }
 
-  // Recompute the destination's occupancy from the source of truth so the
-  // over-capacity signal matches every other capacity consumer.
   let assigned = 0;
   let overCapacity = false;
   if (destWaveId !== null) {

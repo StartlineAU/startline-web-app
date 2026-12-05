@@ -5,18 +5,12 @@ import { ensureDatabaseUrl } from "./helpers";
 import { signEntryClaim } from "../lib/entry-claim-token";
 
 ensureDatabaseUrl();
-// The dev server signs links with this value too (playwright.config.ts, ci.yml).
 process.env.ENTRY_CLAIM_SECRET ||= "e2e-entry-claim-secret";
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
-// #592: every entry in an order carries the buyer's account, so an athlete who
-// bought several tickets saw the event once per ticket on their profile. The
-// profile now lists the buyer's own ticket. #598: anyone else entered in the
-// order adds the race to their own profile themselves, from Activity or from
-// the link in their confirmation email. Nobody can put it there for them.
 const EVENT_ID = "e2e-profile-race-history";
 const TITLE = "Profile History Multi Ticket";
 const TEAM_EVENT_ID = "e2e-profile-race-history-team";
@@ -24,8 +18,6 @@ const TEAM_TITLE = "Profile History Team Ticket";
 const LINK_EVENT_ID = "e2e-profile-race-history-link";
 const LINK_TITLE = "Profile History Claim Link";
 
-// The "teammate" bypass identity. Its row is this spec's own, because one test
-// changes its email, which a shared seed user must never have.
 const TEAMMATE_SUB = "dev-bypass-teammate-test";
 const TEAMMATE_EMAIL = "teammate.test@startline.test";
 
@@ -60,7 +52,6 @@ async function historyFor(page: Page, eventId: string) {
   return (history.registrations as { id: string; event: { id: string } }[]).filter((r) => r.event.id === eventId);
 }
 
-/** What Activity says about each of this account's entries in one event. */
 async function activityFor(page: Page, eventId: string) {
   const res = await page.request.get("/api/user/registrations");
   expect(res.ok()).toBeTruthy();
@@ -129,7 +120,6 @@ test.describe("profile race history with several tickets in one order (#592)", (
   });
 
   test("the buyer sees the event once, and a friend adds it to their own profile", async ({ page }) => {
-    // Harper buys three tickets: her own, her child's on her address, and Jade's.
     await signInAs(page, "athlete");
     const order = await page.request.post("/api/registrations/free", {
       data: {
@@ -146,13 +136,10 @@ test.describe("profile race history with several tickets in one order (#592)", (
     expect(order.status(), await order.text()).toBe(200);
     expect((await order.json()).participantCount).toBe(3);
 
-    // One card for the buyer, not one per ticket she paid for.
     expect(await historyFor(page, EVENT_ID)).toHaveLength(1);
     await page.goto("/profile");
     await expect(page.getByText(TITLE, { exact: true })).toHaveCount(1);
 
-    // Jade was entered by someone else. It is not on her profile until she
-    // says it is hers: Activity offers it.
     await signInAs(page, "user");
     expect(await historyFor(page, EVENT_ID)).toHaveLength(0);
     const [offered] = await activityFor(page, EVENT_ID);
@@ -164,13 +151,11 @@ test.describe("profile race history with several tickets in one order (#592)", (
     await expect(offer).toHaveCount(0);
     expect(await historyFor(page, EVENT_ID)).toHaveLength(1);
 
-    // The buyer is never offered the tickets she bought for other people.
     await signInAs(page, "athlete");
     expect((await activityFor(page, EVENT_ID)).some((r) => r.canAddToProfile)).toBe(false);
   });
 
   test("a team member named later keeps the race after changing their email", async ({ page }) => {
-    // Harper buys a pair and leaves her teammate's place for later.
     await signInAs(page, "athlete");
     const order = await page.request.post("/api/registrations/free", {
       data: {
@@ -196,8 +181,6 @@ test.describe("profile race history with several tickets in one order (#592)", (
     expect(named.status(), await named.text()).toBe(200);
     expect(await historyFor(page, TEAM_EVENT_ID)).toHaveLength(1);
 
-    // The teammate is offered the race; nothing lands on their profile until
-    // they add it.
     await signInAs(page, "teammate");
     expect(await historyFor(page, TEAM_EVENT_ID)).toHaveLength(0);
     const [offered] = await activityFor(page, TEAM_EVENT_ID);
@@ -206,13 +189,11 @@ test.describe("profile race history with several tickets in one order (#592)", (
     expect(added.status(), await added.text()).toBe(200);
     expect(await historyFor(page, TEAM_EVENT_ID)).toHaveLength(1);
 
-    // Their address changes; the race stays on their profile.
     await prisma.user.update({ where: { cognitoSub: TEAMMATE_SUB }, data: { email: "teammate.moved@startline.test" } });
     expect(await historyFor(page, TEAM_EVENT_ID)).toHaveLength(1);
   });
 
   test("the confirmation email's link adds a race entered under another address", async ({ page }) => {
-    // Harper enters a friend under an address that has no Startline account.
     await signInAs(page, "athlete");
     const order = await page.request.post("/api/registrations/free", {
       data: {
@@ -234,11 +215,9 @@ test.describe("profile race history with several tickets in one order (#592)", (
     expect(token).not.toBeNull();
     const link = `/race/claim?t=${encodeURIComponent(token as string)}`;
 
-    // Casey signs in to Startline with another address (the teammate account).
     await signInAs(page, "teammate");
     expect(await historyFor(page, LINK_EVENT_ID)).toHaveLength(0);
 
-    // Opening the link adds nothing: mail scanners open links too.
     await page.goto(link);
     await expect(page.getByTestId("claim-summary")).toContainText(LINK_TITLE);
     expect(await historyFor(page, LINK_EVENT_ID)).toHaveLength(0);
@@ -247,16 +226,13 @@ test.describe("profile race history with several tickets in one order (#592)", (
     await expect(page.getByRole("heading", { name: "On your profile" })).toBeVisible();
     expect(await historyFor(page, LINK_EVENT_ID)).toHaveLength(1);
 
-    // The same link cannot move it to another account.
     await signInAs(page, "user");
     const again = await page.request.post(`/api/user/registrations/${entry.id}/claim`, { data: { token } });
     expect(again.status()).toBe(409);
 
-    // A forged link is refused, and the page says so.
     await page.goto(`${link}x`);
     await expect(page.getByRole("heading", { name: /This link isn.t valid/ })).toBeVisible();
 
-    // The owner can take it off their profile again; nobody else can.
     await signInAs(page, "athlete");
     const [buyersOwn] = await historyFor(page, LINK_EVENT_ID);
     await signInAs(page, "teammate");
@@ -273,7 +249,6 @@ test.describe("profile race history with several tickets in one order (#592)", (
     await page.goto("/events/seed-event-001/register");
     await page.getByRole("button", { name: /add one .* ticket/i }).first().click();
     await page.getByRole("button", { name: /^Continue/ }).click();
-    // The first ticket starts as the buyer's own, filled from their profile.
     await expect(page.locator("#p0-firstName")).toHaveValue("Harper", { timeout: 30000 });
     await expect(hint).toHaveCount(0);
 

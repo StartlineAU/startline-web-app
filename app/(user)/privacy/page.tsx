@@ -22,7 +22,6 @@ export const metadata: Metadata = {
   },
 };
 
-/** The services that handle personal information for us, and where. */
 const PROVIDERS: { name: string; does: string; where: string }[] = [
   { name: "Amazon Web Services", does: "Hosting, sign-in (Amazon Cognito), uploaded images, address and place search (Amazon Location Service), scheduled event updates and error logs", where: "Sydney, Australia" },
   { name: "Neon", does: "Our database", where: "Sydney, Australia" },
@@ -107,11 +106,12 @@ const SECTIONS: LegalSection[] = [
         </Clause>
         <Clause n="2.5" title="Organisations">
           <p>
-            The organisation’s name, contact name, email address, phone number, ABN, description,
-            images and refund policy, and who its owners and managers are. The organisation chooses
-            whether its contact name, email address and phone number are shown on its event pages
-            (name and email are shown unless it turns them off; phone is hidden unless it turns it
-            on). We keep a history of the changes made to each event once it has been submitted,
+            The organisation’s name, contact name, email address, phone number, Instagram account,
+            ABN, description, images and refund policy, and who its owners and managers are. The
+            organisation chooses whether its contact name, email address and phone number are shown
+            on its event pages (name and email are shown unless it turns them off; phone is hidden
+            unless it turns it on). An Instagram account, if it adds one, is always shown on its
+            event pages and profile. We keep a history of the changes made to each event once it has been submitted,
             including the email address of the person who made each change. To take paid entries we also collect the
             legal name and date of birth of the person responsible, which we need for identity
             checks and for tax reporting to the Australian Taxation Office under the Sharing Economy
@@ -185,6 +185,7 @@ const SECTIONS: LegalSection[] = [
           <li>give organisers what they need to run their events (see 4.1);</li>
           <li>send emails you need, such as entry confirmations, verification codes, changes to an event you have entered, cancellations, refund updates and event approvals;</li>
           <li>tell you when an organiser you follow publishes an event, unless you turn that off;</li>
+          <li>ask you, once, the morning after an event you entered, to review its organiser, unless you turn that off;</li>
           <li>show your public profile, reviews and results;</li>
           <li>review new organisations and their events before they are published;</li>
           <li>meet our tax reporting and other legal obligations;</li>
@@ -372,7 +373,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <Bullets>
         <li>Make your profile private in Settings.</li>
-        <li>Turn off emails about new events from organisers you follow in Settings. Emails about your own entries are always sent.</li>
+        <li>Turn off emails about new events from organisers you follow, and review reminders after your events, in Settings under Alerts. Emails about your own entries are always sent.</li>
         <li>Unsubscribe from marketing emails using the link in any of them, or leave the waitlist by emailing us.</li>
         <li>Connect or disconnect Google and Apple sign-in in Settings, under Login &amp; security.</li>
         <li>Manage cookies in Settings, under Privacy.</li>

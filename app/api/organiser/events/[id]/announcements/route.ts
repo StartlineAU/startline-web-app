@@ -12,7 +12,6 @@ const announcementSchema = z.object({
   body: z.string().min(1).max(10000),
 });
 
-// GET /api/organiser/events/[id]/announcements
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -45,7 +44,6 @@ export async function GET(
   }
 }
 
-// POST /api/organiser/events/[id]/announcements
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -95,13 +93,11 @@ export async function POST(
       select: { id: true, title: true, body: true, createdAt: true },
     });
 
-    // Everyone with a confirmed entry is emailed the announcement as well. A
-    // mail failure is logged inside the helper: the announcement is already
-    // saved and must still appear on every ticket.
     const organiserName =
       event.organiser.orgName || event.organiser.contactName || event.organiser.email;
     const emailed = await notifyEventAnnouncement({
       eventId:           id,
+      announcementId:    announcement.id,
       eventTitle:        event.title,
       organiserName,
       announcementTitle: announcement.title,
@@ -113,5 +109,3 @@ export async function POST(
     return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
   }
 }
-
-// DELETE /api/organiser/events/[id]/announcements/[announcementId] — handled separately

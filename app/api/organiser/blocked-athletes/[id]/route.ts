@@ -3,9 +3,6 @@ import prisma from "@/lib/prisma";
 import { requireOrganiser } from "@/lib/organiser-api-auth";
 import { idParams } from "@/lib/schemas";
 
-// DELETE /api/organiser/blocked-athletes/[id]
-// Lift a block. Owner only. The person can enter the organisation's events
-// again; entries removed earlier stay removed.
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

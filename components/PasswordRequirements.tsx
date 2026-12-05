@@ -5,21 +5,10 @@ import { checkPassword } from "@/lib/password-policy";
 
 interface PasswordRequirementsProps {
   password: string;
-  /**
-   * Show the checklist even before the user types. Callers pass the field's
-   * focus state so the rules appear the moment the field is focused rather than
-   * after a failed submit.
-   */
   visible?: boolean;
   className?: string;
 }
 
-/**
- * Live password rule checklist.
- *
- * Every rule is listed up front and ticks green as it is satisfied, so the
- * requirements are never discovered one failed submit at a time (issue #286).
- */
 export default function PasswordRequirements({
   password,
   visible = true,

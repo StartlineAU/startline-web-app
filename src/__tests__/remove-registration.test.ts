@@ -59,7 +59,6 @@ import { removeRegistration, RemovalError } from "@/lib/remove-registration";
 import { RefundError } from "@/lib/issue-entry-refund";
 import { SwapError } from "@/lib/team-swap";
 
-// $100 ticket with a $5.40 booking fee the athlete paid on top.
 const PAID_ENTRY = {
   id: "reg-1",
   status: "CONFIRMED",
@@ -183,7 +182,6 @@ describe("removeRegistration — paid entry", () => {
       extraData: { bibNumber: null, startWaveId: null, startWaveLabel: null },
       notify: false,
     });
-    // The refund wrote the status; nothing writes it twice.
     expect(mocks.registrationUpdateMany).not.toHaveBeenCalled();
     expect(mocks.removalCreate.mock.calls[0][0].data).toMatchObject({
       refund: "FULL", refundCents: 10540, stripeRefundId: "re_1",
@@ -321,7 +319,6 @@ describe("removeRegistration — remove and replace a team member", () => {
 
     expect(result).toEqual({ refund: "REPLACED", refundCents: 0, blocked: false, warning: null, replacedBy: "Ash Kerr" });
     expect(mocks.issueEntryRefund).not.toHaveBeenCalled();
-    // The place is never emptied: the swap writes the row, not a REMOVED status.
     expect(mocks.registrationUpdateMany).not.toHaveBeenCalled();
     expect(mocks.lock).toHaveBeenCalledWith(expect.anything(), "evt-1");
     expect(mocks.applySwap.mock.calls[0][1]).toEqual({

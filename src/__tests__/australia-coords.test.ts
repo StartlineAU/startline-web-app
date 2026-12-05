@@ -16,9 +16,9 @@ describe("CITY_COORDS", () => {
   it("each city has lat/lng coordinates", () => {
     for (const coords of Object.values(CITY_COORDS)) {
       expect(coords).toHaveLength(2);
-      expect(coords[0]).toBeGreaterThanOrEqual(-44); // lat range
+      expect(coords[0]).toBeGreaterThanOrEqual(-44);
       expect(coords[0]).toBeLessThanOrEqual(-10);
-      expect(coords[1]).toBeGreaterThanOrEqual(113); // lng range
+      expect(coords[1]).toBeGreaterThanOrEqual(113);
       expect(coords[1]).toBeLessThanOrEqual(154);
     }
   });
@@ -71,7 +71,6 @@ describe("getEventCoords", () => {
 
   it("returns correct coordinates for London (placeholder)", () => {
     const [lat, lng] = getEventCoords("London", "nsw");
-    // London not in CITY_COORDS, falls back to NSW center
     expect(lat).toBeCloseTo(-33.0, 0);
     expect(lng).toBeCloseTo(147.0, 0);
   });

@@ -1,10 +1,3 @@
-/**
- * Shared Stripe TEST-mode guards for the validation scripts.
- *
- * Every script that touches Stripe must refuse to run against a live key and
- * fail fast when the key or webhook secret is missing, so nothing ever hits
- * production with test tooling (or vice versa).
- */
 import Stripe from "stripe";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";

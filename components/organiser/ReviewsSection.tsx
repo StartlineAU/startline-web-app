@@ -11,6 +11,7 @@ import { useAuthContext } from "@/context/AuthContext";
 import {
   REVIEW_REPORT_DETAILS_MAX,
   REVIEW_REPORT_REASONS,
+  REVIEW_EVENT_PARAM,
   reviewEventKey,
   topRatedEventsFromReviews,
   type ReviewReportReason,
@@ -19,7 +20,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface Review {
   id: string;
@@ -42,7 +42,6 @@ export type ReviewEventOption = {
   eventDate: string;
 };
 
-// ─── Star helpers ─────────────────────────────────────────────────────────────
 
 function Stars({ rating, size = "sm" }: { rating: number; size?: "sm" | "md" | "lg" }) {
   const sz = size === "lg" ? "w-5 h-5" : size === "md" ? "w-4 h-4" : "w-3.5 h-3.5";
@@ -105,15 +104,12 @@ function timeAgo(dateStr: string): string {
   return `${Math.floor(days / 365)}y ago`;
 }
 
-// ─── Review card ──────────────────────────────────────────────────────────────
 
 function ReviewCard({ r, onEdit, onReport, reported, own }: {
   r: Review;
-  /** Set only when the viewer may edit this card (their own review, edits allowed). */
   onEdit?: () => void;
   onReport: () => void;
   reported: boolean;
-  /** The viewer wrote this review: Edit is offered, Report never is. */
   own: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -231,18 +227,17 @@ function ReviewCard({ r, onEdit, onReport, reported, own }: {
   );
 }
 
-// ─── Write review modal ───────────────────────────────────────────────────────
 
 interface ModalProps {
   organiserId: string;
   events: ReviewEventOption[];
   onClose: () => void;
   onSuccess: (r: Review) => void;
-  /** When set, the modal edits this existing review (PATCH) instead of creating. */
   editReview?: Review | null;
+  initialEventId?: string | null;
 }
 
-function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview }: ModalProps) {
+function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview, initialEventId }: ModalProps) {
   const editing = Boolean(editReview);
   const [overall,  setOverall]  = useState(editReview?.overallRating ?? 0);
   const [comms,    setComms]    = useState(editReview?.atmosphereRating ?? 0);
@@ -250,7 +245,7 @@ function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview 
   const [exp,      setExp]      = useState(editReview?.experienceRating ?? 0);
   const [title,    setTitle]    = useState(editReview?.title ?? "");
   const [body,     setBody]     = useState(editReview?.body ?? "");
-  const [eventId,  setEventId]  = useState(editReview?.eventId ?? "");
+  const [eventId,  setEventId]  = useState(editReview?.eventId ?? initialEventId ?? "");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [saving,   setSaving]   = useState(false);
   const [error,    setError]    = useState("");
@@ -317,7 +312,6 @@ function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview 
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div className="w-full max-w-lg bg-dark border border-dark-lighter rounded-2xl flex flex-col modal-in max-h-[90vh] overflow-y-auto">
 
-          {/* Header */}
           <div className="flex items-center justify-between px-6 py-5 border-b border-dark-lighter">
             <div>
               <h2 className="font-headline text-xl font-black italic tracking-tighter text-light">
@@ -339,7 +333,6 @@ function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview 
           ) : (
             <div className="px-6 py-6 space-y-5">
 
-              {/* Overall rating */}
               <div>
                 <div className="font-headline text-[11px] font-bold uppercase tracking-widest text-light mb-2">
                   Overall rating <span className="text-primary">*</span>
@@ -347,7 +340,6 @@ function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview 
                 <InteractiveStars value={overall} onChange={setOverall} />
               </div>
 
-              {/* Sub-ratings */}
               <div className="grid grid-cols-3 gap-4">
                 {([
                   { label: "Atmosphere", value: comms, onChange: setComms },
@@ -372,7 +364,6 @@ function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview 
                 ))}
               </div>
 
-              {/* Event attended */}
               <div>
                 <div className="font-headline text-[11px] font-bold uppercase tracking-widest text-light mb-1.5">
                   Event attended <span className="text-muted-dark font-normal">(optional)</span>
@@ -387,7 +378,6 @@ function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview 
                 />
               </div>
 
-              {/* Title */}
               <div>
                 <div className="font-headline text-[11px] font-bold uppercase tracking-widest text-light mb-1.5">
                   Review title <span className="text-primary">*</span>
@@ -401,7 +391,6 @@ function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview 
                 />
               </div>
 
-              {/* Body */}
               <div>
                 <div className="flex items-baseline justify-between mb-1.5">
                   <div className="font-headline text-[11px] font-bold uppercase tracking-widest text-light">
@@ -450,7 +439,6 @@ function WriteReviewModal({ organiserId, events, onClose, onSuccess, editReview 
   );
 }
 
-// ─── Report review modal ──────────────────────────────────────────────────────
 
 function ReportReviewModal({ review, onClose, onReported }: {
   review: Review;
@@ -480,7 +468,6 @@ function ReportReviewModal({ review, onClose, onReported }: {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason, details: details.trim() || undefined }),
       });
-      // Already reported counts as done: the team has it either way.
       if (res.ok || res.status === 409) {
         setDone(true);
         onReported(review.id);
@@ -609,7 +596,6 @@ function ReportReviewModal({ review, onClose, onReported }: {
   );
 }
 
-// ─── Main reviews section ─────────────────────────────────────────────────────
 
 interface Props {
   reviews: Review[];
@@ -617,8 +603,8 @@ interface Props {
   events: ReviewEventOption[];
   loading: boolean;
   onNewReview: (r: Review) => void;
-  /** Hide write-review CTAs (organiser portal twin). */
   readOnly?: boolean;
+  linkedEventId?: string | null;
 }
 
 export default function ReviewsSection({
@@ -628,6 +614,7 @@ export default function ReviewsSection({
   loading,
   onNewReview,
   readOnly = false,
+  linkedEventId: linkedEventIdProp = null,
 }: Props) {
   const { status } = useAuthContext();
   const [modalOpen, setModalOpen] = useState(false);
@@ -637,13 +624,16 @@ export default function ReviewsSection({
   const [reportTarget, setReportTarget] = useState<Review | null>(null);
   const [reportedIds, setReportedIds] = useState<Set<string>>(() => new Set());
   const [eventFilter, setEventFilter] = useState("");
-  // What the signed-out visitor was doing when sign-in interrupted them.
   const [afterSignIn, setAfterSignIn] = useState<{ kind: "write" } | { kind: "report"; review: Review }>({ kind: "write" });
+  const [ownReviewLoaded, setOwnReviewLoaded] = useState(false);
+  const [linkedEventId] = useState<string | null>(() =>
+    readOnly ? null : linkedEventIdProp?.trim() || null,
+  );
+  const [linkDone, setLinkDone] = useState(false);
+  const linkPending = linkedEventId != null && !linkDone;
+  const linkOpensForm = linkPending && status === "authenticated" && ownReviewLoaded;
+  const linkAsksSignIn = linkPending && status === "unauthenticated";
 
-  // Fetch the current user's own review so the "Write a review" CTA becomes
-  // "Edit", and so their own card never offers Report. Done in the organiser
-  // portal twin too, where editing is hidden: the owner still must not report
-  // their own review.
   useEffect(() => {
     if (status !== "authenticated") return;
     let cancelled = false;
@@ -652,9 +642,18 @@ export default function ReviewsSection({
       .then((data) => {
         if (!cancelled && data.review) setOwnReview(data.review as Review);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setOwnReviewLoaded(true); });
     return () => { cancelled = true; };
   }, [organiserId, status]);
+
+  useEffect(() => {
+    if (!linkOpensForm) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has(REVIEW_EVENT_PARAM)) return;
+    url.searchParams.delete(REVIEW_EVENT_PARAM);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, [linkOpensForm]);
 
   function openWriteReview() {
     if (readOnly) return;
@@ -668,9 +667,6 @@ export default function ReviewsSection({
   }
 
   function openReport(r: Review) {
-    // Only a known signed-out visitor is sent to sign in. While the session is
-    // still loading the form opens, and the API's 401 shows inside it, so a
-    // signed-in person clicking early is never asked to sign in again.
     if (status === "unauthenticated") {
       setAfterSignIn({ kind: "report", review: r });
       setSignInOpen(true);
@@ -712,9 +708,6 @@ export default function ReviewsSection({
 
   const topEvents = topRatedEventsFromReviews(reviews, 3);
 
-  // Filter by event, grouped with the same key the rating summary uses: the id
-  // when known, else the title. Two events can share a title, so grouping on
-  // the title alone would mix their reviews together.
   const eventFilterOptions = useMemo(() => {
     const counts = new Map<string, { title: string; count: number }>();
     for (const r of reviews) {
@@ -735,7 +728,6 @@ export default function ReviewsSection({
 
   return (
     <div id="reviews">
-      {/* Section header */}
       <div className="flex items-center justify-between mb-6">
         <div>
           <h2 className="font-headline text-2xl font-black italic tracking-tighter text-light">
@@ -778,8 +770,6 @@ export default function ReviewsSection({
           ))}
         </div>
       ) : reviews.length === 0 ? (
-        // Filled like the page's other empty states: on a scaled viewport the
-        // dashed hairline alone fades on whichever edge lands between pixels.
         <div className="py-12 text-center bg-dark border border-dashed border-dark-lighter rounded-xl">
           <div className="flex items-center justify-center gap-0.5 mb-3">
             {[1, 2, 3, 4, 5].map((i) => (
@@ -914,12 +904,13 @@ export default function ReviewsSection({
         </div>
       )}
 
-      {!readOnly && modalOpen && (
+      {!readOnly && (modalOpen || linkOpensForm) && (
         <WriteReviewModal
           organiserId={organiserId}
           events={events}
-          editReview={editReview}
-          onClose={() => { setModalOpen(false); setEditReview(null); }}
+          editReview={modalOpen ? editReview : ownReview}
+          initialEventId={linkedEventId}
+          onClose={() => { setModalOpen(false); setEditReview(null); setLinkDone(true); }}
           onSuccess={handleSuccess}
         />
       )}
@@ -934,15 +925,15 @@ export default function ReviewsSection({
 
       {!readOnly && (
         <SignInModal
-          isOpen={signInOpen}
-          onClose={() => setSignInOpen(false)}
+          isOpen={signInOpen || linkAsksSignIn}
+          onClose={() => { setSignInOpen(false); setLinkDone(true); }}
           onSuccess={() => {
             setSignInOpen(false);
-            if (afterSignIn.kind === "report") {
+            if (linkAsksSignIn) setLinkDone(true);
+            else if (afterSignIn.kind === "report") {
               setReportTarget(afterSignIn.review);
               return;
             }
-            // Re-fetch own review after sign-in (it may not be loaded yet).
             fetch(`/api/public/reviews/${organiserId}/mine`)
               .then((res) => (res.ok ? res.json() : { review: null }))
               .then((data) => { setOwnReview(data.review as Review | null); })

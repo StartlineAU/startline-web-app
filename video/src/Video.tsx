@@ -7,8 +7,6 @@ import { ReviewScene }     from './scenes/Review';
 import { GoLiveScene }     from './scenes/GoLive';
 import { CTAScene }        from './scenes/CTA';
 
-// Frames two adjacent scenes overlap — this is the motion-cut window.
-// During this window Scene A exits left while Scene B enters from right.
 export const OVERLAP = 18;
 
 interface SceneDef {
@@ -17,16 +15,15 @@ interface SceneDef {
 }
 
 export const SCENES: SceneDef[] = [
-  { Scene: IntroScene,      duration: 120 }, // 4.0 s
-  { Scene: StatsScene,      duration: 105 }, // 3.5 s
-  { Scene: DashboardScene,  duration: 135 }, // 4.5 s
-  { Scene: NewListingScene, duration: 135 }, // 4.5 s
-  { Scene: ReviewScene,     duration: 135 }, // 4.5 s
-  { Scene: GoLiveScene,     duration: 135 }, // 4.5 s
-  { Scene: CTAScene,        duration: 105 }, // 3.5 s
+  { Scene: IntroScene,      duration: 120 },
+  { Scene: StatsScene,      duration: 105 },
+  { Scene: DashboardScene,  duration: 135 },
+  { Scene: NewListingScene, duration: 135 },
+  { Scene: ReviewScene,     duration: 135 },
+  { Scene: GoLiveScene,     duration: 135 },
+  { Scene: CTAScene,        duration: 105 },
 ];
 
-// Stagger start times so each scene begins OVERLAP frames before the previous ends
 function buildStarts(scenes: SceneDef[], overlap: number): number[] {
   const starts: number[] = [];
   let t = 0;

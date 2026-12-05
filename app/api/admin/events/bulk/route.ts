@@ -37,8 +37,6 @@ export async function POST(req: NextRequest) {
     let blocked: { id: string; title: string; reason: string }[] = [];
 
     if (action === "delete") {
-      // Events that have taken entries are kept (see lib/event-deletion.ts);
-      // report them as blocked and delete the rest.
       const withEntries = await eventIdsWithEntries(ids);
       if (withEntries.size > 0) {
         const kept = await prisma.event.findMany({
@@ -52,12 +50,9 @@ export async function POST(req: NextRequest) {
         const result = await prisma.event.deleteMany({ where: { id: { in: deletable } } });
         affected = result.count;
       } catch (err) {
-        // An entry landed between the check and the delete. Nothing was
-        // deleted (one statement), so say so rather than reporting a failure.
         if (!isForeignKeyViolation(err)) throw err;
         return NextResponse.json({ error: EVENT_HAS_ENTRIES_ERROR, code: "HAS_ENTRIES" }, { status: 409 });
       }
-      // Deleted events must not fire their scheduled lifecycle transitions.
       await Promise.all(
         deletable.map((id) =>
           cancelEventSchedules(id).catch((err) =>
@@ -81,9 +76,6 @@ export async function POST(req: NextRequest) {
         const blockedIds = new Set(blocked.map((e) => e.id));
         const approvable = candidates.filter((e) => !blockedIds.has(e.id));
 
-        // The effective status may be IN_PROGRESS or ARCHIVED when an admin
-        // approves an old submission. Group by it so one update can still set
-        // the right state for each event.
         const byStatus = new Map<string, typeof approvable>();
         for (const candidate of approvable) {
           const status = effectiveEventStatus({

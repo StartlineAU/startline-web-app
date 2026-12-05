@@ -5,8 +5,6 @@ import { idParams } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/admin/organisers/[id]/members
-// Read-only member list for an organiser (admin portal).
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }

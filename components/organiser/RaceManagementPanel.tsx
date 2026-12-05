@@ -48,7 +48,6 @@ const STATUS_STYLE: Record<Registration["status"], string> = {
   REMOVED:          "bg-red-400/10 text-red-300 border-red-400/20",
 };
 
-/** Sentinel option in the division picker that reveals a "new division" field. */
 const ADD_DIVISION = "__add_division__";
 
 const STATUS_LABEL: Record<Registration["status"], string> = {
@@ -59,16 +58,13 @@ const STATUS_LABEL: Record<Registration["status"], string> = {
   REMOVED:          "Removed",
 };
 
-/** Race-day console: waves, results, refunds. Embedded on the event dashboard. */
 export default function RaceManagementPanel({
   eventId,
   finished = false,
   initialTab,
 }: {
   eventId: string;
-  /** The event has ended: open on results and drop the pre-race nudges. */
   finished?: boolean;
-  /** Which tab opens first. Defaults to After race once the event has finished. */
   initialTab?: "setup" | "results" | "refunds";
 }) {
   const id = eventId;
@@ -78,7 +74,6 @@ export default function RaceManagementPanel({
   const [editBib, setEditBib] = useState("");
   const [editStatus, setEditStatus] = useState<Registration["status"]>("CONFIRMED");
   const [editFinish, setEditFinish] = useState("");
-  // Team entries: rename the team, or swap the member being edited.
   const [editTeamName, setEditTeamName] = useState("");
   const [swapOpen, setSwapOpen] = useState(false);
   const [swap, setSwap] = useState({
@@ -87,7 +82,6 @@ export default function RaceManagementPanel({
   });
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState("");
-  // Remove from event (#571).
   const [removeReg, setRemoveReg] = useState<Registration | null>(null);
   const [removeMsg, setRemoveMsg] = useState("");
 
@@ -96,21 +90,17 @@ export default function RaceManagementPanel({
   const [assignSaving, setAssignSaving] = useState(false);
   const [assignMsg, setAssignMsg] = useState("");
   const [assignBibsOpen, setAssignBibsOpen] = useState(false);
-  // Bumped on each open so the dialog remounts with fresh inputs.
   const [assignBibsKey, setAssignBibsKey] = useState(0);
 
   const [editingResult, setEditingResult] = useState<Registration | null>(null);
   const [resultTime, setResultTime] = useState<RaceTimeParts>({ hours: 0, minutes: 0, seconds: 0 });
-  // Digits only: the ordinal ("st", "nd", "rd", "th") is added for the athlete.
   const [resultPlacement, setResultPlacement] = useState("");
-  // The athlete's division, or ADD_DIVISION while typing a new one in.
   const [resultDivision, setResultDivision] = useState("");
   const [newDivision, setNewDivision] = useState("");
   const [savingResult, setSavingResult] = useState(false);
   const [resultError, setResultError] = useState("");
 
 
-  // Splits the page into before-race setup (waves, bibs) and after-race results.
   const [activeTab, setActiveTab] = useState<"setup" | "results" | "refunds">(initialTab ?? (finished ? "results" : "setup"));
 
   const fetchRegistrations = useCallback(async (signal: AbortSignal) => {
@@ -128,18 +118,12 @@ export default function RaceManagementPanel({
     setData,
   } = useApiResource<PageData>(fetchRegistrations, { key: id });
 
-  // Optimistically move athletes between waves, rolling back if the server rejects.
-  // Organisers do this under time pressure on flaky venue wifi, so the UI must feel
-  // instant and recover cleanly on failure.
   const moveAthletes = useCallback(
     async (ids: string[], destWaveId: string | null) => {
       const destLabel = destWaveId
         ? data?.event.startWaves.find((w) => w.id === destWaveId)?.label ?? null
         : null;
       const snapshot = data;
-      // A team starts together, and the server moves every member still
-      // holding a place, so the board moves them all too rather than showing
-      // the team split until the next reload.
       const movingTeams = new Set(
         (data?.registrations ?? []).filter((r) => ids.includes(r.id) && r.team).map((r) => r.team!.id),
       );
@@ -175,7 +159,6 @@ export default function RaceManagementPanel({
     [data, id, setData],
   );
 
-  // Live preview of how the builder's waves would place confirmed athletes.
   const assignPreview = useMemo(() => {
     if (!data) return null;
     const candidates = data.registrations
@@ -206,7 +189,6 @@ export default function RaceManagementPanel({
     });
   };
 
-  // Lowest unused bib on the event; one obvious action, no guessing.
   const editNextBib = useMemo(() => {
     if (!data || !editReg || !organiserSeesBibs(data.event)) return null;
     return nextAvailableBib({
@@ -219,8 +201,6 @@ export default function RaceManagementPanel({
     if (!editReg || !data) return;
     const wavesOn = organiserSeesWaves(data.event);
     const bibsOn = organiserSeesBibs(data.event);
-    // A finish time we can't read would silently save as "unknown" and quietly
-    // drop the athlete out of pace-based wave sorting. Say so instead.
     if (editFinish.trim() && parseFinishToMinutes(editFinish) === null) {
       setEditError('Estimated finish time must look like 0:45 or 3:30, or a number of minutes.');
       return;
@@ -250,7 +230,6 @@ export default function RaceManagementPanel({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          // A feature that is turned off is left out: the server refuses writes to it.
           registrations: [{
             registrationId: editReg.id,
             ...(wavesOn ? { startWaveLabel: editWave || null } : {}),
@@ -275,15 +254,12 @@ export default function RaceManagementPanel({
         }
         return;
       }
-      // The board groups by waveId, so the label alone is not enough — without
-      // this the athlete stays visibly in their old wave until a page refresh.
       const nextWaveId = editWave
         ? data?.event.startWaves.find((w) => w.label === editWave)?.id ?? null
         : null;
       const teamId = editReg.team?.id ?? null;
       const teamName = editTeamName.trim() || editReg.team?.name || "";
       if (swapOpen) {
-        // A swap changes who the entry is for; reload rather than guess.
         setEditReg(null);
         load();
         return;
@@ -301,8 +277,6 @@ export default function RaceManagementPanel({
               team: r.team ? { ...r.team, name: teamName } : r.team,
             };
           }
-          // Teammates still holding a place share the team's start wave; every
-          // member shows the team's bib and name.
           if (teamId && r.team?.id === teamId) {
             return {
               ...r,
@@ -325,7 +299,6 @@ export default function RaceManagementPanel({
     setRemoveReg(null);
     setEditReg(null);
     if (outcome.replacedBy) {
-      // The entry now belongs to the replacement: reload rather than guess.
       setRemoveMsg(`${removed?.name ?? "The athlete"} was removed and emailed. ${outcome.replacedBy} now holds their place.`);
       load();
       return;
@@ -357,7 +330,6 @@ export default function RaceManagementPanel({
 
   const saveResult = async () => {
     if (!editingResult) return;
-    // Built from the dropdowns, so it is always a readable time (or none at 0:00:00).
     const timeValue = raceTimeFromParts(resultTime);
     const placementValue = normalisePlacement(resultPlacement);
     const addingDivision = resultDivision === ADD_DIVISION;
@@ -386,15 +358,12 @@ export default function RaceManagementPanel({
         setResultError(json?.error ?? "Could not save this result.");
         return;
       }
-      // A team shares one result; the server wrote it to every member still
-      // holding a place. The division stays with the row it was set on.
       const resultTeamId = editingResult.team?.id ?? null;
       const sharesResult = (r: Registration) =>
         r.id === editingResult.id ||
         (!!resultTeamId && r.team?.id === resultTeamId && holdsTeamPlace(r.status));
       setData((d) => d ? {
         ...d,
-        // The server answers with the event's divisions, including one just added.
         event: Array.isArray(json?.divisions) ? { ...d.event, divisions: json.divisions } : d.event,
         registrations: d.registrations.map((r) =>
           sharesResult(r)
@@ -417,12 +386,10 @@ export default function RaceManagementPanel({
 
   const openManageWaves = () => {
     setAssignMsg("");
-    // Deep copy so edits in the builder don't mutate the loaded data.
     setBuilderWaves((data?.event.startWaves ?? []).map((w) => ({ ...w, genders: [...(w.genders ?? [])] })));
     setManageOpen(true);
   };
 
-  // Persist the wave definitions, then sort confirmed athletes into them.
   const saveAndAssign = async () => {
     if (!data) return;
     setAssignSaving(true);
@@ -447,7 +414,6 @@ export default function RaceManagementPanel({
         }));
       const { assignments } = assignAthletesToWaves({ candidates, waves: builderWaves });
       const desired = new Map<string, string | null>(assignments.map((a) => [a.registrationId, a.waveLabel]));
-      // A team starts together, in the wave its captain (or first member) sorted into.
       const leadOfTeam = new Map<string, string>();
       for (const r of data.registrations) {
         if (!r.team || r.status !== "CONFIRMED") continue;
@@ -458,7 +424,6 @@ export default function RaceManagementPanel({
         const lead = leadOfTeam.get(r.team.id);
         if (lead && lead !== r.id) desired.set(r.id, desired.get(lead) ?? null);
       }
-      // Include athletes who no longer match any wave (cleared to null).
       const rows = candidates
         .map((c) => ({ registrationId: c.id, startWaveLabel: desired.get(c.id) ?? null }))
         .filter((row) => (data.registrations.find((r) => r.id === row.registrationId)?.wave ?? null) !== row.startWaveLabel);
@@ -484,7 +449,6 @@ export default function RaceManagementPanel({
     }
   };
 
-  // Turn waves or bibs on, share them, or turn them off (#566).
   const updateModes = async (next: Partial<RaceFeatures>): Promise<string | null> => {
     try {
       const res = await fetch(`/api/organiser/events/${id}/race-features`, {
@@ -538,18 +502,11 @@ export default function RaceManagementPanel({
   const { event, registrations } = data;
   const wavesOn = organiserSeesWaves(event);
   const bibsOn = organiserSeesBibs(event);
-  // Waves and bibs that are turned off are hidden, not deleted, so blank them
-  // here and every board below behaves as if they were never set.
   const startWaves = wavesOn ? event.startWaves : [];
-  // Members still holding a place, per team. A team with fewer than its size
-  // (someone cancelled or was refunded) is flagged on its badge, so the
-  // organiser can swap someone in or settle the rest of the team.
   const heldByTeam = new Map<string, number>();
   for (const r of registrations) {
     if (r.team && holdsTeamPlace(r.status)) heldByTeam.set(r.team.id, (heldByTeam.get(r.team.id) ?? 0) + 1);
   }
-  // A team place the buyer has not named yet shows as "Team member 2 ·
-  // details pending"; its email is the buyer's until then.
   const displayName = (r: Registration) => (r.detailsPending ? `${r.name} · details pending` : r.name);
   const teamLabel = (r: Registration): string | null => {
     if (!r.team) return null;
@@ -580,8 +537,6 @@ export default function RaceManagementPanel({
   const nextFreeBib = Number(nextAvailableBib({
     taken: registrations.map((r) => r.bibNumber).filter(Boolean) as string[],
   }));
-  // The event's divisions, plus the athlete's current one if the event doesn't
-  // list it (entries start with their ticket name), plus "add a division".
   const currentDivision = editingResult?.category?.trim() || "";
   const divisionOptions = [
     { value: "", label: "No division" },
@@ -596,20 +551,13 @@ export default function RaceManagementPanel({
     ...(wavesOn ? [] : (["startWave", "waveStart"] as const)),
   ];
 
-  // Athletes who asked for a refund (pending) or have been refunded (done). These
-  // sit outside wave assignment; the organiser only views them, admins action them.
   const refundsList = registrations
     .filter((r) => r.status === "REFUND_REQUESTED" || r.status === "REFUNDED")
     .sort((a, b) => Number(a.status !== "REFUND_REQUESTED") - Number(b.status !== "REFUND_REQUESTED"));
   const refundPending = registrations.filter((r) => r.status === "REFUND_REQUESTED").length;
-  // A free event takes no money, so there is nothing to refund. The tab still
-  // shows if refund records exist (the event was paid before it went free), so
-  // they never become unreachable.
   const showRefunds = !isFreeEvent(event.waves) || refundsList.length > 0;
   const tab = activeTab === "refunds" && !showRefunds ? "setup" : activeTab;
 
-  // The list's actions sit beside its search field. Import results and Export
-  // are off the After race tab until #565.
   const setupActions = (
     <>
       {wavesOn && (
@@ -660,7 +608,6 @@ export default function RaceManagementPanel({
           <RaceFeatureControls modes={{ waveMode: event.waveMode, bibMode: event.bibMode }} onChange={updateModes} />
         )}
 
-        {/* Progress only exists for features that are on; a plain list has none. */}
         {tab === "setup" && confirmedCount > 0 && (wavesOn || bibsOn) && (
           <div className="mb-3 min-h-[20px]">
             {allSet ? (
@@ -898,7 +845,6 @@ export default function RaceManagementPanel({
           </>
         )}
 
-      {/* Edit athlete */}
       <Dialog open={!!editReg} onOpenChange={(open) => { if (!open) setEditReg(null); }}>
         <DialogContent>
           <DialogHeader>
@@ -1044,8 +990,6 @@ export default function RaceManagementPanel({
                 Status
               </label>
               {editReg?.statusEditable && editReg.status === "CANCELLED" ? (
-                // A cancelled free entry can be put back, capacity permitting.
-                // Taking someone out is Remove from event, never a status (#571).
                 <FormSelect
                   id="edit-status"
                   value={editStatus}
@@ -1093,7 +1037,6 @@ export default function RaceManagementPanel({
         onRemoved={onRemoved}
       />
 
-      {/* Result editor */}
       <Dialog open={!!editingResult} onOpenChange={(open) => { if (!open) setEditingResult(null); }}>
         <DialogContent>
           <DialogHeader>

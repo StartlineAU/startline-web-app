@@ -3,8 +3,6 @@ import prisma from "@/lib/prisma";
 import { requireOrganiser } from "@/lib/organiser-api-auth";
 import { idParams } from "@/lib/schemas";
 
-// DELETE /api/organiser/members/invites/[id]
-// Withdraws a pending invitation. Owner only, and only this organisation's.
 export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },

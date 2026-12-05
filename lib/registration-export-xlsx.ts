@@ -21,8 +21,6 @@ export async function buildRegistrationsXlsx(opts: {
   const headers = excelHeadersFor(opts.columns);
   const widths = excelWidthsFor(opts.columns);
 
-  // Excel forbids : \ / ? * [ ] in sheet names and a leading or trailing
-  // apostrophe; ExcelJS throws on them, which failed the whole export.
   const sheetName =
     opts.eventTitle.replace(/[:\\/?*[\]]/g, " ").replace(/^'+|'+$/g, "").trim().slice(0, 31).trim() ||
     "Registrations";
@@ -40,7 +38,6 @@ export async function buildRegistrationsXlsx(opts: {
   headerRow.font = { bold: true };
   headerRow.alignment = { vertical: "middle" };
 
-  // Wave-grouped layout matching the race management UI / PDF start list.
   const groups = groupByStartWave(opts.rows);
   for (const g of groups) {
     const title = formatStartListGroupTitle(g).toUpperCase();

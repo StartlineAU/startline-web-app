@@ -1,17 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Clock, ChevronDown, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AnchoredPortal, scrollWithin, useAnchoredPanel } from "@/components/ui/anchored-panel";
 
-/* ═══════════════════════════════════════════════════════════════
-   TIME PICKER
-   Shared dark-theme time popover. The native time input renders an
-   OS-styled panel that ignores the design system, so every time
-   field on the platform uses this instead.
-   ══════════════════════════════════════════════════════════════ */
 
-/** "14:30" → "2:30 PM". Empty stays empty so callers can show a placeholder. */
 export function fmtTime12(value: string): string {
   const parsed = parse(value);
   if (!parsed) return "";
@@ -44,7 +38,6 @@ const MINUTE_STEP = 5;
 const BASE_MINUTES = Array.from({ length: 60 / MINUTE_STEP }, (_, i) => i * MINUTE_STEP);
 const PERIODS = ["AM", "PM"] as const;
 
-/** Trigger chrome per surface: the wizard's roomy fields vs tighter forms. */
 const TRIGGER_SIZE = {
   md: "rounded-md px-4 py-3 text-[15px]",
   sm: "rounded-[10px] px-[13px] py-[11px] text-[13.5px]",
@@ -71,42 +64,29 @@ export default function TimePicker({
   ariaLabel,
 }: TimePickerProps) {
   const [open, setOpen]     = useState(false);
-  const [dropUp, setDropUp] = useState(false);
-  const ref     = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const { anchorRef: ref, panelRef, pos, place } = useAnchoredPanel({ open, setOpen, minWidth: 256, flipAt: 300 });
   const baseId  = useId();
   const domId   = id ?? baseId;
 
   const parts   = parse(value);
   const display = fmtTime12(value);
 
-  // Keep an off-grid minute (e.g. 07:23 from an older listing) selectable so
-  // editing an existing event never silently rounds its start time.
   const minutes = parts && !BASE_MINUTES.includes(parts.minute)
     ? [...BASE_MINUTES, parts.minute].sort((a, b) => a - b)
     : BASE_MINUTES;
 
   useEffect(() => {
-    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
-
-  useEffect(() => {
     if (!open) return;
     panelRef.current?.querySelectorAll<HTMLElement>('[data-selected="true"]')
-      .forEach(el => el.scrollIntoView({ block: "center" }));
-  }, [open]);
+      .forEach(el => scrollWithin(el, "center"));
+  }, [open, panelRef]);
 
   const toggleOpen = () => {
     if (open) { setOpen(false); return; }
-    const rect = ref.current?.getBoundingClientRect();
-    if (rect) setDropUp(window.innerHeight - rect.bottom < 300 && rect.top > 300);
+    place();
     setOpen(true);
   };
 
-  // Each column commits on click, defaulting the parts not chosen yet so the
-  // first tap always produces a valid time.
   const commit = (next: Partial<Parts>) => {
     const base: Parts = parts ?? { hour12: 12, minute: 0, period: "AM" };
     const merged = { ...base, ...next };
@@ -124,7 +104,6 @@ export default function TimePicker({
         id={domId}
         type="button"
         onClick={toggleOpen}
-        onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={ariaLabel}
@@ -144,7 +123,6 @@ export default function TimePicker({
         <ChevronDown className={cn("w-4 h-4 text-muted-dark shrink-0 ml-2 transition-transform duration-200", open && "rotate-180")} />
       </button>
 
-      {/* Sits clear of the chevron (which ends 32px in) rather than on top of it. */}
       {value && (
         <button
           type="button"
@@ -157,15 +135,13 @@ export default function TimePicker({
         </button>
       )}
 
-      {open && (
+      {open && pos && (
+        <AnchoredPortal pos={pos}>
         <div
           ref={panelRef}
           role="dialog"
           aria-label="Choose a time"
-          className={cn(
-            "absolute left-0 z-50 w-full sm:w-64 bg-dark border border-dark-lighter rounded-xl shadow-xl p-2 modal-in",
-            dropUp ? "bottom-full mb-2" : "top-full mt-2",
-          )}
+          className="relative bg-dark border border-dark-lighter rounded-xl shadow-xl p-2 modal-in"
         >
           <div className="grid grid-cols-3 gap-1">
             {(["Hour", "Min", "AM/PM"] as const).map(h => (
@@ -222,6 +198,7 @@ export default function TimePicker({
             </button>
           </div>
         </div>
+        </AnchoredPortal>
       )}
     </div>
   );

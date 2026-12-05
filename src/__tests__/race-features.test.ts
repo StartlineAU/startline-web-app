@@ -58,7 +58,6 @@ describe("raceDayReady", () => {
 });
 
 describe("bulk bib assignment ordering (#566)", () => {
-  // Wave B sits above Wave A on the board, so it numbers first.
   const candidates = [
     { id: "1", name: "Zara", bibNumber: null, waveLabel: "Wave A", waveSort: 1 },
     { id: "2", name: "Amy", bibNumber: null, waveLabel: "Wave A", waveSort: 1 },
@@ -71,11 +70,11 @@ describe("bulk bib assignment ordering (#566)", () => {
   it("numbers wave by wave in board order, then by name, after the waves come athletes with none", () => {
     const result = assignSequentialBibs({ candidates, start: 1 });
     expect(result).toEqual([
-      { registrationId: "4", bibNumber: "1" }, // Ben, Wave B
-      { registrationId: "3", bibNumber: "3" }, // Yusuf, Wave B (2 is Cleo's)
-      { registrationId: "2", bibNumber: "4" }, // Amy, Wave A
-      { registrationId: "1", bibNumber: "5" }, // Zara, Wave A
-      { registrationId: "5", bibNumber: "6" }, // Aaron, no wave
+      { registrationId: "4", bibNumber: "1" },
+      { registrationId: "3", bibNumber: "3" },
+      { registrationId: "2", bibNumber: "4" },
+      { registrationId: "1", bibNumber: "5" },
+      { registrationId: "5", bibNumber: "6" },
     ]);
   });
 

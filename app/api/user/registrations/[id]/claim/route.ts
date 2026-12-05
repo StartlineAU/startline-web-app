@@ -16,11 +16,6 @@ const CLAIM_REPLIES: Record<ClaimOutcome, { status: number; body: Record<string,
   "not-found":     { status: 404, body: { error: "Registration not found." } },
 };
 
-/**
- * POST — add an entry to the signed-in athlete's race history (#598).
- * Body `{ token }` when it comes from the confirmation email's link; without
- * one, only an entry Activity offers by email can be added.
- */
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -50,7 +45,6 @@ export async function POST(
   }
 }
 
-/** DELETE — take an entry off the signed-in athlete's race history. */
 export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

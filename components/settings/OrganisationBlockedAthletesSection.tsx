@@ -21,9 +21,6 @@ const TITLE = "Blocked athletes";
 const DESCRIPTION =
   "People your organisation won't take entries from, at any of your events. They're matched by account and by email, and told only that they can't enter and should contact you.";
 
-// The organisation's block list (#571). Removing an athlete from an event can
-// add them here; an owner can also add or lift a block directly. Managers see
-// the list but cannot change it, and the API enforces that.
 export default function OrganisationBlockedAthletesSection() {
   const [blocks, setBlocks] = useState<Block[] | null>(null);
   const [isOwner, setIsOwner] = useState(false);
@@ -37,8 +34,6 @@ export default function OrganisationBlockedAthletesSection() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    // Ignore a reply that lands after cleanup: in development the effect runs
-    // twice, and a late reply would overwrite what was just typed.
     let cancelled = false;
     fetch("/api/organiser/blocked-athletes")
       .then((r) => (r.ok ? r.json() : null))

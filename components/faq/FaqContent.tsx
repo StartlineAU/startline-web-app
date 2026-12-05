@@ -15,10 +15,6 @@ function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/**
- * Staggered word reveal via anime.js splitText.
- * `el` must not have React-managed text children — set text via the DOM first.
- */
 function animateWordsIn(el: HTMLElement, delayStart = 0) {
   const split = splitText(el, { words: true });
   const words = (split.words ?? []) as HTMLElement[];
@@ -47,12 +43,10 @@ function animateWordsIn(el: HTMLElement, delayStart = 0) {
     try {
       animation.pause();
     } catch {
-      /* ignore */
     }
     try {
       split.revert();
     } catch {
-      /* ignore */
     }
     el.style.opacity = "1";
   };

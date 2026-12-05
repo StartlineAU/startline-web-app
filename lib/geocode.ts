@@ -12,7 +12,6 @@ const client = new GeoPlacesClient({ region: "ap-southeast-2" });
 export interface GeocodeResult {
   label: string;
   city: string;
-  /** The suburb when `city` is the metro city around it (St Kilda in Melbourne). */
   district: string;
   stateCode: string;
   stateName: string;
@@ -22,7 +21,6 @@ export interface GeocodeResult {
   longitude: number | null;
 }
 
-/** One state's match for a place name that exists in more than one state. */
 export interface PlaceChoice {
   label: string;
   city: string;
@@ -52,11 +50,6 @@ const STATE_IN_TEXT = /\b(NSW|VIC|QLD|WA|SA|TAS|ACT|NT)\b/i;
 
 type GeocodeItem = (GeocodeResultItem | AutocompleteResultItem) & { Position?: number[] };
 
-/**
- * Autocomplete omits Address.Region for districts, so "St Kilda, Melbourne,
- * VIC 3182" has no state in the structured fields. Its title and label still
- * name the state.
- */
 function stateCodeFor(item: GeocodeItem): string {
   const structured = (item.Address?.Region?.Code ?? "").toLowerCase();
   if (structured) return structured;
@@ -91,15 +84,6 @@ function toPlaceChoice(item: GeocodeItem): PlaceChoice | null {
   };
 }
 
-/**
- * Resolve free text to one place, or to a choice of states when the name is
- * ambiguous. "St Kilda" exists in QLD, SA and Victoria; taking the first
- * geocoder result silently sent Melbourne users to Queensland (#352).
- *
- * Only area names are treated as ambiguous. A full street address can return
- * several point addresses in different suburbs, and the first is still the
- * right answer there.
- */
 export async function resolvePlace(q: string): Promise<ResolvedPlace> {
   const query = q.trim();
   if (!query) return { result: null, choices: [] };
@@ -120,8 +104,6 @@ export async function resolvePlace(q: string): Promise<ResolvedPlace> {
       return { result: results[0] ?? null, choices: [] };
     }
 
-    // Geocode only lists localities here, so it misses suburbs that sit inside
-    // a metro city (St Kilda, Melbourne). Autocomplete has those districts.
     let autocompleteAreas: PlaceChoice[] = [];
     try {
       const auto = await client.send(new AutocompleteCommand({
@@ -137,8 +119,6 @@ export async function resolvePlace(q: string): Promise<ResolvedPlace> {
       console.error("[places/resolve] AWS autocomplete fallback failed:", err);
     }
 
-    // One entry per state keeps the prompt to a state/city choice, not a list
-    // of every suburb whose name starts with the query.
     const byState = new Map<string, PlaceChoice>();
     for (const choice of [...autocompleteAreas, ...areas]) {
       if (!byState.has(choice.stateCode)) byState.set(choice.stateCode, choice);
@@ -154,26 +134,11 @@ export async function resolvePlace(q: string): Promise<ResolvedPlace> {
   }
 }
 
-/**
- * Resolve free text to a place via AWS Location Service.
- *
- * Returns null rather than throwing when the lookup fails or credentials are
- * absent, so callers can fall back to whatever they can compute locally. The
- * failure is logged first: a refused call used to look exactly like a place
- * with no match, which hid a missing IAM permission for weeks (issue #311). This
- * is the only place that talks to the geocoder, so callers on the server can
- * use it directly instead of making an HTTP round trip to /api/places/geocode.
- */
 export async function geocodePlace(q: string): Promise<GeocodeResult | null> {
   const lookup = await geocodeLookup(q);
   return lookup.status === "found" ? lookup.result : null;
 }
 
-/**
- * As `geocodePlace`, but says whether nothing matched or the geocoder could
- * not be asked at all. Checking that a place is real needs the difference:
- * "no such place" refuses it, "no geocoder" (local dev, CI) cannot.
- */
 export type GeocodeLookup =
   | { status: "found"; result: GeocodeResult }
   | { status: "none" }
@@ -184,8 +149,6 @@ export async function geocodeLookup(q: string): Promise<GeocodeLookup> {
   if (!query) return { status: "none" };
 
   try {
-    // Australia only, as autocomplete is. Unfiltered, "St Kilda" resolves to
-    // the one in Scotland and every event ends up 17,000km away.
     const res = await client.send(new GeocodeCommand({
       QueryText: query,
       Filter: { IncludeCountries: ["AUS"] },

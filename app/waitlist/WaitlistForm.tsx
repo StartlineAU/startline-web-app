@@ -76,7 +76,6 @@ export function WaitlistForm() {
       </form>
 
       <p className="waitlist-hint">Be first in line. Unsubscribe anytime.</p>
-      {/* Invisible widget: renders nothing without a site key (dev, E2E). */}
       <TurnstileWidget siteKey={TURNSTILE_SITE_KEY} onTokenChange={setTurnstileToken} />
 
       {status === "error" && (

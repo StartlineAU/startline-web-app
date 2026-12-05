@@ -27,9 +27,6 @@ export async function GET(
 
     if (!event)                            return NextResponse.json({ error: "Not found." },  { status: 404 });
     if (event.organiserId !== session.sub) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-    // Finished (ARCHIVED) events keep their dashboard: results are entered
-    // after the race, so closing it at the finish line locked organisers out
-    // of the one job left to do (#561).
     const status = effectiveEventStatus(event);
     if (status !== "APPROVED" && status !== "IN_PROGRESS" && status !== "ARCHIVED") {
       return NextResponse.json({ error: "Dashboard only available for published events." }, { status: 409 });
@@ -40,7 +37,6 @@ export async function GET(
       ? Math.min(...waves.map(w => parseFloat(w.price || "0")))
       : 0;
 
-    // Prefer real registration data when it exists, fall back to the estimate.
     const [registrations, registrationCount, checkedInCount] = await Promise.all([
       prisma.registration.findMany({
         where:   { eventId: id, status: "CONFIRMED" },
@@ -64,8 +60,6 @@ export async function GET(
     const count = registrationCount;
     const hasRealData = count > 0;
 
-    // Net is what reaches the organiser's payout: the ticket price less any
-    // booking fee they absorbed and less the Stripe processing fee (#470).
     let grossCents: number;
     let platformFeeCents: number;
     let stripeFeeCents: number;
@@ -123,14 +117,11 @@ export async function GET(
         registrationCount: count,
         checkedInCount,
         timeZone:          event.timeZone,
-        // When athletes can check in, and whether the organiser opened it early (#543).
         checkIn:           checkInWindowJson(checkInWindow(event)),
         coverImageUrl:     event.coverImageUrl,
         waves: wavesWithSold,
         feeStructure:      event.feeStructure,
         categories:        event.categories,
-        // An unverified organiser's edit to a live event waits for Startline,
-        // and entrants are only emailed once it is approved.
         editNeedsReview:   publishedEditNeedsReview(session.verified, event.status),
       },
       payout: {
@@ -140,7 +131,7 @@ export async function GET(
         platformFees:      fees,
         stripeFees:        stripeFeeCents / 100,
         estimatedPayout:   netPayout,
-        feeStructure:      event.feeStructure, // "athlete" | "organiser"
+        feeStructure:      event.feeStructure,
         isEstimate:        !hasRealData,
         note: hasRealData
           ? "Based on confirmed registrations."

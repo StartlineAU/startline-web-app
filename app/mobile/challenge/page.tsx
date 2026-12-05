@@ -7,15 +7,6 @@ import TurnstileWidget from "@/components/TurnstileWidget";
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 const NATIVE_RETURN_URL = "com.startlineau.app://turnstile";
 
-/**
- * Hosted bot-check hand-off for the native app.
- *
- * Turnstile only runs on the production host allowlist, so a React Native
- * screen cannot render the widget itself. The app opens this page in the system
- * browser; once Turnstile issues a token, this page returns it to the app using
- * the app's custom scheme. The token is short-lived and only proves the one
- * form request that follows it.
- */
 export default function NativeChallengePage() {
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState(false);

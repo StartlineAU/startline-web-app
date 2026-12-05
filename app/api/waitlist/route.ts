@@ -28,9 +28,6 @@ export async function POST(req: NextRequest) {
   const botBlocked = await assertTurnstile(req, parsed.data, "waitlist");
   if (botBlocked) return botBlocked;
 
-  // Per address, so one address is not mailed over and over, and per caller,
-  // so one caller cannot walk through a list of other people's addresses.
-  // Each one sends an email, so an unreadable counter refuses.
   const blocked =
     (await rateLimit(req, { prefix: "waitlist-ip", limit: 5, windowSeconds: 600, failClosed: true })) ??
     (await rateLimit(req, {
@@ -49,8 +46,6 @@ export async function POST(req: NextRequest) {
   try {
     await prisma.waitlistSubscriber.create({ data: { email } });
   } catch (e) {
-    // Already on the list: the same answer as a new sign-up, so the endpoint
-    // cannot be used to find out who has signed up. No second email.
     if ((e as Record<string, unknown>).code === "P2002") {
       return NextResponse.json({ success: true });
     }

@@ -19,10 +19,6 @@ const STYLE: Record<RefundRow["cancelRefundStatus"], string> = {
   FAILED: "text-red-300",
 };
 
-/**
- * A cancelled event's refunds, one row per paid entry. Anything not DONE is
- * retried by the lifecycle worker on its own; "Retry now" does it immediately.
- */
 export default function CancellationRefundsPanel({ eventId }: { eventId: string }) {
   const fetchRows = useCallback(async (signal: AbortSignal) => {
     const res = await fetch(`/api/admin/events/${eventId}/cancel`, { signal });

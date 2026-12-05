@@ -87,7 +87,6 @@ describe("a paid entry cannot be refunded from the entry itself", () => {
 
   it("writes only while the entry is still CONFIRMED, and says so when it is not", async () => {
     mocks.findUnique.mockResolvedValue(registration({ amountCents: 0, platformFeeCents: 0 }));
-    // An admin refund landed between the read and the write.
     mocks.update.mockResolvedValue({ count: 0 });
 
     const res = await request();

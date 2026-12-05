@@ -1,10 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-// The recovery page is the only way back in for someone who has lost the
-// authenticator app. The route is mocked here: proving the password needs a real
-// Cognito user, which is covered by src/__tests__/authenticator-recovery.test.ts.
 
-// The recovery page compiles on first use in dev, like the other auth pages.
 test.describe.configure({ timeout: 90_000 });
 
 test.describe("authenticator recovery", () => {

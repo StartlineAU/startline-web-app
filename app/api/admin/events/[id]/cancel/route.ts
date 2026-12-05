@@ -14,8 +14,6 @@ const bodySchema = z.object({
   reason: z.string().max(1000).optional(),
 });
 
-// GET — what cancelling would refund, and for a cancelled event, how its
-// refunds are going (each entry's state and any failure).
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
@@ -36,8 +34,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   return NextResponse.json({ ...preview, refunds });
 }
 
-// POST — cancel the event and refund everyone in full. On an event that is
-// already cancelled this retries any refund still outstanding.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });

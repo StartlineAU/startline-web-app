@@ -7,12 +7,9 @@ import { z } from "zod";
 const reviewModerationSchema = z.object({
   isPublished: z.boolean().optional(),
   isVerified: z.boolean().optional(),
-  /** Clear every report: the review was checked and is fine to stay up. */
   dismissReports: z.literal(true).optional(),
 });
 
-// PATCH /api/admin/reviews/[id]  — moderate a review (publish / verify toggles,
-// dismiss reports)
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -55,7 +52,6 @@ export async function PATCH(
   }
 }
 
-// DELETE /api/admin/reviews/[id]
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

@@ -17,7 +17,6 @@ afterEach(() => {
 
 describe("getClientIp", () => {
   it("uses the nearest X-Forwarded-For hop appended by the proxy", () => {
-    // The caller sent the left hand value; CloudFront appended the real one.
     const ip = getClientIp(request({ "x-forwarded-for": "203.0.113.9, 198.51.100.7" }));
     expect(ip).toBe("198.51.100.7");
   });

@@ -71,8 +71,6 @@ export default function Footer() {
             </p>
           </div>
 
-          {/* Two even columns on phones — flex-wrap left ragged gaps and a
-              seven-item Events column towering over its neighbours. */}
           <div className="grid grid-cols-2 gap-x-6 gap-y-7 sm:flex sm:gap-12 lg:gap-16 sm:flex-wrap">
             {LINK_GROUPS.map(({ heading, links }) => (
               <div key={heading}>

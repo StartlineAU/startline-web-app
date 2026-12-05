@@ -5,6 +5,7 @@ import { displayNameFromUser, getPublishedOrganiserReviews } from "@/lib/reviews
 import { organiserIdParams } from "@/lib/schemas";
 import { rateLimit } from "@/lib/rate-limit";
 import { assertTurnstile } from "@/lib/turnstile";
+import { hasOwnConfirmedEntry } from "@/lib/review-eligibility";
 import { z } from "zod";
 
 function badRequest(msg: string) {
@@ -89,7 +90,6 @@ export async function POST(
   const botBlocked = await assertTurnstile(req, parsed.data, "review");
   if (botBlocked) return botBlocked;
 
-  // An organisation's own people cannot review it.
   const member = await prisma.organiserMember.findFirst({
     where: { organiserId, userId: user.id },
     select: { id: true },
@@ -133,18 +133,7 @@ export async function POST(
     eventTitle = event.title;
   }
 
-  // Only someone who entered one of this organiser's events (that event, when
-  // one is named) can review them. Without this anyone with an account could
-  // post as many one-star or five-star reviews as they had accounts.
-  const entered = await prisma.registration.findFirst({
-    where: {
-      organiserId,
-      userId: user.id,
-      status: "CONFIRMED",
-      ...(eventId ? { eventId } : {}),
-    },
-    select: { id: true },
-  });
+  const entered = await hasOwnConfirmedEntry({ sub: user.id, email: user.email }, organiserId, eventId);
   if (!entered) {
     return NextResponse.json(
       { error: eventId ? "Only athletes who entered this event can review it." : "Only athletes who entered one of this organiser's events can review them." },
@@ -168,7 +157,6 @@ export async function POST(
         title,
         body: reviewBody,
         reviewerName,
-        // Every review now comes from an entrant.
         isVerified: true,
         isPublished: true,
       },

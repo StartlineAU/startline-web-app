@@ -28,7 +28,7 @@ export default async function OrganiserProfilePage({ params }: { params: Promise
       upcoming={upcoming}
       past={past}
       reviews={reviews}
-      reviewEvents={[...events]
+      reviewEvents={[...new Map([...events, ...past].map((e) => [e.id, e])).values()]
         .sort((a, b) => b.date.localeCompare(a.date))
         .map((e) => ({ id: e.id, title: e.title, eventDate: e.date }))}
       stats={stats}

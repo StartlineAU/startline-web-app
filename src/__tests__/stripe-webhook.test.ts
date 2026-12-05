@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   sendNotConfirmed: vi.fn(),
   syncChargeRefunds: vi.fn(),
   syncDispute: vi.fn(),
+  handleRefundUpdated: vi.fn(),
   pendingOrder: { findUnique: vi.fn(), deleteMany: vi.fn() },
 }));
 
@@ -36,7 +37,6 @@ const tx = {
   event: mocks.event,
   user: mocks.user,
   organiserBlock: mocks.organiserBlock,
-  // The per-event advisory lock taken before the capacity count.
   $executeRaw: vi.fn(async () => 0),
 };
 
@@ -70,6 +70,10 @@ vi.mock("@/lib/email", () => ({
 vi.mock("@/lib/payment-adjustments", () => ({
   syncChargeRefunds: mocks.syncChargeRefunds,
   syncDispute: mocks.syncDispute,
+}));
+
+vi.mock("@/lib/refund-failures", () => ({
+  handleRefundUpdated: mocks.handleRefundUpdated,
 }));
 
 vi.mock("@/lib/athlete-accounts", () => ({
@@ -116,8 +120,6 @@ async function post(payload: Record<string, unknown>): Promise<Response> {
   return POST(req);
 }
 
-// DB truth used by the webhook's server-side pricing/ownership checks. Price
-// $100.00 (10000 cents) + athlete fee (395 + 145 = 540) → charged 10540.
 const approvedEvent = {
   id: "seed-event-001",
   title: "Apex Throwdown",
@@ -248,7 +250,6 @@ describe("POST /api/stripe/webhook", () => {
       status: "CONFIRMED",
       amountCents: 10000,
       platformFeeCents: 540,
-      // No application fee on this intent (as before #470), so no Stripe fee.
       stripeFeeCents: 0,
       stripePaymentIntentId: "pi_123",
     });
@@ -260,14 +261,12 @@ describe("POST /api/stripe/webhook", () => {
     signedEvent({
       id: "pi_order",
       amount_received: 10540,
-      // What checkout now sends Stripe: no participant details.
       metadata: {
         eventId: "seed-event-001",
         organiserId: "org-1",
         waveLabel: "General",
         feeStructure: "athlete",
         participantCount: "1",
-        // Checkout always sends the "Me" flag marker (#598).
         selfFlags: "1",
         orderId: "order-1",
       },
@@ -365,7 +364,7 @@ describe("POST /api/stripe/webhook", () => {
       application_fee_amount: 540 + 214,
       metadata: metadata({
         participantCount: "1",
-        stripeFeeCents: "9999", // ignored: metadata is never trusted
+        stripeFeeCents: "9999",
         participant0: JSON.stringify({
           fn: "Jordan", ln: "Clarke", em: "jordan@example.com", dob: "1990-01-01",
           ecn: "Sam", ecp: "0400 000 000", wav: "General",
@@ -406,7 +405,7 @@ describe("POST /api/stripe/webhook", () => {
   it("rejects a PaymentIntent whose amount does not match DB pricing", async () => {
     signedEvent({
       id: "pi_123",
-      amount_received: 100, // attacker underpaid
+      amount_received: 100,
       metadata: metadata({
         participantCount: "1",
         participant0: JSON.stringify({ fn: "Jordan", ln: "Clarke", em: "jordan@example.com", wav: "General" }),
@@ -429,8 +428,6 @@ describe("POST /api/stripe/webhook", () => {
     );
   });
 
-  // #541: the team grouping comes from metadata, so it is re-checked against
-  // the event's tiers. A pair ticket paid for with one member never confirms.
   it("rejects a team order whose members do not fill the team", async () => {
     mocks.event.findUnique.mockResolvedValue({
       ...approvedEvent,
@@ -467,7 +464,6 @@ describe("POST /api/stripe/webhook", () => {
     await post({ id: "pi_123" });
     expect(mocks.registration.createMany).not.toHaveBeenCalled();
     expect(mocks.notification.create).not.toHaveBeenCalled();
-    // The athlete still paid, so the money goes back even with nothing to record.
     expect(mocks.refundCreate).toHaveBeenCalledTimes(1);
   });
 
@@ -477,7 +473,6 @@ describe("POST /api/stripe/webhook", () => {
       cap: 1,
       waves: [{ label: "General", price: "100.00", qty: 1 }],
     });
-    // Idempotency under the lock sees nothing, then the event is already full.
     mocks.registration.count
       .mockResolvedValueOnce(0)
       .mockResolvedValueOnce(1);
@@ -496,7 +491,6 @@ describe("POST /api/stripe/webhook", () => {
     const created = mocks.registration.createMany.mock.calls[0][0].data[0];
     expect(created.status).toBe("CANCELLED");
     expect(mocks.notification.create).not.toHaveBeenCalled();
-    // A buyer who lost the race for the last place is refunded, not kept.
     expect(mocks.refundCreate).toHaveBeenCalledTimes(1);
   });
 
@@ -511,7 +505,6 @@ describe("POST /api/stripe/webhook", () => {
   });
 
   it("creates a CANCELLED registration when participant metadata is missing", async () => {
-    // Metadata with no participant data and no legacy fields → parser returns [].
     signedEvent({ id: "pi_123", amount_received: 10540, metadata: { eventId: "seed-event-001", organiserId: "org-1" } });
 
     await post({ id: "pi_123" });
@@ -537,7 +530,6 @@ describe("POST /api/stripe/webhook", () => {
   });
 
   it("skips announcing when another delivery recorded the payment under the lock", async () => {
-    // Fast path sees nothing; the check under the event lock finds the rows.
     mocks.registration.count.mockResolvedValueOnce(1);
     signedEvent({ id: "pi_123", amount_received: 10540, metadata: metadata(ONE_PARTICIPANT) });
 
@@ -557,7 +549,6 @@ describe("POST /api/stripe/webhook", () => {
     expect(mocks.registration.createMany.mock.calls[0][0].data[0].status).toBe("CANCELLED");
   });
 
-  // #571: someone blocked while their payment was in flight is refunded, not entered.
   it("refunds a payment from someone the organisation has blocked", async () => {
     mocks.organiserBlock.findFirst.mockResolvedValue({ id: "blk-1", email: "jordan@example.com" });
     signedEvent({ id: "pi_123", amount_received: 10540, metadata: metadata({ ...ONE_PARTICIPANT, userId: "user-7" }) });
@@ -589,7 +580,6 @@ describe("POST /api/stripe/webhook", () => {
     await post({ id: "pi_123" });
     expect(mocks.refundCreate).toHaveBeenCalledTimes(1);
     const [params] = mocks.refundCreate.mock.calls[0];
-    // No amount: the whole charge goes back. Startline returns its fee too.
     expect(params).not.toHaveProperty("amount");
     expect(params).toMatchObject({ reverse_transfer: true, refund_application_fee: true });
     expect(mocks.registration.createMany.mock.calls[0][0].data[0].status).toBe("CANCELLED");
@@ -638,8 +628,6 @@ describe("POST /api/stripe/webhook", () => {
 
     const res = await post({ id: "pi_123" });
     expect(res.status).toBe(500);
-    // The claim is what stops a concurrent delivery confirming. The refund id
-    // is not written, so the retry finishes the refund instead of confirming.
     expect(mocks.registration.createMany).toHaveBeenCalledTimes(1);
     expect(mocks.registration.createMany.mock.calls[0][0].data[0].stripeRefundId).toBeNull();
     expect(mocks.registration.updateMany).not.toHaveBeenCalled();
@@ -681,8 +669,6 @@ describe("POST /api/stripe/webhook", () => {
     expect(mocks.refundCreate).not.toHaveBeenCalled();
   });
 
-  // Stripe sets event.account on every connected account's account.updated,
-  // so these mirror a real Connect delivery (#607).
   it("marks stripeOnboardingComplete when a connected account's account.updated enables charges and payouts", async () => {
     signedEvent({ id: "acct_123", charges_enabled: true, payouts_enabled: true }, "account.updated", { account: "acct_123" });
     mocks.organiser.updateMany.mockResolvedValue({ count: 1 });
@@ -715,7 +701,6 @@ describe("POST /api/stripe/webhook", () => {
     const PLATFORM = "whsec_test_00000000000000000000000000000000";
     const CONNECT = "whsec_connect_000000000000000000000000000";
 
-    // Verifies only under the given secret, as Stripe's real check would.
     const signedWith = (secret: string, event: Record<string, unknown>) =>
       mocks.constructEvent.mockImplementation((_b: string, _s: string, used: string) => {
         if (used !== secret) throw new Error("bad signature");
@@ -797,6 +782,13 @@ describe("POST /api/stripe/webhook", () => {
     expect(mocks.syncDispute).toHaveBeenCalledWith({ id: "du_1" });
   });
 
+  it("hands a refund's status change to the failed refund handler (#636)", async () => {
+    signedEvent({ id: "re_1", status: "failed" }, "charge.refund.updated");
+    const res = await post({ id: "evt_1" });
+    expect(res.status).toBe(200);
+    expect(mocks.handleRefundUpdated).toHaveBeenCalledWith({ id: "re_1", status: "failed" });
+  });
+
   it("fails the delivery so Stripe retries when the sync throws", async () => {
     mocks.syncChargeRefunds.mockRejectedValueOnce(new Error("db down"));
     signedEvent({ id: "ch_1" }, "charge.refunded");
@@ -805,8 +797,6 @@ describe("POST /api/stripe/webhook", () => {
   });
 });
 
-// #569: checkout authorises the card and the webhook captures it only once the
-// entry is saved, so a place that sold out mid-checkout is never charged.
 describe("authorise, then capture (#569)", () => {
   const authorised = (overrides: Record<string, unknown> = {}) => ({
     id: "pi_auth",
@@ -825,7 +815,6 @@ describe("authorise, then capture (#569)", () => {
       cap: 1,
       waves: [{ label: "General", price: "100.00", qty: 1 }],
     });
-    // Idempotency under the lock sees nothing, then the event is already full.
     mocks.registration.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
     mocks.registration.groupBy.mockResolvedValue([{ waveLabel: "General", _count: { _all: 1 } }]);
   };
@@ -844,7 +833,6 @@ describe("authorise, then capture (#569)", () => {
     expect(mocks.piCapture).toHaveBeenCalledWith(
       "pi_auth",
       {},
-      // No client-side retries: three timeouts in a row would outlast the transaction.
       expect.objectContaining({ idempotencyKey: "capture-order-pi_auth", maxNetworkRetries: 0 }),
     );
     expect(mocks.piCapture.mock.invocationCallOrder[0])
@@ -922,7 +910,6 @@ describe("authorise, then capture (#569)", () => {
   });
 
   it("refunds instead when the card turns out to have been captured already", async () => {
-    // A capture that went through in a transaction that then failed to commit.
     soldOut();
     mocks.piRetrieve.mockResolvedValue(authorised({ status: "succeeded", amount_capturable: 0, amount_received: 10540 }));
     signedEvent(authorised(), "payment_intent.amount_capturable_updated");
@@ -937,7 +924,6 @@ describe("authorise, then capture (#569)", () => {
   });
 
   it("emails the athlete once, not on a retry that finishes an earlier claim", async () => {
-    // An earlier delivery wrote the claim; this one only finishes the release.
     mocks.registration.findMany.mockResolvedValue([{ status: "CANCELLED", stripeRefundId: null }]);
     mocks.piRetrieve.mockResolvedValue(authorised());
     signedEvent(authorised(), "payment_intent.amount_capturable_updated");
@@ -962,7 +948,6 @@ describe("authorise, then capture (#569)", () => {
       expect(res.status).toBe(200);
 
       const written = mocks.registration.createMany.mock.calls.map(([args]) => args.data[0].status);
-      // The confirmed rows rolled back with the capture; the claim replaces them.
       expect(written).toEqual(["CONFIRMED", "CANCELLED"]);
       expect(mocks.piCancel).not.toHaveBeenCalled();
       expect(mocks.refundCreate).not.toHaveBeenCalled();
@@ -985,7 +970,6 @@ describe("authorise, then capture (#569)", () => {
 
     it("still fails for a retry when the intent was refused for another reason", async () => {
       mocks.piCapture.mockRejectedValue(releasedError());
-      // Not cancelled: whatever went wrong may clear on the next attempt.
       mocks.piRetrieve.mockResolvedValue(authorised());
       signedEvent(authorised(), "payment_intent.amount_capturable_updated");
 
@@ -1010,7 +994,6 @@ describe("authorise, then capture (#569)", () => {
       "jordan@example.com",
       expect.objectContaining({ athleteName: "Jordan Clarke", charged: false }),
     );
-    // A final outcome: the order's personal details are not kept.
     expect(mocks.pendingOrder.deleteMany).toHaveBeenCalledWith({ where: { id: "order-1" } });
   });
 
@@ -1025,9 +1008,6 @@ describe("authorise, then capture (#569)", () => {
   });
 
   it("with one place left, confirms one of two checkouts and releases the other uncharged", async () => {
-    // Two athletes reach the card form while one place is left. The per-event
-    // lock runs their confirms one after the other, so the mock database keeps
-    // what the first one wrote and the second sees the event full.
     mocks.event.findUnique.mockResolvedValue({
       ...approvedEvent,
       cap: 1,

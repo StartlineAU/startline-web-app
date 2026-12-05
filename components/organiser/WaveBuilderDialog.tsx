@@ -35,11 +35,6 @@ interface WaveBuilderDialogProps {
 
 const numberOrNull = (value: string) => (value === "" ? null : Number(value));
 
-/**
- * Start-wave builder. Each wave shows only its name, start time and size; the
- * optional rules for who goes in it sit behind "Add rules" so a first-time
- * organiser is not faced with every condition at once (#554).
- */
 export default function WaveBuilderDialog({
   open, onOpenChange, waves, onWavesChange, preview, message, saving, onSave,
 }: WaveBuilderDialogProps) {
@@ -48,7 +43,7 @@ export default function WaveBuilderDialog({
       const n = current.length + 1;
       return [...current, {
         id: `wave-${Date.now()}-${n}`,
-        label: `Wave ${String.fromCharCode(64 + n)}`, // Wave A, B, C…
+        label: `Wave ${String.fromCharCode(64 + n)}`,
         startTime: "",
         capacity: null,
         finishMin: null, finishMax: null, genders: [], ageMin: null, ageMax: null,
@@ -134,7 +129,6 @@ function WaveCard({
   onChange: (patch: Partial<WaveDef>) => void;
   onRemove: () => void;
 }) {
-  // Waves that already carry a rule open expanded so nothing set is hidden.
   const [rulesOpen, setRulesOpen] = useState(() => hasRules(w));
   const name = w.label || "this wave";
   const rulesId = `${w.id}-rules`;
@@ -148,7 +142,6 @@ function WaveCard({
 
   return (
     <div className="rounded-xl border border-dark-lighter bg-dark p-3.5">
-      {/* The essentials: name, start time, size. */}
       <div className="flex flex-wrap items-center gap-2">
         <input
           value={w.label}
@@ -189,7 +182,6 @@ function WaveCard({
         </button>
       </div>
 
-      {/* Who it's for, in one line, with the rules tucked away. */}
       <div className="flex items-center justify-between gap-3 mt-2.5 flex-wrap">
         <p className="text-[12.5px] text-muted-light min-w-0" data-testid={`wave-summary-${w.id}`}>
           <span className="text-muted-dark">For: </span>

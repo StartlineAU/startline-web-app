@@ -8,24 +8,16 @@
   --color-dark: #1f1f1f;
   --color-darker: #141414;
   --color-dark-light: #2a2a2a;
-  /* Also the default outline colour for inputs, cards and dividers. The old
-     #353535 was all but invisible against the dark backgrounds (issue #304). */
+
   --color-dark-lighter: #4d4d4d;
 
   --color-light: #f5f7fa;
   --color-light-dark: #e8ebf0;
 
-  /* Secondary text. These were mid-greys (#8a8f98 / #6e737b) that failed to
-     read on the dark ground, so they now sit just below --color-light: still a
-     step down in emphasis, but white enough to read (issue #304). */
   --color-muted: #e6e9ee;
   --color-muted-light: #f0f2f5;
   --color-muted-dark: #bcc1ca;
 
-  /* Placeholder text only. The muted greys above were lifted close to white
-     for contrast (issue #304), which left placeholders reading as a filled in
-     value. This sits low enough to say "nothing typed here yet" and still
-     clears 4.5:1 on the --color-dark-light field background (issue #309). */
   --color-placeholder: #8f949e;
 
   --font-sans: var(--font-chakra-petch), var(--font-inter), system-ui, sans-serif;
@@ -34,21 +26,17 @@
   --shadow-machined: 2px 2px 0 #b3e153;
 }
 
-/* Placeholders are grey everywhere, including fields that set no colour class
-   of their own. Anything wanting a different shade still overrides it. */
 input::placeholder,
 textarea::placeholder {
   color: var(--color-placeholder);
 }
 
-/* Hide scrollbar utility */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
 :root {
   color-scheme: dark;
 
-  /* Notch / home-indicator insets (Capacitor: viewport-fit=cover) */
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
@@ -58,10 +46,9 @@ textarea::placeholder {
 html,
 body {
   max-width: 100vw;
-  /* `clip` prevents horizontal overflow without creating a scroll container —
-     `hidden` here silently disables every position:sticky descendant. */
+
   overflow-x: clip;
-  /* Disable WebView bounce/pull-to-refresh on native */
+
   overscroll-behavior-y: none;
 }
 
@@ -71,7 +58,6 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* Custom scrollbar - dark theme */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -90,10 +76,6 @@ body {
   background: var(--color-primary);
 }
 
-/* Slim scrollbar for compact scroll panels (notification lists, dropdowns)
-   where the 8px global bar eats the padding. Unlayered on purpose: the rules
-   above are unlayered too, and a layered rule always loses to an unlayered one
-   regardless of specificity. */
 .scroll-slim {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
@@ -116,34 +98,24 @@ body {
   background: var(--color-primary);
 }
 
-/* Smooth scrolling */
 html {
   scroll-behavior: smooth;
 }
 
-/* Focus styles */
 *:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 
-/* Search fields draw focus on the surrounding bar instead of an inner outline,
-   which boxed the text mid-typing. This has to stay unlayered: Tailwind's
-   utilities live in @layer utilities, and unlayered rules win over layered ones
-   regardless of specificity, so a `focus:outline-none` class cannot override
-   the rule above. The bar's own focus-within border keeps the field visible to
-   keyboard users. */
 .search-field:focus-visible {
   outline: none;
 }
 
-/* Hide browser native password reveal — conflicts with custom Eye icon */
 input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear {
   display: none;
 }
 
-/* Image placeholder styling - dark theme */
 .image-placeholder {
   background: linear-gradient(
     135deg,
@@ -155,18 +127,11 @@ input[type="password"]::-ms-clear {
   justify-content: center;
 }
 
-/* Custom checkbox/radio styling */
 input[type="checkbox"],
 input[type="radio"] {
   accent-color: var(--color-primary);
 }
 
-/*
-  iOS Safari auto-zooms when a focused input has font-size < 16px.
-  Force all text inputs to at least 16px on mobile to prevent this.
-  The visual font size is controlled per-component; this only affects
-  the rendered size seen by iOS's zoom heuristic.
-*/
 @media (max-width: 1023px) {
   input[type="text"],
   input[type="email"],
@@ -181,9 +146,6 @@ input[type="radio"] {
   }
 }
 
-/* Minimum 44px touch targets for all interactive elements on mobile.
-   Add .chip-sm to opt out where a fixed-size control (icon button, map pin,
-   inline chip) would otherwise be stretched into an oval. */
 @media (max-width: 1023px) {
   button:not(.chip-sm),
   [role="button"],
@@ -192,9 +154,6 @@ input[type="radio"] {
   }
 }
 
-/* Pages that fill the viewport below the fixed 56px nav instead of scrolling
-   (the events list/map split). The organiser portal renders a second 36px nav
-   row, so those pages have to subtract it or they run past the fold. */
 .app-shell {
   height: calc(100dvh - 56px);
 }
@@ -203,9 +162,8 @@ body:has([data-organiser-bar]) .app-shell {
   height: calc(100dvh - 92px);
 }
 
-/* Animation utilities */
 @layer utilities {
-  /* Theme token utility overrides */
+
   .bg-dark {
     background-color: var(--color-dark);
   }
@@ -245,42 +203,30 @@ body:has([data-organiser-bar]) .app-shell {
   .animate-fade-in {
     animation: fadeIn 0.3s ease-in-out;
   }
-  
+
   .animate-slide-up {
     animation: slideUp 0.3s ease-out;
   }
 
-  /* Notch / home-indicator insets for fixed chrome */
   .pt-safe { padding-top: var(--sat); }
   .pb-safe { padding-bottom: var(--sab); }
   .pl-safe { padding-left: var(--sal); }
   .pr-safe { padding-right: var(--sar); }
   .px-safe { padding-left: var(--sal); padding-right: var(--sar); }
 
-  /* Fixed-bar page offsets that include the top safe-area inset */
   .pt-safe-14 { padding-top: calc(3.5rem + var(--sat)); }
   .pt-safe-16 { padding-top: calc(4rem + var(--sat)); }
 
-  /* Bottom-inset padding for fixed bottom bars (home indicator). Additive
-     with the element's existing py-* (0.75rem base here). */
   .safe-area-bottom { padding-bottom: calc(0.75rem + var(--sab)); }
 
-  /* Full-height dynamic viewport (mobile browser/WebView chrome) */
   .h-dvh { height: 100dvh; }
   .min-h-dvh { min-height: 100dvh; }
 }
 
-/* 100vh is taller than the visible area when mobile browser chrome
-   collapses or the WebView keyboard opens — dvh tracks the visible viewport. */
 .min-h-screen { min-height: 100dvh; }
 
-/* Fixed top bars are h-14 and extend under the notch (viewport-fit=cover);
-   every page offsets content with pt-14. Fold the inset into the offset so
-   content clears the taller bar on notched devices. (Desktop: inset = 0.) */
 .pt-14 { padding-top: calc(3.5rem + var(--sat)); }
 
-/* Let Mapbox own touch gestures inside its canvas so the WebView
-   doesn't steal pinch-zoom / drags from the map. */
 .mapboxgl-canvas {
   touch-action: none;
 }
@@ -305,7 +251,6 @@ body:has([data-organiser-bar]) .app-shell {
   }
 }
 
-/* Hide scrollbar for horizontal scroll sections */
 .scrollbar-hide {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -315,13 +260,11 @@ body:has([data-organiser-bar]) .app-shell {
   display: none;
 }
 
-/* Selection color */
 ::selection {
   background-color: var(--color-primary);
   color: var(--color-dark);
 }
 
-/* Stitchai / HUD utilities */
 .bg-machined {
   background-image: linear-gradient(
     135deg,
@@ -334,7 +277,6 @@ body:has([data-organiser-bar]) .app-shell {
   box-shadow: 2px 2px 0px 0px var(--color-primary);
 }
 
-/* HUD corner brackets */
 .hud-corner-tl {
   border-left: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
   border-top: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
@@ -370,7 +312,6 @@ body:has([data-organiser-bar]) .app-shell {
   animation: pulse-dot 1.5s ease-in-out infinite;
 }
 
-/* ── Organiser portal utilities ───────────────────────────── */
 .placeholder-stripes {
   background-image: repeating-linear-gradient(
     135deg,
@@ -457,7 +398,6 @@ body:has([data-organiser-bar]) .app-shell {
 .card-hover { transition: transform 200ms ease, border-color 200ms ease, background-color 200ms ease; }
 .card-hover:hover { transform: translateY(-2px); }
 
-/* ── Wizard step transitions ────────────────────────────── */
 @keyframes stepForward {
   from { opacity: 0; transform: translateX(28px); }
   to   { opacity: 1; transform: translateX(0);    }
@@ -469,7 +409,6 @@ body:has([data-organiser-bar]) .app-shell {
 .step-forward { animation: stepForward .3s cubic-bezier(.2,.8,.2,1) both; }
 .step-back    { animation: stepBack    .3s cubic-bezier(.2,.8,.2,1) both; }
 
-/* ── Google Maps Places Autocomplete ────────────────────── */
 .pac-container {
   margin-top: 4px;
   background: var(--color-dark);
@@ -510,8 +449,6 @@ body:has([data-organiser-bar]) .app-shell {
 }
 .pac-matched { font-weight: 700; color: var(--color-primary); }
 .pac-icon { display: none; }
-
-/* ------ Waitlist Page ------ */
 
 .waitlist-stage {
   min-height: 100dvh;

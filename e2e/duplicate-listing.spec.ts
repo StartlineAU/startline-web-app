@@ -37,7 +37,6 @@ test.describe("duplicate listing", () => {
     await page.goto("/organiser/listings");
     await page.waitForLoadState("networkidle");
 
-    // Desktop row for the Apex seed event (hidden sm:grid rows).
     const apexRow = page
       .locator("div.hidden.sm\\:grid")
       .filter({ hasText: "The Apex Throwdown 2026" })

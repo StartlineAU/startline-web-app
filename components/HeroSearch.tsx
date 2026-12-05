@@ -10,11 +10,8 @@ export default function HeroSearch() {
   const router = useRouter();
   const [what, setWhat] = useState("");
   const [where, setWhere] = useState("");
-  // A category or division picked from the dropdown. Held rather than acted on,
-  // so the search runs only when the user presses Find Events Now.
   const [selection, setSelection] = useState<{ discipline: string; division: string | null } | null>(null);
 
-  // Typing again abandons the picked category: the text is no longer its label.
   function handleWhatChange(text: string) {
     setWhat(text);
     setSelection(null);
@@ -23,8 +20,6 @@ export default function HeroSearch() {
   function handleSearch() {
     const params = new URLSearchParams();
     if (selection) {
-      // The field holds a display label ("Running - 10km"), so the structured
-      // choice is sent instead of the text.
       params.set("type", selection.discipline);
       if (selection.division) params.set("division", selection.division);
     } else if (what.trim()) {
@@ -34,8 +29,6 @@ export default function HeroSearch() {
     router.push(params.toString() ? `/events?${params.toString()}` : "/events");
   }
 
-  // Geocoding + GPS live in EventsListing; here we just land on the events
-  // page with the "Current location" marker and let it prompt for the device.
   function handleLocate() {
     const params = new URLSearchParams();
     if (selection) {
@@ -50,7 +43,6 @@ export default function HeroSearch() {
 
   return (
     <div className="w-full mt-6 sm:mt-10">
-      {/* Mobile: stacked inputs + full-width button */}
       <div className="flex flex-col sm:hidden gap-2">
         <div className="bg-dark rounded-2xl px-4 py-3 border border-dark-lighter focus-within:border-primary transition-colors">
           <label className="font-headline text-[10px] font-black uppercase tracking-widest text-primary block mb-1.5">
@@ -113,10 +105,6 @@ export default function HeroSearch() {
         </button>
       </div>
 
-      {/* Desktop: three rounded bubbles in a row. Each field owns a fully closed
-          outline, so a focused field's green ring curves right round and meets
-          itself rather than running open into the divider. No overflow-hidden
-          wrapper: it would clip each bubble's border mid-curve. */}
       <div className="hidden sm:flex items-stretch gap-2">
         <div className="flex-1 px-6 py-4 min-w-0 bg-dark border border-dark-lighter rounded-3xl focus-within:border-primary transition-colors">
           <label className="font-headline text-xs font-black uppercase tracking-widest text-primary block mb-1.5">
@@ -140,9 +128,6 @@ export default function HeroSearch() {
           </div>
         </div>
 
-        {/* The locate button is a sibling of the label+input stack, not a child
-            of the input row, so it centres against the full height of the field
-            instead of sitting on the input's baseline. */}
         <div className="flex-1 px-6 py-4 min-w-0 flex items-center gap-3 bg-dark border border-dark-lighter rounded-3xl focus-within:border-primary transition-colors">
           <div className="flex-1 min-w-0">
             <label className="font-headline text-xs font-black uppercase tracking-widest text-primary block mb-1.5">

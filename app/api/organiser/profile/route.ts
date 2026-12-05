@@ -6,19 +6,30 @@ import { isValidAbn } from "@/lib/abn";
 import { assetUrl } from "@/lib/asset-url";
 import { parseTiers } from "@/lib/refund-policy";
 import { saveOrganisationRefundPolicy } from "@/lib/organisation-refund-policy";
+import { normaliseInstagramHandle } from "@/lib/instagram";
 
 const organiserProfileSchema = z.object({
   orgName: z.string().max(200),
   contactName: z.string().max(200),
   contactEmail: z.string().trim().max(255).email("Enter a valid contact email."),
   phone: z.string().max(50),
-  // Which of the three athletes see on event pages and tickets. Saved with the
-  // details themselves, so a manager who may edit them may also hide them.
+  instagram: z
+    .string()
+    .max(200)
+    .nullable()
+    .optional()
+    .transform((value, ctx) => {
+      if (value === undefined) return undefined;
+      const parsed = normaliseInstagramHandle(value);
+      if (!parsed.ok) {
+        ctx.addIssue({ code: "custom", message: "Enter a valid Instagram handle, like @yourorg." });
+        return z.NEVER;
+      }
+      return parsed.handle;
+    }),
   showContactName: z.boolean().optional(),
   showContactEmail: z.boolean().optional(),
   showContactPhone: z.boolean().optional(),
-  // Checked only when one is given: clearing it stays possible, and values
-  // stored before the checksum existed are not re-validated until edited.
   abn: z
     .string()
     .max(20)
@@ -35,9 +46,6 @@ const organiserProfileSchema = z.object({
   dob: z.string().max(20).nullable().optional(),
 });
 
-// One setting at a time. The images are here so that uploading a logo or
-// dragging a cover into place saves that image alone: sending them through PUT
-// took the whole form with it and committed whatever was half typed.
 const settingsPatchSchema = z.object({
   notifyManagers:        z.boolean().optional(),
   notifyEventApproved:   z.boolean().optional(),
@@ -65,7 +73,7 @@ export async function GET() {
       where:  { id: session.sub },
       select: {
         id: true, email: true, status: true,
-        orgName: true, contactName: true, contactEmail: true, phone: true,
+        orgName: true, contactName: true, contactEmail: true, phone: true, instagram: true,
         showContactName: true, showContactEmail: true, showContactPhone: true,
         abn: true,
         bio: true, logoUrl: true, logoPosition: true, coverImageUrl: true, coverPosition: true, photos: true,
@@ -83,8 +91,6 @@ export async function GET() {
     }
 
     const { _count, ...rest } = organiser;
-    // `role` is the caller's own, so the settings UI knows whether to offer
-    // owner-only controls. The server still enforces them.
     return NextResponse.json({ ...rest, followerCount: _count.follows, role: session.role });
   } catch {
     return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
@@ -104,7 +110,7 @@ export async function PUT(req: NextRequest) {
     );
   }
   const {
-    orgName, contactName, contactEmail, phone,
+    orgName, contactName, contactEmail, phone, instagram,
     showContactName, showContactEmail, showContactPhone,
     abn, bio,
     logoUrl, logoPosition, coverImageUrl, coverPosition, photos,
@@ -118,8 +124,6 @@ export async function PUT(req: NextRequest) {
     );
   }
 
-  // Legal identity fields (ABN, legal name, DOB) are owner-level: they
-  // underpin Stripe payouts and tax reporting. MANAGERs may edit the rest.
   const hasIdentityFields = abn !== undefined || legalName !== undefined ||
     dob !== undefined;
   if (hasIdentityFields && session.role !== "OWNER") {
@@ -129,9 +133,6 @@ export async function PUT(req: NextRequest) {
     );
   }
 
-  // Event review emails go to the contact address, so changing it decides who
-  // hears from Startline on the organisation's behalf. Owner only, like the
-  // other settings that decide who is told what.
   if (session.role !== "OWNER") {
     const current = await prisma.organiser.findUnique({
       where: { id: session.sub },
@@ -149,7 +150,7 @@ export async function PUT(req: NextRequest) {
     await prisma.organiser.update({
       where: { id: session.sub },
       data: {
-        orgName, contactName, contactEmail, phone,
+        orgName, contactName, contactEmail, phone, instagram,
         showContactName, showContactEmail, showContactPhone,
         abn, bio,
         logoUrl, logoPosition, coverImageUrl, coverPosition, photos,
@@ -158,18 +159,12 @@ export async function PUT(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, ...(instagram !== undefined ? { instagram } : {}) });
   } catch {
     return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
   }
 }
 
-// PATCH /api/organiser/profile
-// Body: any of the notification switches (notifyManagers, notifyEventApproved,
-// notifyEventRejected, notifyNewRegistration, notifyEventFinished) and the images (logoUrl,
-// logoPosition, coverImageUrl, coverPosition). The notification switches are
-// owner only: they decide what the whole organisation is told, so a manager
-// cannot change them. The images follow PUT, which a manager may also use.
 export async function PATCH(req: NextRequest) {
   const auth = await requireOrganiser();
   if (auth.error) return auth.error;

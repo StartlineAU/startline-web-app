@@ -29,7 +29,6 @@ interface CategoryResult {
   divisions?: DivisionResult[];
 }
 
-/** One flattened row so arrow keys can walk categories and events as one list. */
 type Row =
   | { kind: "category"; item: CategoryResult }
   | { kind: "division"; item: DivisionResult; discipline: string; disciplineLabel: string }
@@ -38,32 +37,15 @@ type Row =
 interface Props {
   value: string;
   onChange: (query: string) => void;
-  /** Fired on Enter when no suggestion is highlighted. */
   onEnter?: () => void;
-  /**
-   * Fired when a category or division is picked. Picking one fills the field
-   * with a readable label ("Running - 10km") and hands the structured choice
-   * back; it deliberately does not run the search, so the user stays in control
-   * of when that happens. Only picking a named event navigates immediately.
-   */
   onSelectCategory?: (selection: { discipline: string; division: string | null; label: string }) => void;
   placeholder?: string;
   className?: string;
   autoFocus?: boolean;
-  /**
-   * The where field's current text, so category and division counts reflect
-   * what the listing would actually show in that location.
-   */
   where?: string;
-  /** Rendered inside the input's relative wrapper, e.g. a clear button. */
   children?: React.ReactNode;
 }
 
-/**
- * Typeahead for the event field of both search bars, mirroring
- * SuburbAutocomplete so the two halves of the bar behave the same way.
- * Picking a suggestion goes straight to that event's page.
- */
 export default function EventAutocomplete({
   value,
   onChange,
@@ -83,8 +65,6 @@ export default function EventAutocomplete({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // Guards against a slow early request landing after a later, faster one and
-  // repopulating the list with stale matches.
   const requestRef = useRef(0);
 
   useEffect(() => {
@@ -109,8 +89,6 @@ export default function EventAutocomplete({
       const res = await fetch(`/api/events/search?${params}`);
       const data = await res.json();
       if (seq !== requestRef.current) return;
-      // Categories lead, individual events sit under them.
-      // Each discipline is followed by its divisions, then individual events.
       const next: Row[] = [
         ...(data.categories ?? []).flatMap((c: CategoryResult) => [
           { kind: "category" as const, item: c },
@@ -139,8 +117,6 @@ export default function EventAutocomplete({
   const select = (row: Row) => {
     setOpen(false);
 
-    // A named event is an unambiguous destination, so it navigates. A category
-    // or division only fills the field and reports the choice upward.
     if (row.kind === "event") {
       router.push(row.item.href);
       return;
@@ -204,8 +180,6 @@ export default function EventAutocomplete({
         <div ref={listRef} id="event-suggestions" data-testid="event-suggestions"
           className="absolute top-full left-0 mt-2 z-50 w-full min-w-[280px] bg-dark border border-dark-lighter rounded-xl shadow-xl overflow-hidden modal-in">
           {rows.map((row, i) => {
-            // Headings are rendered off the first row of each kind, so the
-            // flat list stays a single sequence for arrow-key navigation.
             const heading =
               i === 0 && row.kind !== "event" ? "Categories"
               : row.kind === "event" && (i === 0 || rows[i - 1].kind !== "event") ? "Events"

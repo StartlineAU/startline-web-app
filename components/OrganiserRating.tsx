@@ -5,18 +5,9 @@ import type { OrganiserRating as Rating } from "@/lib/reviews";
 type Props = {
   rating: Rating | null | undefined;
   className?: string;
-  /** Slightly denser chip for event cards */
   size?: "sm" | "md";
 };
 
-/**
- * Minimal star + average + review count. Returns null when there are no
- * reviews.
- *
- * The count keeps its brackets but carries the same size and weight as the
- * average, rather than the dimmed lighter-weight "(8)" that was hard to read
- * (issue #309). At md there is room to say what the number counts.
- */
 export default function OrganiserRating({ rating, className, size = "sm" }: Props) {
   if (!rating || rating.count <= 0) return null;
 

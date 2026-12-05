@@ -21,7 +21,6 @@ const inputCls =
 
 const EARLIEST_DATE_OF_BIRTH = `${new Date().getFullYear() - 100}-01-01`;
 
-/** What GET /api/organiser/stripe/status says about an account mid-onboarding. */
 interface StripeStatus {
   chargesEnabled: boolean;
   payoutsEnabled: boolean;
@@ -69,16 +68,12 @@ function PaymentsContent() {
   const [stripeStatus,      setStripeStatus]      = useState<StripeStatus | null>(null);
   const [checking,          setChecking]          = useState(false);
 
-  // The stored flag only flips when Stripe tells us, so an account that is
-  // mid-onboarding is asked about directly. That is what separates "you still
-  // owe Stripe something" from "Stripe is reviewing what you sent" (#387).
   const checkStripe = async () => {
     setChecking(true);
     try {
       const res = await fetch("/api/organiser/stripe/status");
       if (res.ok) setStripeStatus(await res.json() as StripeStatus);
     } catch {
-      // Leave the last known state; the page falls back to the stored flag.
     } finally {
       setChecking(false);
     }
@@ -200,8 +195,6 @@ function PaymentsContent() {
     profile?.stripeOnboardingComplete === true ||
     (stripeStatus?.chargesEnabled === true && stripeStatus.payoutsEnabled === true);
   const started    = !!profile?.stripeAccountId && !isConnected;
-  // Without a status reply, assume there is something left to do: the button
-  // back into Stripe is the safe default.
   const reviewing  = started && stripeStatus?.actionRequired === false;
   const inProgress = started && !reviewing;
 
@@ -211,7 +204,6 @@ function PaymentsContent() {
       <main className="pt-14">
         <div className="max-w-[760px] mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-24 lg:pb-12 page-in">
 
-          {/* Header */}
           <div className="mb-6 sm:mb-8">
             <div className="font-headline text-[10px] font-bold uppercase tracking-[0.25em] text-primary mb-2">
               Payments
@@ -224,7 +216,6 @@ function PaymentsContent() {
             </p>
           </div>
 
-          {/* Refresh banner */}
           {refreshed && !isConnected && (
             <div className="mb-6 flex items-start gap-3 bg-amber-400/10 border border-amber-400/20 rounded-xl px-5 py-4">
               <RefreshCw className="w-4 h-4 text-amber-300 mt-0.5 shrink-0" />
@@ -235,7 +226,6 @@ function PaymentsContent() {
             </div>
           )}
 
-          {/* Error */}
           {error && (
             <div className="mb-6 flex items-start gap-3 bg-red-400/10 border border-red-400/20 rounded-xl px-5 py-4">
               <AlertCircle className="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
@@ -243,7 +233,6 @@ function PaymentsContent() {
             </div>
           )}
 
-          {/* ── State 1: Connected ── */}
           {isConnected && (
             <Card className="mb-6 border-primary/20 bg-primary/5">
               <CardContent className="p-6">
@@ -273,7 +262,6 @@ function PaymentsContent() {
             </Card>
           )}
 
-          {/* ── State 2: In progress ── */}
           {inProgress && (
             <Card className="mb-6 border-blue-400/20 bg-blue-400/5">
               <CardContent className="p-6">
@@ -303,7 +291,6 @@ function PaymentsContent() {
             </Card>
           )}
 
-          {/* ── State 3: Submitted, Stripe is verifying ── */}
           {reviewing && (
             <Card className="mb-6 border-dark-lighter">
               <CardContent className="p-6">
@@ -333,7 +320,6 @@ function PaymentsContent() {
             </Card>
           )}
 
-          {/* Profile-incomplete warning */}
           {profileIncomplete && (
             <div className="mb-6 flex items-start gap-3 bg-amber-400/10 border border-amber-400/20 rounded-xl px-5 py-4">
               <UserCog className="w-4 h-4 text-amber-300 mt-0.5 shrink-0" />
@@ -355,7 +341,6 @@ function PaymentsContent() {
             </div>
           )}
 
-          {/* ── Form ── */}
           <Card>
             <CardContent className="p-4 sm:p-6 lg:p-8">
               <h2 className="font-headline text-xl font-black italic tracking-tighter text-white mb-1">
@@ -414,7 +399,6 @@ function PaymentsContent() {
                 </div>
               </div>
 
-              {/* Connect / update button */}
               {!isConnected && !reviewing && (
                 <div className="mt-8 pt-6 border-t border-dark-lighter">
                   <h2 className="font-headline text-xl font-black italic tracking-tighter text-white mb-1">

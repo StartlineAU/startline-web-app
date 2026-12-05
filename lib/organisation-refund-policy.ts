@@ -1,23 +1,13 @@
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
-import type { RefundTier } from "@/lib/refund-policy";
+import { parseTiers, type RefundTier } from "@/lib/refund-policy";
 
-/**
- * Save the organisation's change-of-mind policy and apply it to every listing
- * that follows it (`Event.refundFollowsOrg`). A listing with its own policy is
- * left alone. Entries that have not yet had a policy frozen keep the tiers the
- * event showed before this save, so a later change does not rewrite what they
- * paid against.
- */
 export async function saveOrganisationRefundPolicy(
   organiserId: string,
   refundTiers: RefundTier[],
   refundPolicy: string | null,
 ) {
   await prisma.$transaction(async (tx) => {
-    // Freeze every listing's current tiers onto its unfrozen entries in one
-    // statement. This used to be one update per event, so an organisation with
-    // many listings paid a round trip for each inside the transaction.
     await tx.$executeRaw`
       UPDATE registrations AS r
       SET "soldRefundTiers" = COALESCE(NULLIF(e."refundTiers", 'null'::jsonb), '[]'::jsonb)
@@ -43,12 +33,71 @@ export async function saveOrganisationRefundPolicy(
   });
 }
 
-/**
- * Freeze an event's current tiers onto every entry that has none yet, before
- * the event's own policy changes. Each entry keeps the policy it was sold under
- * (terms 3.4, 5.6), which is why an event's policy may be made stricter at any
- * time: only athletes who enter after the change, and see it first, get it.
- */
+export function newEventRefundPolicy(
+  organisation: { refundTiers: unknown; refundPolicy: string | null } | null,
+  requested: { refundFollowsOrg?: boolean; refundTiers?: RefundTier[] | null; refundPolicy?: string | null },
+): { refundFollowsOrg: boolean; refundTiers: Prisma.InputJsonValue; refundPolicy: string | null } {
+  if (requested.refundFollowsOrg === false) {
+    return {
+      refundFollowsOrg: false,
+      refundTiers: (requested.refundTiers ?? []) as unknown as Prisma.InputJsonValue,
+      refundPolicy: requested.refundPolicy ?? null,
+    };
+  }
+  return {
+    refundFollowsOrg: true,
+    refundTiers: (organisation?.refundTiers ?? requested.refundTiers ?? []) as Prisma.InputJsonValue,
+    refundPolicy: organisation?.refundPolicy ?? requested.refundPolicy ?? null,
+  };
+}
+
+export interface EventRefundPolicyWrite {
+  refundTiers: unknown;
+  refundPolicy: string | null | undefined;
+  refundFollowsOrg: boolean | undefined;
+  refundTiersChanged: boolean;
+}
+
+export async function resolveEventRefundPolicy(input: {
+  organiserId: string;
+  existing: { refundFollowsOrg?: boolean | null; refundTiers: unknown };
+  requested: {
+    refundFollowsOrg?: boolean;
+    refundTiers?: RefundTier[] | null;
+    refundPolicy?: string | null;
+  };
+}): Promise<EventRefundPolicyWrite> {
+  const { existing, requested } = input;
+  let refundTiers: unknown = undefined;
+  let refundPolicy: string | null | undefined = undefined;
+  let refundFollowsOrg: boolean | undefined = undefined;
+
+  if (requested.refundFollowsOrg === true) {
+    const org = await prisma.organiser.findUnique({
+      where: { id: input.organiserId },
+      select: { refundTiers: true, refundPolicy: true },
+    });
+    refundFollowsOrg = true;
+    if (org?.refundTiers != null) {
+      refundTiers = parseTiers(org.refundTiers);
+      refundPolicy = org.refundPolicy ?? null;
+    }
+  } else if (requested.refundFollowsOrg === false) {
+    refundFollowsOrg = false;
+    refundTiers = requested.refundTiers ?? undefined;
+    refundPolicy = requested.refundPolicy ?? undefined;
+  } else if (!existing.refundFollowsOrg) {
+    refundTiers = requested.refundTiers ?? undefined;
+    refundPolicy = requested.refundPolicy ?? undefined;
+  }
+
+  const refundTiersChanged =
+    refundTiers !== undefined &&
+    JSON.stringify(parseTiers(refundTiers)) !== JSON.stringify(parseTiers(existing.refundTiers));
+
+  return { refundTiers, refundPolicy, refundFollowsOrg, refundTiersChanged };
+}
+
 export async function freezeEventRefundTiers(
   tx: Prisma.TransactionClient,
   eventId: string,

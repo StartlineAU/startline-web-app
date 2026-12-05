@@ -3,9 +3,7 @@ import { C, CLAMP } from '../lib/colors';
 import { useSceneTransition, fadeUp, scaleIn } from '../lib/transition';
 import { FONT_HEADLINE, FONT_BODY } from '../lib/fonts';
 
-// ── Progress bar ──────────────────────────────────────────────────────────────
 function ProgressBar({ frame }: { frame: number }) {
-  // Slowly advances from step 1 → 5 across frame 40 to 115
   const step = interpolate(frame, [40, 115], [1, 5], CLAMP);
   return (
     <div>
@@ -53,7 +51,6 @@ function ProgressBar({ frame }: { frame: number }) {
   );
 }
 
-// ── Field ─────────────────────────────────────────────────────────────────────
 function Field({
   label,
   value,
@@ -103,7 +100,6 @@ function Field({
   );
 }
 
-// ── Discipline pill ───────────────────────────────────────────────────────────
 function DisciplinePill({ label, selected }: { label: string; selected: boolean }) {
   return (
     <div
@@ -127,7 +123,6 @@ function DisciplinePill({ label, selected }: { label: string; selected: boolean 
   );
 }
 
-// ── Main scene ────────────────────────────────────────────────────────────────
 export const NewListingScene: React.FC<{ durationInFrames: number }> = ({ durationInFrames }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -140,7 +135,6 @@ export const NewListingScene: React.FC<{ durationInFrames: number }> = ({ durati
   const sub   = fadeUp(frame, fps, 28, 18);
   const card  = scaleIn(frame, fps, 22);
 
-  // Highlight selected discipline using frame
   const step = interpolate(frame, [40, 115], [1, 5], CLAMP);
   const selectedDisc = Math.ceil(step) >= 2 ? 'Running' : '';
 
@@ -155,7 +149,6 @@ export const NewListingScene: React.FC<{ durationInFrames: number }> = ({ durati
         overflow: 'hidden',
       }}
     >
-      {/* Background glow */}
       <div
         style={{
           position: 'absolute',
@@ -179,7 +172,6 @@ export const NewListingScene: React.FC<{ durationInFrames: number }> = ({ durati
           zIndex: 1,
         }}
       >
-        {/* Left — text */}
         <div>
           <div
             style={{
@@ -244,7 +236,6 @@ export const NewListingScene: React.FC<{ durationInFrames: number }> = ({ durati
             and review. Save a draft at any stage.
           </p>
 
-          {/* Feature list */}
           <div style={{ marginTop: 36, display: 'flex', flexDirection: 'column', gap: 14 }}>
             {[
               { icon: '📅', text: 'Date, start time & venue' },
@@ -298,7 +289,6 @@ export const NewListingScene: React.FC<{ durationInFrames: number }> = ({ durati
           </div>
         </div>
 
-        {/* Right — form card */}
         <div
           style={{
             backgroundColor: C.dark,
@@ -310,7 +300,6 @@ export const NewListingScene: React.FC<{ durationInFrames: number }> = ({ durati
             boxShadow: '0 32px 80px rgba(0,0,0,0.4)',
           }}
         >
-          {/* Progress header */}
           <div
             style={{
               padding: '24px 28px',
@@ -321,7 +310,6 @@ export const NewListingScene: React.FC<{ durationInFrames: number }> = ({ durati
             <ProgressBar frame={frame} />
           </div>
 
-          {/* Form body */}
           <div
             style={{
               padding: '28px',
@@ -337,7 +325,6 @@ export const NewListingScene: React.FC<{ durationInFrames: number }> = ({ durati
               <Field label="Location" value="📍  Hobart, TAS" frame={frame} fps={fps} delay={64} />
             </div>
 
-            {/* Discipline */}
             {(() => {
               const da = fadeUp(frame, fps, 70, 16);
               return (
@@ -364,7 +351,6 @@ export const NewListingScene: React.FC<{ durationInFrames: number }> = ({ durati
               );
             })()}
 
-            {/* Ticket wave */}
             {(() => {
               const wa = fadeUp(frame, fps, 82, 18);
               return (
@@ -439,7 +425,6 @@ export const NewListingScene: React.FC<{ durationInFrames: number }> = ({ durati
               );
             })()}
 
-            {/* CTA button */}
             {(() => {
               const ba = fadeUp(frame, fps, 95, 16);
               return (

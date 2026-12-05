@@ -39,7 +39,6 @@ const prismaMock = vi.hoisted(() => {
     notification: { create: mocks.notificationCreate },
     pendingOrder: { create: mocks.pendingOrderCreate },
     $transaction: (fn: (tx: unknown) => unknown) => fn(client),
-    // The per-event advisory lock the confirm transaction takes first.
     $executeRaw: mocks.executeRaw,
   };
   return client;
@@ -103,7 +102,6 @@ const post = (handler: (req: NextRequest) => Promise<Response>, path: string, bo
 
 const pairOrder = (over: Record<string, unknown> = {}) => ({
   eventId: "evt-team",
-  // The free path refuses an order without it; checkout ignores it.
   acceptedTerms: true,
   teams: [{ name: "Fast Feet" }],
   participants: [
@@ -138,10 +136,8 @@ describe("team checkout (#541)", () => {
     expect(res.status).toBe(200);
 
     const args = mocks.paymentIntentCreate.mock.calls[0][0];
-    // $50 per person, plus the athlete-paid fee (3.95% + $1.45) per person.
     const perPerson = 5000 + Math.round(5000 * 0.0395) + 145;
     expect(args.amount).toBe(perPerson * 2);
-    // The team and its members are held server-side; Stripe sees the order id.
     const fields = mocks.pendingOrderCreate.mock.calls[0][0].data.fields;
     expect(JSON.parse(fields.teams)).toEqual(["Fast Feet"]);
     expect(JSON.parse(fields.participant0).tm).toBe(0);
@@ -151,7 +147,6 @@ describe("team checkout (#541)", () => {
     expect(args.metadata.teams).toBeUndefined();
     expect(args.metadata.userEmail).toBeUndefined();
     expect(args.metadata.userName).toBeUndefined();
-    // Authorised only; the webhook captures once the entries are saved (#569).
     expect(args.capture_method).toBe("manual");
   });
 
@@ -176,7 +171,6 @@ describe("team checkout (#541)", () => {
 
   it("counts a team tier's quantity in teams", async () => {
     mocks.eventFindUnique.mockResolvedValue(teamEvent());
-    // Three pairs already in: two members each for t1 and t2, one left on t3.
     mocks.registrationGroupBy.mockResolvedValue([
       { waveLabel: "Pairs", teamId: "t1", _count: { _all: 2 } },
       { waveLabel: "Pairs", teamId: "t2", _count: { _all: 2 } },
@@ -217,7 +211,6 @@ describe("free team registration (#541)", () => {
     expect(rows[1].teamId).toBe(team.id);
     expect(team.captainRegistrationId).toBe(rows[0].id);
 
-    // Every member gets a receipt that names the team.
     const emails = vi.mocked(sendRegistrationConfirmationEmail).mock.calls;
     expect(emails).toHaveLength(2);
     expect(emails[0][1].team).toBe("Fast Feet (team of 2)");
@@ -228,13 +221,9 @@ describe("free team registration (#541)", () => {
     const res = await post(registerFree, "/api/registrations/free", pairOrder());
     expect(res.status).toBe(200);
 
-    // Two confirms for one event must not both pass the name and capacity
-    // checks, so the lock is the first thing the transaction does.
     expect(mocks.executeRaw).toHaveBeenCalled();
     const sql = mocks.executeRaw.mock.calls[0][0].join("?");
     expect(sql).toMatch(/pg_advisory_xact_lock/);
-    // The order resolver checks names once up front, outside the transaction;
-    // the authoritative check is the last one, and it runs under the lock.
     const nameChecks = mocks.teamFindMany.mock.invocationCallOrder;
     expect(mocks.executeRaw.mock.invocationCallOrder[0]).toBeLessThan(nameChecks[nameChecks.length - 1]);
     expect(mocks.executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
@@ -256,7 +245,6 @@ describe("free team registration (#541)", () => {
 });
 
 describe("team members added later (#541)", () => {
-  /** A blank teammate the buyer will name from Activity. */
   const later = { ...person(0), firstName: "", lastName: "", email: "", dateOfBirth: "", mobile: "", emergencyContactName: "", emergencyContactPhone: "", detailsLater: true };
 
   it("writes the teammate as a pending place on the buyer's email", async () => {
@@ -293,6 +281,7 @@ describe("team members added later (#541)", () => {
     const [to, data] = vi.mocked(sendTeamDetailsNeededEmail).mock.calls[0];
     expect(to).toBe("member1@example.com");
     expect(data.teams).toEqual([{ name: "Fast Feet", size: 2, missing: 1 }]);
+    expect(data.eventId).toBe("evt-team");
     expect(mocks.userNotificationCreate.mock.calls[0][0].data).toMatchObject({
       userId: "user-1",
       type: "TEAM_DETAILS_NEEDED",

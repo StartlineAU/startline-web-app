@@ -55,8 +55,6 @@ export default function LocationPreviewMap({
 
   const containerClass = `relative overflow-hidden rounded-xl border border-dark-lighter bg-dark min-h-[220px] ${className}`;
 
-  // Empty state first — before an address is selected there's nothing to
-  // show on a map, so this renders regardless of the Mapbox token.
   if (!hasCoords) {
     return (
       <div className={containerClass} data-testid="location-preview-empty">

@@ -1,9 +1,3 @@
-/**
- * Local Stripe Connect setup for registration testing.
- * Requires STRIPE_SECRET_KEY in .env / .env.local (loaded via dotenv from .env).
- *
- * Usage: node scripts/setup-stripe-local.mjs
- */
 import { loadStripeEnv, assertTestKey, getStripe, getPrisma } from "./lib/stripe-test.mjs";
 
 loadStripeEnv();
@@ -46,7 +40,6 @@ async function main() {
       console.log(`Using existing Connect account ${accountId}`);
     }
 
-    // Test-mode helper: accept TOS so charges can be enabled
     await stripe.accounts.update(accountId, {
       tos_acceptance: { date: Math.floor(Date.now() / 1000), ip: "127.0.0.1" },
     });

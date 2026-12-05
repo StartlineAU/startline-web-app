@@ -22,11 +22,6 @@ const bodyCls    = "text-muted text-[14px] mb-6";
 const ctaCls =
   "inline-flex items-center gap-2 font-headline text-[13px] font-bold uppercase tracking-widest bg-machined text-dark px-6 py-3 rounded-xl shadow-machined hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform";
 
-/**
- * Where Stripe's hosted onboarding sends the organiser back to. It says which
- * of three places they are in: finished, submitted and waiting on Stripe's
- * checks, or with something still to fill in.
- */
 export default function PaymentsReturnPage() {
   const router = useRouter();
   const [status,  setStatus]  = useState<StripeStatus | null>(null);
@@ -41,7 +36,6 @@ export default function PaymentsReturnPage() {
   }, []);
 
   const verified  = !!(status?.chargesEnabled && status?.payoutsEnabled);
-  // Only a reply that says so counts as "nothing left to do".
   const reviewing = !verified && status?.connected === true && status.actionRequired === false;
 
   useEffect(() => {

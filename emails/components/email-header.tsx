@@ -2,14 +2,9 @@ import { Img } from '@react-email/components'
 import { colors, fonts, size, SITE_URL, tableReset } from './tokens'
 
 interface EmailHeaderProps {
-  /** Right-aligned meta label, e.g. "Registration receipt". */
   label?: string
 }
 
-/**
- * Logo left, optional meta label right. The logo is a PNG: Gmail and Outlook
- * do not render SVG images, which is why the old header showed nothing there.
- */
 export function EmailHeader({ label }: EmailHeaderProps) {
   return (
     <table role="presentation" style={tableReset}>

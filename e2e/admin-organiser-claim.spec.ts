@@ -3,10 +3,6 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { adminLogin, ensureDatabaseUrl } from "./helpers";
 
-// An admin sets up an organisation for an organiser who is not on Startline
-// yet, lists its events, and the organiser claims it as Owner
-// (lib/organiser-claim.ts). The claimant is the `athlete` bypass identity,
-// Harper Jones, the seed's one account with no organisation.
 
 ensureDatabaseUrl();
 const prisma = new PrismaClient({
@@ -17,8 +13,6 @@ const CLAIMANT = "harper.jones@startline.test";
 const ORG_NAME = "E2E Claimable Runners";
 const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
-// Harper must end with no organisation, or other specs that use the
-// `athlete` identity are redirected to the organiser portal.
 async function cleanUp() {
   await prisma.organiser.deleteMany({
     where: { OR: [{ orgName: ORG_NAME }, { email: CLAIMANT }] },
@@ -43,7 +37,6 @@ test.describe("Admin-created organisations", () => {
     await form.getByLabel(/email the claim invite now/i).check();
     await form.getByRole("button", { name: /create organisation/i }).click();
 
-    // The banner, and the organisation's own card, say where it went.
     await expect(page.getByText(`Claim invite sent to ${CLAIMANT}`).first()).toBeVisible();
     const inviteUrl = await page.getByText(/\/organiser\/invite\?token=/).textContent();
     const token = new URL(inviteUrl!.trim()).searchParams.get("token");
@@ -55,10 +48,8 @@ test.describe("Admin-created organisations", () => {
     });
     expect(organiser).toMatchObject({ pendingClaim: true, verified: true, _count: { members: 0 } });
 
-    // The card says it is waiting to be claimed.
     await expect(page.getByText("Unclaimed").first()).toBeVisible();
 
-    // Another account holding the link cannot claim it.
     const wrong = await fetch(`${BASE_URL}/api/organiser/invites/accept`, {
       method: "POST",
       headers: { Cookie: "__e2e_bypass=user", "Content-Type": "application/json" },
@@ -66,7 +57,6 @@ test.describe("Admin-created organisations", () => {
     });
     expect(wrong.status).toBe(403);
 
-    // The invited account sees a claim, not a manager invitation.
     const view = await fetch(`${BASE_URL}/api/organiser/invites?token=${encodeURIComponent(token!)}`, {
       headers: { Cookie: "__e2e_bypass=athlete" },
     });
@@ -86,7 +76,6 @@ test.describe("Admin-created organisations", () => {
     expect(claimed?.pendingClaim).toBe(false);
     expect(claimed?.members).toEqual([{ role: "OWNER", user: { email: CLAIMANT } }]);
 
-    // Claimed is final: the admin can no longer send a claim link.
     await page.reload();
     await expect(page.getByText(ORG_NAME)).toBeVisible();
     const again = await page.request.post(`/api/admin/organisers/${organiser!.id}/claim-invite`, { data: {} });

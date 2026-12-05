@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Mail, Move, Phone, Upload } from "lucide-react";
+import { AtSign, Mail, Move, Phone, Upload } from "lucide-react";
 import { useSettings } from "@/context/SettingsContext";
 import { Skeleton } from "@/components/ui/skeleton";
 import { uploadFile } from "@/lib/upload-client";
@@ -17,9 +17,6 @@ import { useDragPosition } from "@/hooks/useDragPosition";
 const linkBtnCls = "font-headline text-[11px] font-bold uppercase tracking-widest text-muted hover:text-light flex items-center gap-1 transition-colors disabled:opacity-40";
 const Dot = () => <span className="text-white/20 text-xs">·</span>;
 
-// ── ImageEditor ─────────────────────────────────────────────────────────────
-// The cover and the logo are the same control at two shapes: pick a file, then
-// optionally drag the picture to choose which part shows (useDragPosition).
 
 function ImageEditor({
   shape, imageUrl, position, placeholder, uploading, hint,
@@ -101,11 +98,10 @@ function ImageEditor({
     : <div className="flex items-start gap-4">{frame}{actions}</div>;
 }
 
-// ── Organisation profile form ───────────────────────────────────────────────
 
 interface ProfileForm {
   orgName: string; bio: string; contactName: string;
-  contactEmail: string; phone: string;
+  contactEmail: string; phone: string; instagram: string;
   showContactName: boolean; showContactEmail: boolean; showContactPhone: boolean;
   logoUrl: string; logoPosition: string; coverImageUrl: string; coverPosition: string;
 }
@@ -114,7 +110,7 @@ type ImageFields = Pick<ProfileForm, "logoUrl" | "logoPosition" | "coverImageUrl
 
 const EMPTY_FORM: ProfileForm = {
   orgName: "", bio: "", contactName: "", contactEmail: "",
-  phone: "",
+  phone: "", instagram: "",
   showContactName:  DEFAULT_CONTACT_VISIBILITY.name,
   showContactEmail: DEFAULT_CONTACT_VISIBILITY.email,
   showContactPhone: DEFAULT_CONTACT_VISIBILITY.phone,
@@ -133,14 +129,11 @@ export default function OrganisationSection() {
   const [saved,     setSaved]     = useState(false);
   const [error,     setError]     = useState("");
   const [uploading, setUploading] = useState<"logo" | "cover" | null>(null);
-  // Only an owner can change the contact email; the server enforces it too.
   const [isOwner,   setIsOwner]   = useState(false);
   const logoRef  = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    // A late reply must not land on top of what has been typed since: in
-    // development the effect runs twice, and the second fetch did exactly that.
     let cancelled = false;
     fetch("/api/organiser/profile")
       .then(r => r.ok ? r.json() : null)
@@ -154,6 +147,7 @@ export default function OrganisationSection() {
           contactName:   data.contactName   ?? "",
           contactEmail:  data.contactEmail  ?? "",
           phone:         data.phone         ?? "",
+          instagram:     data.instagram ? `@${data.instagram}` : "",
           showContactName:  data.showContactName  ?? DEFAULT_CONTACT_VISIBILITY.name,
           showContactEmail: data.showContactEmail ?? DEFAULT_CONTACT_VISIBILITY.email,
           showContactPhone: data.showContactPhone ?? DEFAULT_CONTACT_VISIBILITY.phone,
@@ -177,8 +171,6 @@ export default function OrganisationSection() {
     setTimeout(() => setSaved(false), 2500);
   };
 
-  // Images save on their own, the moment they change, and leave the text
-  // fields alone until Save is pressed.
   const saveImage = async (fields: Partial<ImageFields>, failure: string) => {
     setError("");
     try {
@@ -219,6 +211,7 @@ export default function OrganisationSection() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error ?? "Save failed."); return; }
+      if ("instagram" in data) patch({ instagram: data.instagram ? `@${data.instagram}` : "" });
       confirmSaved();
     } catch { setError("Something went wrong. Please try again."); }
     finally { setSaving(false); }
@@ -261,7 +254,6 @@ export default function OrganisationSection() {
     >
       <div className="space-y-8">
 
-        {/* Photos */}
         <div>
           <GroupHeading>Photos</GroupHeading>
           <div className="mb-5">
@@ -298,7 +290,6 @@ export default function OrganisationSection() {
           </div>
         </div>
 
-        {/* Organisation */}
         <div>
           <GroupHeading>Organisation</GroupHeading>
           <div className="space-y-4">
@@ -316,7 +307,6 @@ export default function OrganisationSection() {
           </div>
         </div>
 
-        {/* Contact */}
         <div>
           <GroupHeading>Contact</GroupHeading>
           <div className="space-y-4">
@@ -347,10 +337,20 @@ export default function OrganisationSection() {
                   onChange={e => patch({ phone: e.target.value })} placeholder="+61 4xx xxx xxx" />
               </div>
             </div>
+            <div>
+              <FieldLabel label="Instagram" hint="Optional" htmlFor="settings-org-instagram" />
+              <div className="relative">
+                <AtSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-dark" />
+                <input id="settings-org-instagram" className={`${inputCls} pl-9`} value={form.instagram}
+                  aria-describedby="settings-org-instagram-note" autoCapitalize="none" spellCheck={false}
+                  onChange={e => patch({ instagram: e.target.value })} placeholder="@yourorg or instagram.com/yourorg" />
+              </div>
+              <p id="settings-org-instagram-note" className="text-[12px] text-muted-dark mt-1.5">
+                Always shown to athletes on your event pages, profile and tickets when set.
+              </p>
+            </div>
           </div>
 
-          {/* Organisers asked to choose what athletes see. Phone starts off: it
-              is often someone's own mobile. Saved with the fields above. */}
           <div className="mt-5 border border-dark-lighter rounded-lg p-4" data-testid="contact-visibility">
             <div className="font-headline text-[12px] font-bold uppercase tracking-widest text-muted-light">Shown to athletes</div>
             <p className="text-[11px] text-muted-dark mt-0.5 mb-2">

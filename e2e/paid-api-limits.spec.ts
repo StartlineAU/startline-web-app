@@ -30,9 +30,6 @@ test.describe("paid API protections", () => {
     expect(res.status()).toBe(401);
   });
 
-  // A 429 here is the observable proof that the request stopped at the limiter
-  // rather than crossing into the paid geocoder. The route's own unit test
-  // asserts that the geocode function is not called.
   test("geocode refuses a caller that has spent its budget", async ({ request }) => {
     await prisma.rateLimit.upsert({
       where: { key: GEOCODE_KEY },

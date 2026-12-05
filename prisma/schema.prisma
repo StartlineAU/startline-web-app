@@ -7,7 +7,6 @@ datasource db {
   provider = "postgresql"
 }
 
-// ─── Admin accounts (created on first Cognito login, must be in "Admins" group) ─
 model Admin {
   id         String   @id @default(uuid())
   cognitoSub String   @unique
@@ -21,7 +20,6 @@ model Admin {
   @@map("admins")
 }
 
-// ─── Admin audit log ─────────────────────────────────────────────────────────
 model AdminAuditLog {
   id         String   @id @default(uuid())
   adminId    String
@@ -37,10 +35,6 @@ model AdminAuditLog {
   @@map("admin_audit_logs")
 }
 
-// ─── Organiser accounts ───────────────────────────────────────────────────────
-// An Organiser is a standalone brand entity that Users manage. It has no
-// credentials of its own — access is granted through OrganiserMember rows.
-// `createdBy` records which User created the profile (non-unique, informational).
 model Organiser {
   id            String          @id @default(uuid())
   createdBy     String?
@@ -48,18 +42,13 @@ model Organiser {
   email         String          @unique
   verified      Boolean         @default(false)
   status        OrganiserStatus @default(APPROVED)
-  // True while the profile was made by an admin and nobody has claimed it as
-  // Owner yet (lib/organiser-claim.ts). It gets no organiser emails until then.
   pendingClaim  Boolean         @default(false)
 
-  // Profile — filled during onboarding, editable afterwards
   orgName       String?
   contactName   String?
   contactEmail  String?
   phone         String?
-  // Which contact details athletes see on the event page and on their ticket.
-  // Each event can override these (Event.showContact*). Phone is off by
-  // default: it is often a personal mobile (lib/organiser-contact.ts).
+  instagram     String?
   showContactName  Boolean @default(true)
   showContactEmail Boolean @default(true)
   showContactPhone Boolean @default(false)
@@ -71,33 +60,20 @@ model Organiser {
   coverPosition String?  @default("50% 50%")
   photos        String[]
 
-  // Legal & compliance — required for ATO SERR reporting (ToS §5.5, Privacy Policy §2.4)
   legalName         String?
-  // Insurance self-declaration only — no documents collected (ToS §5.3, Privacy Policy §2.4)
   insuranceDeclared Boolean @default(false)
-  // Date of birth (ISO 8601 yyyy-mm-dd) — used for identity verification and ATO SERR reporting.
-  // Not required for organisers who only list external-link events.
   dob               String?
 
-  // Stripe Express Connect — Startline stores only the account reference ID.
-  // Bank account details (BSB + account number) are collected and held by Stripe directly (ToS §5.4, Privacy Policy §4.2).
   stripeAccountId          String? @unique
   stripeOnboardingComplete Boolean @default(false)
 
-  // Whether MANAGER members see the organisation's notifications and are
-  // copied on its emails. Owners always are. Only an OWNER can change it.
   notifyManagers Boolean @default(true)
 
-  // One switch per kind of notification. Off means no feed entry and no email
-  // (lib/organiser-notification-preferences.ts). Only an OWNER can change them.
   notifyEventApproved   Boolean @default(true)
   notifyEventRejected   Boolean @default(true)
   notifyNewRegistration Boolean @default(true)
   notifyEventFinished   Boolean @default(true)
 
-  // Change-of-mind refund policy for every event this organisation runs.
-  // Null means listings still use the policy stored on each event. The ACL
-  // floor is not stored here: it applies whether or not these tiers say so.
   refundTiers  Json?
   refundPolicy String?
 
@@ -122,8 +98,6 @@ enum OrganiserRole {
   MANAGER
 }
 
-// A User's membership on an Organiser, granting a role. Exactly one
-// OWNER per organiser (enforced in app logic).
 model OrganiserMember {
   id          String        @id @default(uuid())
   organiserId String
@@ -139,22 +113,13 @@ model OrganiserMember {
   @@map("organiser_members")
 }
 
-// An invitation to join an organisation: an Owner's, to join as a MANAGER, or
-// an admin's, to claim an unowned organisation as OWNER. Nobody becomes a
-// member without accepting: only the signed-in account whose verified email is
-// the invited address can accept it (app/api/organiser/invites/accept). The
-// token is stored hashed; the link in the email carries the token itself.
 model OrganiserInvite {
   id          String    @id @default(uuid())
   organiserId String
   organiser   Organiser @relation(fields: [organiserId], references: [id], onDelete: Cascade)
   email       String
   tokenHash   String    @unique
-  // MANAGER for an Owner's invitation. OWNER only for an admin's invitation to
-  // claim an organisation nobody owns yet (pendingClaim).
   role        OrganiserRole @default(MANAGER)
-  // The User who sent it. Not a relation: it stays readable if they leave.
-  // Null for an admin's claim invitation; the audit log records which admin.
   invitedById String?
   createdAt   DateTime  @default(now())
   expiresAt   DateTime
@@ -170,41 +135,25 @@ enum OrganiserStatus {
   SUSPENDED
 }
 
-// ─── Event listings ───────────────────────────────────────────────────────────
 model Event {
   id          String      @id @default(uuid())
   organiser   Organiser   @relation(fields: [organiserId], references: [id], onDelete: Cascade)
   organiserId String
   status      EventStatus @default(DRAFT)
 
-  // Human-readable URL slug derived from the title (e.g. "sydney-harbour-10k").
-  // Nullable so existing rows backfill via migration; unique once populated.
   slug String? @unique
 
-  // Unguessable crypto-random code for the shared athlete check-in QR
-  // (/checkin/[eventId]/[checkInCode]). Generated lazily on first "Generate
-  // Check-in QR"; null until then.
   checkInCode String? @unique
-  // How many minutes before the start athletes can check in, set by the
-  // organiser to open it earlier than the default 60 (#543). A lead rather
-  // than a time, so check-in moves with the event when its start changes.
-  // Null keeps the default; anything under 60 is ignored (lib/check-in-window.ts).
   checkInLeadMinutes Int?
 
-  // Step 1 — basics
   title       String
   discipline  String
   description String?
 
-  // Step 2 — date & location
   eventDate String
-  endDate   String? // optional multi-day end (ISO yyyy-mm-dd)
+  endDate   String?
   startTime String
   endTime   String
-  // Venue-local date/time is what the organiser edits. These derived fields are
-  // the same moments in UTC, used for lifecycle transitions, registration
-  // cutoffs and public listing filters so none of them depend on the server's
-  // timezone or on a request happening to write first.
   timeZone    String    @default("Australia/Sydney")
   startsAtUtc DateTime?
   endsAtUtc   DateTime?
@@ -215,64 +164,37 @@ model Event {
   latitude  Float?
   longitude Float?
 
-  // Step 3 — format & categories
   format     String
   level      String
   categories Json
   cap        Int?
   minAge     Int    @default(16)
 
-  // Step 4 — tickets (pricing tiers — NOT start waves)
   waves             Json
-  // DEPRECATED — organiser start waves are moving to the StartWave table
-  // (see startWaveRows). Kept during the transition so existing readers keep
-  // working; drop once every consumer reads the relation. Was: JSON array of
-  // heat definitions (start time, capacity, match conditions).
   startWaves        Json?
-  // Start waves and bib numbers are opt-in per event (#566). OFF hides them
-  // everywhere, PRIVATE lets the organiser set them up without athletes seeing
-  // anything, SHARED shows them to athletes. Turning one off keeps the data.
-  // Read through lib/race-features.ts, never directly.
   waveMode          RaceFeatureMode @default(OFF)
   bibMode           RaceFeatureMode @default(OFF)
   inclusions        String?
   extras            String?
   activations       String?
-  // Refund policy. refundTiers is the structured source of truth: an array of
-  // { daysBefore, percent } read through lib/refund-policy.ts, which is what the
-  // athlete's quoted amount is computed from. refundPolicy is now free-text
-  // exceptions and notes only — it used to hold the whole policy as concatenated
-  // preset labels, which nothing downstream could reason about.
   refundTiers       Json?
   refundPolicy      String?
-  // True: the listing uses the organisation's policy and follows it when it
-  // changes. False: the organiser set a policy for this event alone.
   refundFollowsOrg  Boolean @default(true)
   registrationType  String  @default("startline")
   feeStructure      String  @default("athlete")
 
-  // Payouts — set once an admin triggers a Stripe Connect payout after the event ends.
-  // These stay as the read projection for existing screens; PayoutOperation is
-  // the durable source of truth for the money movement itself.
   payoutTriggered   Boolean   @default(false)
   payoutAmountCents Int?
   payoutAt          DateTime?
   payoutOperation   PayoutOperation?
-  // Refunds and disputes that happened in Stripe rather than through Startline (#550).
   paymentAdjustments PaymentAdjustment[]
 
-  // Step 5 — media & logistics
   coverImageUrl       String?
-  // The cover's CSS object-position ("x% y%"): which part of the photo the
-  // banner and cards keep when they crop it (issue #586).
   coverPosition       String?  @default("50% 50%")
-  // This event's choice of which organiser contact details to show. Null
-  // follows the organisation's setting (Organiser.showContact*).
   showContactName  Boolean?
   showContactEmail Boolean?
   showContactPhone Boolean?
   photos              String[]
-  // Ordered list of { url, label, name } info PDFs — same JSON-array pattern as photos.
   informationPdfs     Json    @default("[]")
   registrationUrl     String?
   bagDrop             String?
@@ -280,23 +202,19 @@ model Event {
   accessibilityInfo   String?
   additionalNotes     String?
 
-  // Admin review
   adminNotes      String?
   rejectionReason String?
   reviewedById    String?
   reviewedBy      Admin?    @relation("EventReviewedBy", fields: [reviewedById], references: [id])
   reviewedAt      DateTime?
 
-  // Cancellation. Cancelling replaces deleting once an event has entries, and
-  // refunds every athlete everything they paid, booking fee included.
   cancelledAt        DateTime?
-  cancelledById      String? // Organiser or Admin id, see cancelledByRole
-  cancelledByRole    String? // "organiser" | "admin"
+  cancelledById      String?
+  cancelledByRole    String?
   cancellationReason String?
 
-  // When the organisation was told the event had finished (#561). Set by the
-  // lifecycle worker as it claims the event, so the notice goes out once.
   finishedNotifiedAt DateTime?
+  reviewRemindersSentAt DateTime?
 
   isPinned      Boolean        @default(false)
   reviews       Review[]
@@ -316,17 +234,12 @@ model Event {
   @@map("events")
 }
 
-// ─── Payout operations ────────────────────────────────────────────────────────
 enum RaceFeatureMode {
   OFF
   PRIVATE
   SHARED
 }
 
-// One durable operation per event. Stripe and the database cannot commit
-// atomically, so the operation is claimed before the Stripe call and every
-// request carries an idempotency key recorded here. An ambiguous outcome stays
-// visible to an admin instead of being retried blindly.
 enum PayoutStatus {
   PENDING
   SUBMITTING
@@ -372,28 +285,20 @@ enum DisputeStatus {
   LOST
 }
 
-// Money that moved on a registration payment outside Startline's own refund
-// paths: a refund issued in the Stripe dashboard, or a card dispute (#550).
-// One row per Stripe object, so a redelivered webhook is a no-op.
-// lib/payment-adjustments.ts writes these; lib/payout.ts reads them.
 model PaymentAdjustment {
   id                    String                @id @default(uuid())
-  // re_… for a refund, du_… or dp_… for a dispute.
   stripeObjectId        String                @unique
   kind                  PaymentAdjustmentKind
   eventId               String
   event                 Event                 @relation(fields: [eventId], references: [id], onDelete: Restrict)
   stripePaymentIntentId String
   amountCents           Int
-  // Refunded (or lost) cents that could not be matched to particular entries.
-  // The entries stay CONFIRMED, so this is taken off the event's payout instead.
   unallocatedCents      Int                   @default(0)
-  // Stripe's dispute fee, net of any fee Stripe returned. Taken off the payout.
   feeCents              Int                   @default(0)
   disputeStatus         DisputeStatus?
-  // The event had already been paid out when this arrived, so the money has to
-  // be recovered from the organiser by hand (terms 5.6).
   afterPayout           Boolean               @default(false)
+  recoveredAt           DateTime?
+  refundFailedAt        DateTime?
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
 
@@ -419,22 +324,14 @@ model PayoutAttempt {
   @@map("payout_attempts")
 }
 
-// ─── Teams ───────────────────────────────────────────────────────────────────
-// A team entry bought on a team ticket (a tier in Event.waves with a teamSize).
-// Each member is still their own Registration, linked here by teamId, so money,
-// refunds and athlete history stay per person. The team is the race-day unit:
-// one bib (stored here, so Registration's per-row bib uniqueness still holds),
-// and its members' start wave, check-in and results are written together.
 model Team {
   id      String @id @default(uuid())
   eventId String
   event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   name        String
-  // Ticket tier the team was bought on, and that tier's team size at the time.
   ticketLabel String
   size        Int
-  // The member who booked. Null once that entry is removed from the team.
   captainRegistrationId String?
   bibNumber             String?
 
@@ -448,22 +345,14 @@ model Team {
   @@map("teams")
 }
 
-// Who changed a team after it was entered: a rename, or a member swapped for
-// someone else. A swap hands a paid place to another person, so the record
-// keeps both sets of details and who made the change. Adding the details of a
-// member bought "details later" is recorded here too.
 model TeamMemberChange {
   id     String @id @default(uuid())
   teamId String
   team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  // The entry whose holder changed. Null for a rename.
   registrationId String?
-  // RENAME, SWAP or DETAILS_ADDED.
   kind           String
-  // { name } for a rename; the holder's details for a swap.
   before         Json
   after          Json
-  // The signed-in person who made it, and the organisation running the event.
   changedByEmail String?
   organiserId    String
 
@@ -473,28 +362,22 @@ model TeamMemberChange {
   @@map("team_member_changes")
 }
 
-// ─── Start waves (heats) ──────────────────────────────────────────────────────
-// Organiser-defined start groups. Distinct from the ticket tiers in Event.waves:
-// a start wave is a physical heat with a start time, an optional capacity, and
-// optional match conditions (finish-time band / gender / age band) used to seed
-// athletes in by pace. Registrations link here via Registration.startWaveId.
 model StartWave {
   id        String  @id @default(uuid())
   eventId   String
   event     Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   label     String
-  startTime String? // "HH:mm", falls back to the event start time when null
-  capacity  Int?    // null = unlimited
+  startTime String?
+  capacity  Int?
 
-  // Match conditions — an athlete must satisfy every condition that is set.
-  finishMin Int?      // whole minutes, inclusive lower bound
-  finishMax Int?      // whole minutes, inclusive upper bound
-  genders   String[]  // empty = any gender
-  ageMin    Int?      // inclusive
-  ageMax    Int?      // inclusive
+  finishMin Int?
+  finishMax Int?
+  genders   String[]
+  ageMin    Int?
+  ageMax    Int?
 
-  sortOrder Int @default(0) // preserves the organiser's wave order
+  sortOrder Int @default(0)
 
   registrations Registration[]
 
@@ -507,16 +390,15 @@ model StartWave {
 }
 
 enum EventStatus {
-  DRAFT // saved, not submitted
-  PENDING // submitted — awaiting admin review
-  APPROVED // published and upcoming
-  IN_PROGRESS // the event has started and has not finished
-  REJECTED // admin denied
-  ARCHIVED // finished, or retired by the organiser
-  CANCELLED // called off; every entry is refunded in full (lib/event-cancellation.ts)
+  DRAFT
+  PENDING
+  APPROVED
+  IN_PROGRESS
+  REJECTED
+  ARCHIVED
+  CANCELLED
 }
 
-// ─── Athlete reviews ──────────────────────────────────────────────────────────
 model Review {
   id          String    @id @default(uuid())
   organiserId String
@@ -527,7 +409,6 @@ model Review {
   userId      String?
   user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  // Ratings 1–5
   overallRating      Int
   atmosphereRating   Int?
   organisationRating Int?
@@ -546,12 +427,10 @@ model Review {
 
   @@index([organiserId])
   @@index([userId])
-  // One review per user per organiser — editing updates the existing row.
   @@unique([organiserId, userId])
   @@map("reviews")
 }
 
-// ─── Organiser notifications ──────────────────────────────────────────────────
 model Notification {
   id          String           @id @default(uuid())
   organiserId String
@@ -570,15 +449,11 @@ enum NotificationType {
   EVENT_APPROVED
   EVENT_REJECTED
   NEW_REGISTRATION
-  // Startline overrode the organisation's refund decision. No switch: always sent.
   REFUND_TICKET_OVERRIDE
-  // The event was cancelled and every entry refunded. No switch: always sent.
   EVENT_CANCELLED
-  // The event has finished: how it went, and a prompt to post results (#561).
   EVENT_FINISHED
 }
 
-// ─── Organiser announcements (per-event) ─────────────────────────────────────
 model Announcement {
   id          String    @id @default(uuid())
   eventId     String
@@ -588,27 +463,19 @@ model Announcement {
   title       String
   body        String
   createdAt   DateTime  @default(now())
+  notifications UserNotification[]
 
   @@map("announcements")
 }
 
-// ─── Athlete registrations ────────────────────────────────────────────────────
-// One row per athlete entry into an event. organiserId is denormalised from the
-// event so organisers can query their entire registrant base efficiently.
 model Registration {
   id          String    @id @default(uuid())
   eventId     String
   event       Event     @relation(fields: [eventId], references: [id], onDelete: Restrict)
   organiserId String
   organiser   Organiser @relation(fields: [organiserId], references: [id], onDelete: Restrict)
-  // The account that bought and manages this entry. Every entry in an order
-  // carries the buyer's account, so this is not who is racing.
   userId      String?
   user        User?     @relation(fields: [userId], references: [id])
-  // The account of the person racing, when the entry is known to be theirs:
-  // the buyer's own ticket ("Me" at checkout), or the account a guest checkout
-  // created for that address. Drives race history on profiles (#592). Null for
-  // a guest the buyer entered; their account still finds it by verified email.
   athleteUserId String?
   athleteUser   User?   @relation("RegistrationAthlete", fields: [athleteUserId], references: [id], onDelete: SetNull)
 
@@ -616,7 +483,7 @@ model Registration {
   athleteEmail          String
   firstName             String?
   lastName              String?
-  dateOfBirth           String? // ISO yyyy-mm-dd
+  dateOfBirth           String?
   gender                String?
   mobile                String?
   emergencyContactName  String?
@@ -624,77 +491,52 @@ model Registration {
   medicalNotes          String?
   waiverAccepted        Boolean @default(false)
   category     String?
-  // Ticket tier bought at checkout (pricing). Distinct from the start wave below.
   waveLabel    String?
-  // Organiser-assigned start wave (heat). This is the "wave" athletes see and are
-  // notified about. Seeded by the wave builder's conditions, or set by hand.
-  // startWaveId is the source of truth (FK to StartWave); startWaveLabel is a
-  // denormalised mirror kept during the JSON→table transition and will be dropped.
   startWaveId    String?
   startWave      StartWave? @relation(fields: [startWaveId], references: [id], onDelete: SetNull)
   startWaveLabel String?
-  // The start wave the athlete was last notified about. Lets organisers reshuffle
-  // waves silently and only message athletes whose wave changed since last time.
   waveNotifiedLabel String?
-  // Athlete's self-reported estimated finish time, in whole minutes. Used to seed
-  // athletes into start waves by pace. Null when not provided.
   estimatedFinishMinutes Int?
   bibNumber    String?
-  // Set for a member of a team entry. The team's bib lives on Team; this row's
-  // bibNumber stays null.
   teamId       String?
   team         Team?   @relation(fields: [teamId], references: [id], onDelete: SetNull)
-  // A team place bought without the member's details, to be added later from
-  // Activity (or by the organiser). Until then the row holds the buyer's email
-  // and account, a "Team member N" name and no personal details.
   detailsPending Boolean @default(false)
 
-  // Money is stored in integer cents (AUD) to avoid float rounding.
-  amountCents      Int    @default(0) // ticket price paid by the athlete
-  platformFeeCents Int    @default(0) // Startline fee (3.95% + $1.45) on this entry
-  stripeFeeCents   Int    @default(0) // Stripe processing fee the organiser absorbs on this entry (#470)
-  feeStructure     String @default("athlete") // "athlete" | "organiser"
+  amountCents      Int    @default(0)
+  platformFeeCents Int    @default(0)
+  stripeFeeCents   Int    @default(0)
+  feeStructure     String @default("athlete")
 
   status                RegistrationStatus @default(CONFIRMED)
   stripePaymentIntentId String?
 
-  // Refund snapshot, written when the athlete asks. Frozen at request time so the
-  // amount quoted to the athlete cannot drift as the event draws closer, and so
-  // the admin refunds exactly what was promised. outsidePolicy marks a
-  // discretionary request the policy returns nothing for.
-  // The change-of-mind policy this entry was sold under. Set when the
-  // organisation later changes its policy, so that change does not rewrite
-  // what an athlete already paid against. Null means the event's tiers.
   soldRefundTiers   Json?
   refundPercent     Int?
   refundAmountCents Int?
   refundRequestedAt DateTime?
   refundOutsidePolicy Boolean @default(false)
-  // Refunds are decided by the organiser from a support ticket and issued by Startline.
   stripeRefundId String?
   removals       RegistrationRemoval[]
   supportTickets SupportTicket[]
-  // Full refund owed because the event was cancelled. PENDING until Stripe
-  // confirms, FAILED (with the reason) until a retry succeeds, DONE once the
-  // athlete has everything back. The lifecycle worker retries anything not DONE.
   cancelRefundStatus   String?
   cancelRefundError    String?
   cancelRefundId       String?
-  // When the last refund attempt ran, so a failing one is retried every few
-  // minutes rather than on every one-minute sweep.
   cancelRefundAttemptAt DateTime?
+  refundFailedAt          DateTime?
+  refundFailureReason     String?
+  refundFailureResolvedAt DateTime?
 
-  // Set when the athlete confirms attendance via the check-in QR.
   checkedInAt DateTime?
 
-  // Race results — organiser-entered (race management) + legacy profile fields
+  reviewReminderSentAt DateTime?
+
   resultDistance  String?
   resultTime      String?
   resultPlacement String?
   isPersonalBest  Boolean @default(false)
   isTopResult     Boolean @default(false)
-  finishTime      String? // legacy / alternate finish time
-  result          String? // legacy position e.g. "1st", "42nd", "DNF"
+  finishTime      String?
+  result          String?
 
   createdAt DateTime @default(now())
 
@@ -706,23 +548,18 @@ model Registration {
   @@index([teamId])
   @@index([stripePaymentIntentId])
   @@index([cancelRefundStatus])
+  @@index([refundFailedAt])
   @@map("registrations")
 }
 
 enum RegistrationStatus {
   CONFIRMED
-  // Athlete has asked for a refund. They drop out of wave assignment and no
-  // longer count against capacity; an admin processes the actual Stripe refund.
   REFUND_REQUESTED
   REFUNDED
   CANCELLED
-  // Taken out of the event by the organiser (#571), as opposed to CANCELLED,
-  // which is the athlete or the payment falling through. Holds no place; the
-  // why and who live on RegistrationRemoval.
   REMOVED
 }
 
-// ─── Organiser removals and blocks (#571) ─────────────────────────────────────
 
 enum RemovalReason {
   NO_SHOW_BRIEFING
@@ -733,19 +570,12 @@ enum RemovalReason {
 }
 
 enum RemovalRefund {
-  // Full amount the athlete paid, issued through Stripe on removal.
   FULL
-  // Organiser kept the money. Only allowed for CODE_OF_CONDUCT.
   NONE
-  // Free entry, or nothing was ever charged.
   NOT_PAID
-  // A team place handed to a replacement member. The place is still in use,
-  // so the money stays with the team's booking.
   REPLACED
 }
 
-// Append-only record of an organiser removing an entry from an event. Nothing
-// updates or deletes these rows (lib/remove-registration.ts writes them).
 model RegistrationRemoval {
   id             String       @id @default(uuid())
   registrationId String
@@ -753,19 +583,13 @@ model RegistrationRemoval {
   organiserId    String
   organiser      Organiser    @relation(fields: [organiserId], references: [id], onDelete: Cascade)
   eventId        String
-  // Who was removed, as they were. A team place handed to a replacement keeps
-  // its registration row, so the row alone no longer says who held it.
   athleteName    String
   athleteEmail   String
-  // Set when the organiser gave the place to someone else instead.
   replacedByName  String?
   replacedByEmail String?
-  // The signed-in person who removed them, kept as an email so the record
-  // outlives the account.
   removedByEmail String
   reason         RemovalReason
   note           String?
-  // Whether the note was passed on to the athlete.
   noteShared     Boolean       @default(false)
   refund         RemovalRefund
   refundCents    Int           @default(0)
@@ -778,18 +602,13 @@ model RegistrationRemoval {
   @@map("registration_removals")
 }
 
-// A person an organisation will not take entries from, across all its events.
-// Matched on the account when there is one and always on the email, so a guest
-// checkout under the same address is refused too (lib/organiser-blocks.ts).
 model OrganiserBlock {
   id          String    @id @default(uuid())
   organiserId String
   organiser   Organiser @relation(fields: [organiserId], references: [id], onDelete: Cascade)
   userId      String?
   user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  // Stored trimmed and lowercased.
   email       String
-  // Name shown in the block list; the person may have no account.
   name        String?
   note        String?
   createdByEmail String
@@ -800,7 +619,6 @@ model OrganiserBlock {
   @@map("organiser_blocks")
 }
 
-// ─── User → Organiser follows ─────────────────────────────────────────────────
 model OrganiserFollow {
   id          String    @id @default(uuid())
   userId      String
@@ -814,7 +632,6 @@ model OrganiserFollow {
   @@map("organiser_follows")
 }
 
-// ─── User → Event saves ───────────────────────────────────────────────────────
 model SavedEvent {
   id        String   @id @default(uuid())
   userId    String
@@ -828,40 +645,33 @@ model SavedEvent {
   @@map("saved_events")
 }
 
-// ─── User accounts ────────────────────────────────────────────────────────────
-// Every platform user has a User record. Access to an Organiser is granted via
-// OrganiserMember (a user may belong to zero or more organisers).
 model User {
   id            String   @id @default(uuid())
   cognitoSub    String?  @unique
   email         String   @unique
-  name          String? // full name — private; used to prefill registrations
-  username      String?  @unique // public handle, chosen during profile setup
+  name          String?
+  username      String?  @unique
   bio           String?
   profilePicUrl String?
-  isPublic      Boolean  @default(true) // public profile visible to others
+  isPublic      Boolean  @default(true)
   isBanned      Boolean  @default(false)
   mfaEnabled    Boolean  @default(false)
-  // Legacy and unused: one-time codes live in RecoveryCode.
   recoveryCodes String?
-  // Private registration prefill — never exposed on public profiles
   mobile                String?
-  dateOfBirth           String? // ISO yyyy-mm-dd
+  dateOfBirth           String?
   gender                String?
   emergencyContactName  String?
   emergencyContactPhone String?
-  city          String? // for map centering on login
-  state         String? // for map centering on login
-  // Whether to hear when an organiser they follow publishes an event. Off
-  // means no feed entry and no email (lib/notify-organiser-followers.ts).
+  city          String?
+  state         String?
   notifyFollowedOrganiserEvents Boolean @default(true)
+  notifyReviewReminders Boolean @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   memberships       OrganiserMember[]
   createdOrganisers Organiser[]       @relation("OrganiserCreatedBy")
   registrations     Registration[]
-  // Entries this person races in, whoever bought them (#592).
   athleteEntries    Registration[]    @relation("RegistrationAthlete")
   follows           OrganiserFollow[]
   savedEvents       SavedEvent[]
@@ -874,8 +684,6 @@ model User {
   @@map("users")
 }
 
-// One-time codes for the authenticator app. Only the SHA-256 of each code is
-// stored; the plaintext is shown once when the app is set up.
 model RecoveryCode {
   id        String    @id @default(uuid())
   userId    String
@@ -888,8 +696,6 @@ model RecoveryCode {
   @@map("recovery_codes")
 }
 
-// ─── Athlete notifications ────────────────────────────────────────────────────
-// Delivered to signed-in athletes (e.g. when an organiser publishes wave changes).
 model UserNotification {
   id        String               @id @default(uuid())
   userId    String
@@ -898,10 +704,13 @@ model UserNotification {
   title     String
   body      String
   eventId   String?
+  announcementId String?
+  announcement   Announcement?   @relation(fields: [announcementId], references: [id], onDelete: Cascade)
   read      Boolean              @default(false)
   createdAt DateTime             @default(now())
 
   @@index([userId])
+  @@index([announcementId])
   @@map("user_notifications")
 }
 
@@ -909,47 +718,30 @@ enum UserNotificationType {
   WAVE_UPDATE
   ORGANISER_EVENT_LIVE
   ORGANISER_REFUND_REQUEST
-  // Sent to the athlete once an admin has actually processed their refund, so the
-  // loop closes instead of leaving them wondering.
   REFUND_PROCESSED
-  // The organiser changed the date, time, location or type of an event the
-  // athlete had already entered, which entitles them to a full refund.
   EVENT_CHANGED
-  // A team entry was bought with some members' details left to add later.
   TEAM_DETAILS_NEEDED
-  // The organiser removed the athlete's entry (#571).
   REMOVED_FROM_EVENT
-  // The event was cancelled; everything the athlete paid is being refunded.
   EVENT_CANCELLED
-  // The athlete's refund request was received, approved (refund still being
-  // issued) or declined (#492). A completed refund is REFUND_PROCESSED.
   REFUND_REQUESTED
   REFUND_APPROVED
   REFUND_DECLINED
+  REVIEW_REMINDER
+  EVENT_ANNOUNCEMENT
 }
 
-// ─── Event change log ─────────────────────────────────────────────────────────
-// Append-only record of what an event said and when, so a dispute about the
-// original details can be settled from the record rather than from memory.
-// The first row for an event is its baseline: every field as it stood when it
-// first left DRAFT. Every later edit, by the organiser or by an admin, adds a
-// row with the fields it changed. Nothing updates or deletes these rows, and
-// they outlive the event itself (eventId goes null, eventTitle stays).
 model EventChange {
   id         String            @id @default(uuid())
   eventId    String?
   event      Event?            @relation(fields: [eventId], references: [id], onDelete: SetNull)
   eventTitle String
   source     EventChangeSource
-  // BASELINE for the first published snapshot, EDIT for everything after.
   kind           EventChangeKind
-  changedById    String? // Organiser id or Admin id, per source
+  changedById    String?
   changedByEmail String?
   organiserVerified Boolean @default(false)
   statusAtChange    EventStatus
-  // [{ field, label, from, to, material }]
   changes Json
-  // True when a date, time, location or event type field changed.
   material        Boolean   @default(false)
   createdAt       DateTime  @default(now())
 
@@ -968,10 +760,6 @@ enum EventChangeKind {
   EDIT
 }
 
-// A proposed edit to a published event that is not yet the public offer.
-// Unverified organisers cannot change a live listing in place: the revision
-// waits here, and the event row stays as last approved until an admin applies
-// it. One PENDING row per event (enforced by a partial unique index).
 enum EventRevisionStatus {
   PENDING
   APPROVED
@@ -984,9 +772,7 @@ model EventRevision {
   eventId          String
   event            Event               @relation(fields: [eventId], references: [id], onDelete: Cascade)
   status           EventRevisionStatus @default(PENDING)
-  // Fields the edit would write. Keys left out are not a clear.
   payload          Json
-  // Diff against the live event at submit time: [{ field, label, from, to, material }]
   changes          Json
   material         Boolean             @default(false)
   submittedById    String?
@@ -1001,16 +787,6 @@ model EventRevision {
   @@map("event_revisions")
 }
 
-// An athlete's request to Startline. On a refund the organiser decides and
-// Startline issues the money; nothing is issued from this form. An admin decides
-// only when the organiser has not responded in time, or as a recorded override
-// (lib/refund-ticket-rules.ts). The two decisions are stored apart so an
-// override never erases what the organiser said.
-//
-// A refund ticket raised from the athlete's own entry carries registrationId
-// and the change-of-mind quote taken when they asked (#492). Approving it
-// issues the refund straight away (lib/refund-ticket-outcome.ts). A ticket
-// with no registration is matched to an entry by hand, as before.
 model SupportTicket {
   id          String   @id @default(uuid())
   name        String
@@ -1022,34 +798,25 @@ model SupportTicket {
   eventId     String?
   organiserId String?
   reason      String
-  // The effective state: the organiser's decision unless an admin decided.
   status      SupportTicketStatus @default(OPEN)
 
   registrationId String?
   registration   Registration? @relation(fields: [registrationId], references: [id], onDelete: SetNull)
-  // The organisation's change-of-mind policy, applied when the athlete asked.
   policyRefundPercent Int?
   policyRefundCents   Int?
 
-  // Why the organiser decided as they did. The reason sets the refund type.
   organiserReason RefundDecisionReason?
-  // POLICY returns the quote above, TICKET the whole ticket price, FULL
-  // everything the entry paid, booking fee included.
   refundType      RefundType?
-  // Set once the money has gone back. refundError holds why it last failed.
   refundCents     Int?
   refundIssuedAt  DateTime?
   refundError     String?
 
   organiserDecision       SupportTicketStatus?
-  // The organisation that decided (an Organiser id), and the person in it who
-  // did, so an owner's decision can be told from a manager's (#610).
   organiserDecidedById    String?
   organiserDecidedByEmail String?
   organiserDecidedAt      DateTime?
   organiserNote           String?
 
-  // "NO_RESPONSE" (the organiser let the window pass) or "OVERRIDE".
   adminDecisionKind String?
   adminDecidedById  String?
   adminDecidedAt    DateTime?
@@ -1064,8 +831,6 @@ model SupportTicket {
   @@map("support_tickets")
 }
 
-// Mirrors lib/refund-decision-reasons.ts, which holds the labels and which
-// reasons approve, decline, and need a note.
 enum RefundDecisionReason {
   WITHIN_POLICY
   EVENT_CHANGED
@@ -1075,9 +840,6 @@ enum RefundDecisionReason {
   OTHER
 }
 
-// POLICY: the change-of-mind quote. TICKET: the whole ticket price, booking fee
-// kept (goodwill). FULL: everything paid, booking fee included (the Australian
-// Consumer Law cases).
 enum RefundType {
   POLICY
   FULL
@@ -1099,16 +861,9 @@ model WaitlistSubscriber {
   @@map("waitlist_subscribers")
 }
 
-// A paid checkout's participant details, held here between the PaymentIntent
-// being created and the webhook writing the entries, so they stay in our own
-// database. The PaymentIntent carries only `id`.
-// Deleted once the webhook has a final outcome; the lifecycle sweep deletes
-// abandoned ones after expiresAt.
 model PendingOrder {
   id        String   @id @default(uuid())
   eventId   String
-  /// The metadata fields that used to go to Stripe: participantN, teams,
-  /// userName, userEmail, userId. All strings.
   fields    Json
   createdAt DateTime @default(now())
   expiresAt DateTime
@@ -1125,13 +880,9 @@ model RateLimit {
   @@map("rate_limits")
 }
 
-// ─── Spam & bot protection ──────────────────────────────────────────────────
-// Admin-visible security incidents: failed bot checks, review reports and
-// other suspicious activity. Kept separate from rate_limits (a fixed-window
-// counter) so the incidents list stays low-volume.
 model SecurityEvent {
   id        String   @id @default(uuid())
-  type      String // "bot_check_failed" | "review_reported" | ...
+  type      String
   action    String?
   key       String?
   ip        String?
@@ -1143,9 +894,6 @@ model SecurityEvent {
   @@map("security_events")
 }
 
-// A user reporting a review for moderation. Unique per (review, user) so a
-// single user can't flood the moderation queue. Reported reviews are not
-// auto-deleted — they surface in the admin moderation view.
 model ReviewReport {
   id        String   @id @default(uuid())
   reviewId  String

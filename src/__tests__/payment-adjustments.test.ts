@@ -39,7 +39,6 @@ vi.mock("@/lib/admin-notification-recipients", () => ({ listAdminReviewRecipient
 
 import { allocateRefund, syncChargeRefunds, syncDispute, type AllocatableEntry } from "@/lib/payment-adjustments";
 
-// $100 ticket + $5.40 booking fee paid by the athlete = 10540.
 const entry = (id: string, overrides: Partial<AllocatableEntry & { userId: string | null }> = {}) => ({
   id,
   status: "CONFIRMED",
@@ -168,7 +167,6 @@ describe("syncChargeRefunds", () => {
       }),
     });
     expect(mocks.userNotification.create).toHaveBeenCalledTimes(1);
-    // Matched cleanly before payout: nothing for an admin to do.
     expect(mocks.sendAlert).not.toHaveBeenCalled();
   });
 

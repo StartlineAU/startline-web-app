@@ -34,7 +34,6 @@ interface Wave { label: string; price: string; qty?: number; sold?: number }
 interface DashboardData {
   event: {
     id: string; title: string; organiserName?: string | null; discipline: string;
-    /** ARCHIVED is a finished event; organisers see it as "Completed". */
     status: "APPROVED" | "IN_PROGRESS" | "ARCHIVED";
     eventDate: string; endDate?: string | null;
     startTime: string; endTime: string;
@@ -68,7 +67,6 @@ interface Announcement {
   id: string; title: string; body: string; createdAt: string;
 }
 
-/** Phones show a short list so tiers and announcements stay within reach. */
 const PHONE_REGISTRATIONS = 5;
 
 function formatDate(dateStr: string, timeStr?: string) {
@@ -124,7 +122,6 @@ function EventDashboardInner({
   const panel = searchParams.get("panel");
   const managePanel = panel === "manage";
   const announcePanel = panel === "announce";
-  // ?tab= picks the race-management tab, so "Enter results" is a shareable link.
   const tabParam = searchParams.get("tab");
 
   const setPanel = (next: "manage" | "announce" | null, tab?: "setup" | "results") => {
@@ -162,7 +159,6 @@ function EventDashboardInner({
   const [deleting,  setDeleting]  = useState(false);
 
 
-  // Warns before editing an event athletes have already entered.
   const [editWarnOpen, setEditWarnOpen] = useState(false);
   const [qrOpen,    setQrOpen]    = useState(false);
   const [qr,        setQr]        = useState<{ url: string; qrDataUrl: string } | null>(null);
@@ -196,7 +192,7 @@ function EventDashboardInner({
       await navigator.clipboard.writeText(qr.url);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch { /* clipboard unavailable */ }
+    } catch { }
   };
 
   const downloadQrImage = async () => {
@@ -224,9 +220,6 @@ function EventDashboardInner({
     }
   };
 
-  // Clear the announcement draft when the panel closes. Adjusting state during
-  // render (rather than in an effect) keeps this to a single render pass — the
-  // panel is derived from the URL, so an effect would repaint the stale draft first.
   const [wasAnnouncing, setWasAnnouncing] = useState(announcePanel);
   if (wasAnnouncing !== announcePanel) {
     setWasAnnouncing(announcePanel);
@@ -319,18 +312,11 @@ function EventDashboardInner({
 
   const { event, announcements, recentRegistrations } = data;
   const canEdit = organiserCanEditEvent(event.status);
-  // Once the event is over, check-in and announcements are closed (their
-  // APIs refuse a finished event), but results and registrations stay open.
   const finished = event.status === "ARCHIVED";
-  // Once the event is under way (or over), results are the job: "Enter results"
-  // becomes the primary action and race management opens on After race.
   const started = event.status === "IN_PROGRESS" || finished;
   const initialTab = tabParam === "results" || tabParam === "setup" ? tabParam : started ? "results" : "setup";
   const editHref = `/organiser/new-listing?id=${event.id}&from=${encodeURIComponent(`/organiser/events/${event.id}/dashboard`)}`;
-  // Entrants are told about material changes, so say so before the editor
-  // opens rather than inside it.
   const entered = event.registrationCount;
-  // Two-column grid on phones: with three secondary buttons the last spans both.
   const editSpan = !finished ? "col-span-2 sm:col-span-1" : "";
   const location = [event.venue, event.city].map((s) => s?.trim()).filter(Boolean).join(", ");
 
@@ -358,7 +344,6 @@ function EventDashboardInner({
       <main className="pt-14">
         <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 lg:pb-12 page-in">
 
-          {/* Breadcrumb */}
           <div className="flex items-center gap-2 font-headline text-[11px] uppercase tracking-widest text-muted-dark mb-6">
             <Link href="/organiser/listings" className="hover:text-muted transition-colors">Listings</Link>
             <ChevronRight className="w-3 h-3" />
@@ -367,8 +352,6 @@ function EventDashboardInner({
             <span className="text-primary">Dashboard</span>
           </div>
 
-          {/* Event header: identity across the full width, actions on their own
-              row beneath it, so a long title never fights the buttons for space. */}
           <div className="mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6">
             {event.coverImageUrl && (
@@ -431,7 +414,6 @@ function EventDashboardInner({
                       </Button>
                     </>
                   )}
-                  {/* Check-in closes with the event. */}
                   {!finished && (
                     <Button variant="outline" type="button" onClick={openCheckInQr}>
                       <QrCode className="w-4 h-4" /> Check-in QR
@@ -453,7 +435,6 @@ function EventDashboardInner({
             </div>
           </div>
 
-          {/* Stat strip */}
           <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-6 sm:mb-8">
             {stats.map((s) => (
               <div key={s.label} className="min-w-0 bg-dark border border-dark-lighter rounded-2xl px-3 sm:px-5 py-3 sm:py-4" title={s.title ?? s.label}>
@@ -510,7 +491,6 @@ function EventDashboardInner({
           <>
           <div className="grid gap-6 lg:grid-cols-3 items-start">
 
-          {/* Registrations: the main column */}
           <Card className="lg:col-span-2 min-w-0">
             <CardContent className="p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -537,7 +517,6 @@ function EventDashboardInner({
               <div className="mt-4">
                 {recentRegistrations.length > 0 ? (
                   <>
-                  {/* Phone: one stacked row per athlete, no sideways scroll */}
                   <ul className="sm:hidden divide-y divide-white/5">
                     {recentRegistrations.slice(0, PHONE_REGISTRATIONS).map((r) => (
                       <li key={r.id} className="py-3 flex items-start justify-between gap-3">
@@ -642,7 +621,6 @@ function EventDashboardInner({
             </CardContent>
           </Card>
 
-          {/* Sidebar: tiers and announcements */}
           <div className="space-y-6">
             {event.waves.length > 0 && (
               <Card>
@@ -751,8 +729,6 @@ function EventDashboardInner({
           </div>
           </div>
 
-          {/* Live events open here rather than on the event page, so the
-              record of what changed has to be here too. */}
           <div className="mt-8">
             <PendingRevisionNotice eventId={id} />
             <EventChangeHistory eventId={id} apiBase="/api/organiser" />
@@ -763,7 +739,6 @@ function EventDashboardInner({
         </div>
       </main>
 
-      {/* New announcement: driven by ?panel=announce so the link stays shareable */}
       <Dialog open={announcePanel && !finished} onOpenChange={open => { if (!open) setPanel(null); }}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
@@ -812,7 +787,6 @@ function EventDashboardInner({
         </DialogContent>
       </Dialog>
 
-      {/* Check-in QR */}
       <Dialog open={editWarnOpen} onOpenChange={setEditWarnOpen}>
         <DialogContent className="max-w-md" data-testid="edit-warning">
           <DialogHeader>
@@ -824,7 +798,6 @@ function EventDashboardInner({
                 {entered} athlete{entered === 1 ? " has" : "s have"} entered
               </DialogTitle>
             </div>
-            {/* Field list mirrors MATERIAL_FIELD_GROUPS in lib/event-change-log.ts. */}
             <DialogDescription asChild>
               <div className="space-y-2">
                 <p>
@@ -931,7 +904,6 @@ function EventDashboardInner({
         </DialogContent>
       </Dialog>
 
-      {/* Delete announcement confirm */}
       <Dialog open={!!delAnn} onOpenChange={open => { if (!open) setDelAnn(null); }}>
         <DialogContent>
           <DialogHeader>

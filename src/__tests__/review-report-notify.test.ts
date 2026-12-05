@@ -1,9 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Issue #374: every admin is emailed personally when a review is reported. The
-// report is already stored, so a failed send is swallowed at the call site —
-// which is exactly why the send has to be asserted somewhere.
-// Issue #337: recipients are resolved from the Cognito admins group.
 
 const mocks = vi.hoisted(() => ({
   review: { findUnique: vi.fn() },

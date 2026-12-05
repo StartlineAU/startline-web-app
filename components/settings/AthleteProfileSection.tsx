@@ -33,8 +33,6 @@ export default function AthleteProfileSection() {
   const { notifyProfileSaved } = useSettings();
 
   const [form, setForm] = useState<ProfileDraft>(EMPTY);
-  // The handle as last saved: the availability check skips it, and a change
-  // away from it moves the profile page to its new address.
   const [currentUsername, setCurrentUsername] = useState("");
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [saving, setSaving] = useState(false);
@@ -47,8 +45,6 @@ export default function AthleteProfileSection() {
   const checkTimer = useRef<ReturnType<typeof setTimeout>>(null);
 
   useEffect(() => {
-    // A late reply must not land on top of what has been typed since: in
-    // development the effect runs twice, and the second fetch did exactly that.
     let cancelled = false;
     fetch("/api/user/profile")
       .then(r => (r.ok ? r.json() : null))
@@ -69,8 +65,6 @@ export default function AthleteProfileSection() {
   }, []);
 
   const usernameValidation = useMemo(() => {
-    // Checked as it will be saved, so the hyphen a typed space leaves at the
-    // end is not reported as a mistake (issue #591).
     const val = usernameForSave(form.username);
     if (!val || val === currentUsername) return { status: "idle" as const, error: "" };
     if (val.length < 3) return { status: "invalid" as const, error: "Username must be at least 3 characters." };
@@ -150,7 +144,6 @@ export default function AthleteProfileSection() {
         return;
       }
       const savedUsername: string = data.username ?? usernameForSave(form.username);
-      // The profile page lives at /profile/<username>, so a new handle is a new URL.
       const onOwnProfile = currentUsername !== "" && pathname === `/profile/${currentUsername}`;
       if (onOwnProfile && savedUsername && savedUsername !== currentUsername) {
         router.replace(`/profile/${savedUsername}`);
@@ -270,7 +263,6 @@ export default function AthleteProfileSection() {
                   }`}
                   value={form.username}
                   onChange={(e) => patch({ username: usernameAsTyped(e.target.value) })}
-                  // Show what will be saved once they move on.
                   onBlur={() => patch({ username: usernameForSave(form.username) })}
                   placeholder="e.g. john-doe"
                 />

@@ -18,7 +18,6 @@ export default function ExportMenu({
   hiddenColumns = [],
 }: {
   eventId: string;
-  /** Columns for a race feature that is turned off (#566). The server drops them too. */
   hiddenColumns?: ExportColumnKey[];
 }) {
   const [open, setOpen] = useState(false);

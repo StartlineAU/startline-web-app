@@ -10,16 +10,9 @@ export type NotifyOrganiserFollowersInput = {
   city?: string | null;
 };
 
-/**
- * Notify every follower of an organiser that a new event is live.
- * Call only on transitions into APPROVED (not on every edit).
- * Returns counts. Emails go out in Resend batches; a failed batch is logged
- * and does not stop the rest.
- */
 export async function notifyOrganiserFollowers(
   input: NotifyOrganiserFollowersInput,
 ): Promise<{ notified: number; emailed: number }> {
-  // Followers who turned these off get neither the feed entry nor the email.
   const follows = await prisma.organiserFollow.findMany({
     where: { organiserId: input.organiserId, user: { notifyFollowedOrganiserEvents: true } },
     select: {
@@ -68,7 +61,6 @@ export async function notifyOrganiserFollowers(
   return { notified: follows.length, emailed };
 }
 
-/** Pure helpers for unit tests — build in-app notification rows for followers. */
 export function buildOrganiserEventLiveNotifications(
   followerUserIds: string[],
   input: Pick<NotifyOrganiserFollowersInput, "eventId" | "eventTitle" | "organiserName">,

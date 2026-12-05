@@ -21,10 +21,6 @@ const paramsSchema = z.object({
   teamId: z.string().min(1).max(255),
 });
 
-/**
- * A swap replaces who holds a team place. The entry, its payment and its
- * race-day state stay put; only the person's details change (lib/team-swap.ts).
- */
 const memberSchema = replacementSchema.extend({
   registrationId: z.string().min(1).max(255),
 });
@@ -36,11 +32,6 @@ const bodySchema = z
   })
   .refine((b) => b.name !== undefined || b.member !== undefined, { message: "Nothing to change." });
 
-/**
- * PATCH: rename a team, swap one of its members for someone else, or both.
- * Everything is checked before anything is written, and the writes land in
- * one transaction, so a refused swap never leaves a half-applied rename.
- */
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; teamId: string }> },
@@ -79,7 +70,6 @@ export async function PATCH(
   }
   const { name, member } = parsedBody.data;
 
-  // ── Rename: validate ──
   let nextName: string | null = null;
   if (name !== undefined) {
     const next = normaliseTeamName(name);
@@ -93,7 +83,6 @@ export async function PATCH(
     : null;
 
   try {
-    // ── Swap: validate ──
     let incoming: RegistrationFormData | null = null;
     if (member && target) {
       const { registrationId: _ignored, ...details } = member;
@@ -105,8 +94,6 @@ export async function PATCH(
     const userIdByEmail = incoming ? await provisionReplacement(incoming) : {};
 
     const swapped: AppliedSwap | null = await prisma.$transaction(async (tx) => {
-      // The confirm transaction takes the same lock, so a checkout cannot take
-      // this name, or enter this person, between the checks and the writes.
       await lockEventEntries(tx, id);
 
       if (nextName) {
@@ -131,7 +118,6 @@ export async function PATCH(
       return applySwap(tx, target, incoming, userIdByEmail, auth.actorEmail ?? null);
     });
 
-    // The new member is told they hold the place, as they would be at checkout.
     if (swapped) {
       await sendEntryConfirmation(team.event, {
         registrationId: swapped.registrationId,

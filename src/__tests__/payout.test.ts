@@ -1,11 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { PayoutAttemptStatus, PayoutStatus } from "@prisma/client";
 
-// Stripe and the database cannot commit together, so these tests pin the
-// durable claim and idempotent resume path rather than mocking Stripe's own
-// idempotency implementation. They also pin the per-entry fee snapshot: an
-// organiser-paid entry leaves less in the connected account than its ticket
-// price (issue #251).
 
 const mocks = vi.hoisted(() => {
   const payoutOperation = {
@@ -152,8 +147,6 @@ describe("registrationPayoutCents", () => {
     expect(registrationPayoutCents(entry(10000, 540, "organiser"))).toBe(9460);
   });
 
-  // Checkout treats anything that is not "athlete" as organiser-absorbed, so
-  // the payout follows the same rule rather than overpaying on a bad snapshot.
   it("treats an unrecognised structure as organiser-absorbed", () => {
     expect(registrationPayoutCents(entry(10000, 540, ""))).toBe(9460);
   });
@@ -162,7 +155,6 @@ describe("registrationPayoutCents", () => {
     expect(registrationPayoutCents(entry(100, 540, "organiser"))).toBe(0);
   });
 
-  // #470: the organiser absorbs Stripe's processing fee under both structures.
   it("deducts the Stripe fee when the athlete paid the booking fee", () => {
     expect(registrationPayoutCents({ ...entry(5000, 343, "athlete"), stripeFeeCents: 124 })).toBe(4876);
   });
@@ -207,7 +199,6 @@ describe("getPayoutEligibleEvents", () => {
     expect(events[0].netCents).toBe(19460);
     expect(mocks.event.findMany).toHaveBeenCalledWith(expect.objectContaining({
       select: expect.objectContaining({
-        // Only confirmed entries are paid out.
         registrations: {
           where: { status: "CONFIRMED" },
           select: {
@@ -229,7 +220,6 @@ describe("cancelled events", () => {
   });
 
   it("refuse a new payout even with entries still showing as confirmed", async () => {
-    // An entry whose cancellation refund is being retried still reads CONFIRMED.
     mocks.event.findUnique.mockResolvedValue(event({ status: "CANCELLED" }));
     await expect(runPayoutForEvent("event-1")).rejects.toMatchObject({ status: 409, code: "EVENT_CANCELLED" });
     expect(mocks.createPayout).not.toHaveBeenCalled();
@@ -241,7 +231,6 @@ describe("cancelled events", () => {
     mocks.event.findUnique.mockResolvedValue(event({ status: "CANCELLED", payoutOperation: submitting }));
     mocks.payoutOperation.findUnique.mockResolvedValue(submitting);
     await runPayoutForEvent("event-1").catch(() => undefined);
-    // Not refused up front: the in-flight attempt is resumed, not abandoned.
     expect(mocks.payoutAttempt.findFirst).toHaveBeenCalled();
   });
 });
@@ -373,8 +362,6 @@ describe("runPayoutForEvent", () => {
     });
   });
 
-  // #470: the Stripe fee must survive the database read, not just the helper.
-  // A select without stripeFeeCents would pay the organiser 9657 here.
   it("pays out the net after the Stripe fee the organiser absorbs", async () => {
     const withStripeFees = [
       entry(5000, 343, "athlete", 124),

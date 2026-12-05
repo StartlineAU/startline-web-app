@@ -1,15 +1,5 @@
 import type { EventChangeKind, EventChangeSource, EventStatus, Prisma } from "@prisma/client";
 
-/**
- * The event change log (see `EventChange` in the schema) and the rules for
- * which edits are "material".
- *
- * A material change is one an athlete reasonably entered on the strength of:
- * when the event is, where it is, and what kind of event it is. Changing any
- * of those after athletes have paid entitles each of them to a full refund,
- * platform fee included (issue #490). Everything else (description, images,
- * pricing for future entries) is logged but carries no entitlement.
- */
 
 export interface EventFieldChange {
   field: string;
@@ -19,7 +9,6 @@ export interface EventFieldChange {
   material: boolean;
 }
 
-/** Fields an organiser or admin edits, in the order the history lists them. */
 export const LOGGED_EVENT_FIELDS = [
   "title", "discipline", "format", "level", "categories", "cap", "minAge",
   "eventDate", "endDate", "startTime", "endTime",
@@ -34,9 +23,6 @@ export type LoggedEventField = (typeof LOGGED_EVENT_FIELDS)[number];
 export const MATERIAL_FIELD_GROUPS = {
   "date and time": ["eventDate", "endDate", "startTime", "endTime"],
   location: ["venue", "address", "city", "state"],
-  // Format is not here: it is worked out from the tickets (#541), so adding a
-  // team ticket would otherwise tell every entrant they are owed a refund.
-  // Tickets that already have entries cannot change type.
   "event type": ["discipline"],
 } as const satisfies Record<string, readonly LoggedEventField[]>;
 
@@ -89,7 +75,6 @@ function isBlank(value: unknown): boolean {
   );
 }
 
-/** Stable JSON: object keys sorted, so key order never reads as a change. */
 function stableStringify(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
   if (value && typeof value === "object") {
@@ -101,12 +86,6 @@ function stableStringify(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/**
- * The comparison key for one field's value. Blank values (null, "", []) are
- * all the same thing to an athlete. Material text is compared ignoring case
- * and spacing, so tidying "albert  park" into "Albert Park" never costs an
- * organiser a round of full refunds.
- */
 function comparable(field: string, value: unknown): string {
   if (isBlank(value)) return "∅";
   if (typeof value === "string") {
@@ -122,11 +101,6 @@ function stored(value: unknown): unknown {
   return value;
 }
 
-/**
- * Field-level differences between the stored event and the values an edit is
- * about to write. A field the edit leaves `undefined` is not being written and
- * is never a change, which is what makes this safe on a partial PATCH.
- */
 export function diffEventFields(
   before: Record<string, unknown>,
   next: Record<string, unknown>,
@@ -146,7 +120,6 @@ export function diffEventFields(
   return changes;
 }
 
-/** Every populated field, as the "original information" row for an event. */
 export function baselineChanges(event: Record<string, unknown>): EventFieldChange[] {
   const changes: EventFieldChange[] = [];
   for (const field of LOGGED_EVENT_FIELDS) {
@@ -166,7 +139,6 @@ export function materialChanges(changes: EventFieldChange[]): EventFieldChange[]
   return changes.filter((c) => c.material);
 }
 
-/** The groups a set of changes touches, e.g. ["date and time", "location"]. */
 export function materialGroupsChanged(changes: EventFieldChange[]): string[] {
   const fields = new Set(changes.filter((c) => c.material).map((c) => c.field));
   return Object.entries(MATERIAL_FIELD_GROUPS)
@@ -175,7 +147,6 @@ export function materialGroupsChanged(changes: EventFieldChange[]): string[] {
 }
 
 export interface RecordEventChangeInput {
-  /** Preassigned so registrations can point at the row before it is written. */
   id?: string;
   eventId: string;
   eventTitle: string;
@@ -188,11 +159,6 @@ export interface RecordEventChangeInput {
   changes: EventFieldChange[];
 }
 
-/**
- * Append one row to the change log. Takes the transaction client so the row
- * commits or rolls back with the edit it describes: an edit can never land
- * without its record, and a failed edit leaves no phantom record behind.
- */
 export async function recordEventChange(
   tx: Prisma.TransactionClient,
   input: RecordEventChangeInput,
@@ -215,7 +181,6 @@ export async function recordEventChange(
   });
 }
 
-/** Human-readable value for the history and for emails. */
 export function describeChangeValue(field: string, value: unknown): string {
   if (isBlank(value)) return "(none)";
   if (field === "waves" && Array.isArray(value)) {
@@ -246,11 +211,6 @@ export function describeChangeValue(field: string, value: unknown): string {
   return String(value);
 }
 
-/**
- * Events published before the change log existed have no baseline. The first
- * logged edit to one writes it from the stored row, before the edit's own row,
- * so the details athletes entered on are on record for those events too.
- */
 export async function ensureBaseline(
   tx: Prisma.TransactionClient,
   event: { id: string; title: string; status: EventStatus } & Record<string, unknown>,
@@ -280,10 +240,6 @@ export interface EventChangeHistoryEntry {
   lines: { field: string; label: string; from: string; to: string; material: boolean }[];
 }
 
-/**
- * One change-log row as the history panel shows it. Organisers see "Startline"
- * for an admin's edit rather than the admin's own address; admins see who.
- */
 export function serializeEventChange(
   row: {
     id: string; kind: EventChangeKind; source: EventChangeSource; changedByEmail: string | null;
@@ -316,7 +272,6 @@ export function serializeEventChange(
   };
 }
 
-/** Newest first. A baseline written in the same instant as an edit sorts after it. */
 export const EVENT_CHANGE_HISTORY_ORDER = [
   { createdAt: "desc" as const },
   { kind: "desc" as const },

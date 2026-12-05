@@ -22,24 +22,6 @@ import {
   type RemovalReasonValue,
 } from "@/lib/removal-reasons";
 
-/**
- * An organiser takes one entry out of an event (#571).
- *
- * The entry is kept, as REMOVED, so reporting can tell an organiser removal
- * from an athlete cancelling. Its bib and start wave are released, a paid entry
- * is refunded in full through Stripe (unless the reason is a code of conduct
- * breach and the organiser chose not to), the athlete is told, and the why and
- * who are written to RegistrationRemoval, which is never edited.
- *
- * Removal is allowed at any point, including after check-in or after the
- * event. A team entry loses only this member; the rest of the team stays.
- *
- * A team member can instead be removed and replaced: their place, with its
- * payment, bib and wave, passes to someone the organiser names, exactly as a
- * team swap does (lib/team-swap.ts). The entry stays CONFIRMED for the new
- * holder, nothing is refunded because the place is still in use, and the
- * removed person is told and logged like any other removal.
- */
 
 export class RemovalError extends Error {
   constructor(message: string, public readonly status: number) {
@@ -52,16 +34,12 @@ export interface RemoveRegistrationInput {
   registrationId: string;
   eventId: string;
   organiserId: string;
-  /** The signed-in person doing it, for the log. */
   actorEmail: string;
   reason: RemovalReasonValue;
   note?: string | null;
-  /** Pass the note on to the athlete. */
   shareNote?: boolean;
-  /** Only read for a paid entry. NONE is refused unless the reason allows it. */
   refund: "FULL" | "NONE";
   block?: boolean;
-  /** Team members only: hand the place to this person instead of emptying it. */
   replacement?: ReplacementDetails;
 }
 
@@ -69,9 +47,7 @@ export interface RemoveRegistrationResult {
   refund: "FULL" | "NONE" | "NOT_PAID" | "REPLACED";
   refundCents: number;
   blocked: boolean;
-  /** Set when a team is left with fewer members than its ticket is for. */
   warning: string | null;
-  /** Who now holds the place, when it was handed over. */
   replacedBy: string | null;
 }
 
@@ -111,8 +87,6 @@ export async function removeRegistration(input: RemoveRegistrationInput): Promis
 
   if (input.replacement) return removeAndReplace(input, entry, note);
 
-  // Money only comes back through Stripe when Startline took it. An entry with
-  // a price but no payment was recorded outside checkout.
   const paidCents = entryPaidCents(entry);
   const paid = Boolean(entry.stripePaymentIntentId) && paidCents > 0;
   if (paid && input.refund === "NONE" && !refundOptional(input.reason)) {
@@ -127,9 +101,6 @@ export async function removeRegistration(input: RemoveRegistrationInput): Promis
   let stripeRefundId: string | null = null;
 
   if (refund === "FULL") {
-    // Refund first: a Stripe failure leaves the entry exactly as it was, so
-    // the organiser can try again. The status change and the release happen
-    // in the same write that records the refund.
     try {
       const result = await issueEntryRefund(
         { ...entry, refundAmountCents: paidCents },
@@ -222,11 +193,6 @@ async function blockRemoved(
   );
 }
 
-/**
- * Remove a team member and give their place to someone else, in one
- * transaction under the event lock, so the place is never empty and never
- * held by two people.
- */
 async function removeAndReplace(
   input: RemoveRegistrationInput,
   entry: RemovedEntry,
@@ -251,8 +217,6 @@ async function removeAndReplace(
   let swapped: AppliedSwap;
   try {
     const incoming = await prepareSwap(target, replacement, entry.event.minAge);
-    // A block covers the removed person's email, so a replacement on the same
-    // address would hold a place the organiser has just blocked.
     if (blocked && normalizeBlockEmail(incoming.email) === normalizeBlockEmail(entry.athleteEmail)) {
       throw new RemovalError("The replacement uses the email you're blocking. Give them their own email.", 400);
     }
@@ -267,7 +231,6 @@ async function removeAndReplace(
           registrationId: entry.id,
           organiserId: input.organiserId,
           eventId: input.eventId,
-          // The row now holds the replacement: record who was removed.
           athleteName: applied.previous.athleteName,
           athleteEmail: applied.previous.athleteEmail,
           replacedByName: applied.athleteName,
@@ -290,7 +253,6 @@ async function removeAndReplace(
     throw err;
   }
 
-  // The new member is told they hold the place, as they would be at checkout.
   try {
     await sendEntryConfirmation(entry.event, {
       registrationId: swapped.registrationId,
@@ -316,8 +278,6 @@ async function removeAndReplace(
   return { refund: "REPLACED", refundCents: 0, blocked, warning: null, replacedBy: swapped.athleteName };
 }
 
-// Best-effort, like every other athlete notice: the removal has happened
-// whether or not a message gets through.
 async function notifyRemoval(
   entry: RemovedEntry,
   details: {
@@ -326,7 +286,6 @@ async function notifyRemoval(
     refundCents: number;
     noRefund: boolean;
     blocked: boolean;
-    /** The new holder's name, when the place was handed over. */
     replacedBy: string | null;
   },
 ): Promise<void> {
@@ -335,7 +294,6 @@ async function notifyRemoval(
     ? ` A refund of $${(details.refundCents / 100).toFixed(2)} is on its way to your original payment method.`
     : "";
   const noteLine = details.note ? ` Note from the organiser: "${details.note}"` : "";
-  // A handed-over place is still paid for by the team's booking.
   const placeLine = details.replacedBy && entry.team
     ? ` Your place on team ${entry.team.name} has been given to another member, so no refund is due.`
     : "";
@@ -351,7 +309,6 @@ async function notifyRemoval(
         eventId: entry.event.id,
       });
     }
-    // The person who booked a team hears that it lost a member.
     if (entry.team?.captainRegistrationId && entry.team.captainRegistrationId !== entry.id) {
       const captain = await prisma.registration.findUnique({
         where: { id: entry.team.captainRegistrationId },

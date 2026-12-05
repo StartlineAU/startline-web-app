@@ -29,8 +29,6 @@ describe("password policy", () => {
   });
 
   it("reports every rule at once rather than one failure at a time", () => {
-    // This is the behaviour issue #286 asked for: an empty field already knows
-    // all four rules, so the user never discovers them one submit at a time.
     const { results } = checkPassword("");
     expect(results).toHaveLength(4);
     expect(results.every((r) => !r.met)).toBe(true);

@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { REFUND_LINK_PROBLEM_MESSAGE, refundLinkProblem, type RefundLinkEntry } from "@/lib/entry-refund-link";
 
-// A genuine refund link says why its entry cannot be refunded, rather than
-// calling itself expired (#614).
 
 const TODAY = "2026-06-01";
 const entry = (over: Partial<RefundLinkEntry> = {}, event: Partial<RefundLinkEntry["event"]> = {}): RefundLinkEntry => ({
@@ -21,7 +19,6 @@ const entry = (over: Partial<RefundLinkEntry> = {}, event: Partial<RefundLinkEnt
 describe("refundLinkProblem", () => {
   it("is null for a confirmed paid entry to an event still ahead", () => {
     expect(refundLinkProblem(entry(), TODAY)).toBeNull();
-    // The day itself still counts.
     expect(refundLinkProblem(entry({}, { eventDate: TODAY }), TODAY)).toBeNull();
   });
 
@@ -38,7 +35,6 @@ describe("refundLinkProblem", () => {
     expect(refundLinkProblem(entry({ status: "REMOVED" }), TODAY)).toBe("unavailable");
     expect(refundLinkProblem(entry({ amountCents: 0 }), TODAY)).toBe("free");
     expect(refundLinkProblem(entry({}, { eventDate: "2026-05-31" }), TODAY)).toBe("ended");
-    // A multi-day event is still on until its last day.
     expect(refundLinkProblem(entry({}, { eventDate: "2026-05-30", endDate: "2026-06-01" }), TODAY)).toBeNull();
   });
 

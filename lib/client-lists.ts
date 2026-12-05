@@ -15,8 +15,6 @@ export function getRegisteredEventIds(): string[] {
   return parseIds(localStorage.getItem(REGISTERED_KEY));
 }
 
-// Saved events are DB-backed (per-user). These helpers call the API so the
-// heart button and activity page stay in sync across devices.
 export async function fetchSavedEventIds(): Promise<string[]> {
   try {
     const res = await fetch("/api/user/saved-events");

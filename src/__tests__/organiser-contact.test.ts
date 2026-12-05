@@ -8,6 +8,7 @@ const organiser: OrganiserContactSource = {
   contactName: "Sarah Mitchell",
   contactEmail: "events@apex.test",
   phone: "0412 345 678",
+  instagram: null,
   showContactName: true,
   showContactEmail: true,
   showContactPhone: false,
@@ -16,7 +17,7 @@ const organiser: OrganiserContactSource = {
 describe("resolveOrganiserContact", () => {
   it("shows what the organisation chose when the event has no say", () => {
     expect(resolveOrganiserContact(organiser)).toEqual({
-      name: "Sarah Mitchell", email: "events@apex.test", phone: null,
+      name: "Sarah Mitchell", email: "events@apex.test", phone: null, instagram: null,
     });
   });
 
@@ -24,7 +25,7 @@ describe("resolveOrganiserContact", () => {
     const contact = resolveOrganiserContact(organiser, {
       showContactName: false, showContactEmail: null, showContactPhone: true,
     });
-    expect(contact).toEqual({ name: null, email: "events@apex.test", phone: "0412 345 678" });
+    expect(contact).toEqual({ name: null, email: "events@apex.test", phone: "0412 345 678", instagram: null });
   });
 
   it("never returns a detail that is switched off", () => {
@@ -37,6 +38,12 @@ describe("resolveOrganiserContact", () => {
     expect(resolveOrganiserContact(organiser, {
       showContactName: false, showContactEmail: false, showContactPhone: false,
     })).toBeNull();
+  });
+
+  it("shows Instagram whenever it is set, with no switch to hide it", () => {
+    expect(resolveOrganiserContact({ ...organiser, instagram: "apexendurance" }, {
+      showContactName: false, showContactEmail: false, showContactPhone: false,
+    })).toEqual({ name: null, email: null, phone: null, instagram: "apexendurance" });
   });
 
   it("treats a blank detail as not there", () => {

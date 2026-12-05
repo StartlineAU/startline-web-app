@@ -4,8 +4,6 @@ import prisma from "@/lib/prisma";
 import { canRemoveMember } from "@/lib/organiser-members";
 import { idParams } from "@/lib/schemas";
 
-// DELETE /api/organiser/members/[id]
-// Removes a member. Owner only. The last Owner cannot be removed.
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }

@@ -49,12 +49,6 @@ export type ProfileUser = {
   memberships: { organiser: { id: string; orgName: string | null; logoUrl: string | null; verified: boolean } }[];
 };
 
-/**
- * Renders a user's profile (history + optional owner edit affordances).
- * Shared by /profile (owner by id, no username required) and
- * /profile/[username] (public profile). The caller resolves the user and any
- * privacy gating; this component only fetches race history + ratings.
- */
 export default async function ProfileServerView({
   user,
   isOwner,
@@ -78,8 +72,6 @@ export default async function ProfileServerView({
     registrations.map((r) => r.event.organiser.id),
   );
 
-  // A profile without a handle is only ever rendered to its owner (/profile),
-  // so falling back to the private name or email prefix exposes nothing.
   const displayName =
     user.username || user.name?.trim() || user.email.split("@")[0] || "Athlete";
 

@@ -1,8 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mocks = vi.hoisted(() => {
-  // Declared in here because vi.mock factories are hoisted above the file body,
-  // so a class defined below would not exist yet when the factory runs.
   class GetObjectCommand {
     constructor(readonly input: Record<string, unknown>) {}
   }
@@ -41,11 +39,6 @@ vi.mock("@aws-sdk/client-s3", () => ({
   CopyObjectCommand: mocks.CopyObjectCommand,
 }));
 
-// These tests are not about rate limiting, but both routes now call the limiter,
-// which talks to Postgres. Left unmocked it opens a real connection per test and
-// only passes because rateLimit fails open, so on a machine where DATABASE_URL
-// resolves it would write real rows and start returning 429 mid-suite. Coverage
-// of the limits themselves lives in upload-rate-limit.test.ts.
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: vi.fn().mockResolvedValue(null) }));
 
 vi.mock("@/lib/s3", () => ({
@@ -69,8 +62,6 @@ const post = (url: string, body: unknown) =>
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    // The routes only ever call req.json(), so a plain Request stands in for
-    // the NextRequest they are typed against.
   }) as unknown as Parameters<typeof presign>[0];
 
 const presignReq = (body: unknown) => presign(post("http://localhost/api/upload/presign", body));
@@ -134,16 +125,12 @@ describe("POST /api/upload/presign", () => {
     expect(mocks.createPresignedPost).not.toHaveBeenCalled();
   });
 
-  // The 8 MB case is the reported bug: it is under our image cap but over the
-  // ~4.4 MB that survives Amplify's Lambda payload ceiling, so it has to be
-  // signed for a direct upload rather than proxied.
   it("signs an 8 MB photo that the compute runtime would have rejected", async () => {
     const res = await presignReq({ type: "photo", contentType: "image/jpeg", size: 8 * MB });
 
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.mode).toBe("s3");
-    // Signed into the unserved pending prefix, with no URL until it is checked.
     expect(body.key).toMatch(new RegExp(`^pending/${SUB}/photo/[0-9a-f-]+\\.jpg$`));
     expect(body.fileUrl).toBeUndefined();
   });
@@ -245,8 +232,6 @@ describe("POST /api/upload/complete", () => {
     expect(command.input.Range).toBe("bytes=0-15");
   });
 
-  // Direct-to-S3 removes the inline magic-byte check, so this is the only
-  // thing standing between a signed POST and arbitrary content in the bucket.
   it("deletes the object and refuses when the bytes do not match", async () => {
     mocks.send.mockResolvedValueOnce(bodyOf([0x3c, 0x21, 0x64, 0x6f])).mockResolvedValueOnce({});
 

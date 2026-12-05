@@ -4,45 +4,19 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { resolve } from "path";
 
-// The spec process does not auto-load .env.local (only `pnpm dev` does), so
-// pull in STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET / DATABASE_URL from it
-// unless they're already in the environment (CI exports them).
 if (!process.env.STRIPE_SECRET_KEY) {
   try {
     process.loadEnvFile(resolve(process.cwd(), ".env.local"));
   } catch {
-    // .env.local missing (CI) — guard below will skip the suite.
   }
 }
 
-/**
- * Stripe lifecycle E2E — REAL test-mode Stripe, env-guarded.
- *
- * Covers checkout (via the real /api/checkout route, which the validation
- * script bypasses) → card authorised → signed webhook → CONFIRMED registration
- * and card captured →
- * athlete refund-request → admin refund. Skips entirely when STRIPE_SECRET_KEY
- * or STRIPE_WEBHOOK_SECRET is absent, mirroring the hasCognito guard in
- * auth.spec.ts so CI without Stripe stays green.
- *
- * Prerequisites:
- *   - The dev server must be running with STRIPE_SECRET_KEY and
- *     STRIPE_WEBHOOK_SECRET in .env.local (pnpm dev loads it).
- *   - The seed organiser sarah.mitchell@startline.test must be Stripe-onboarded
- *     (run `pnpm stripe:setup` or scripts/setup-stripe-local.mjs first).
- *   - Turnstile must be unconfigured (fails open) or the checkout route rejects.
- *
- * This spec creates its own fixture event, so it does not depend on the
- * validation script having run.
- */
 const hasStripe = !!process.env.STRIPE_SECRET_KEY && !!process.env.STRIPE_WEBHOOK_SECRET;
 
 const PRICE_CENTS = 13500;
 const FEE_PERCENT = 0.0395;
 const FEE_FIXED_CENTS = 145;
 const platformFee = (p: number) => Math.round(p * FEE_PERCENT) + FEE_FIXED_CENTS;
-// Stripe's domestic rate, estimated on the whole charge. The organiser absorbs
-// it through the application fee (#470).
 const STRIPE_PERCENT = 0.0175;
 const STRIPE_FIXED_CENTS = 30;
 const stripeFee = (charged: number) => Math.round(charged * STRIPE_PERCENT) + STRIPE_FIXED_CENTS;
@@ -129,8 +103,6 @@ test.describe("stripe lifecycle (real test-mode Stripe)", () => {
     }
     await ensureFixture(organiser.id);
 
-    // 1. Real /api/checkout route (bypass cookie gives jade.nguyen's session,
-    //    so the guest email-verify gate is skipped for that email).
     const checkoutRes = await request.post("/api/checkout", {
       headers: { Cookie: "__e2e_bypass=user" },
       data: {
@@ -162,7 +134,6 @@ test.describe("stripe lifecycle (real test-mode Stripe)", () => {
     const checkout = await checkoutRes.json();
     expect(checkout.paymentIntentId).toBeTruthy();
 
-    // 2. Assert the real PaymentIntent's Connect fields.
     const fee = platformFee(PRICE_CENTS);
     const processingFee = stripeFee(PRICE_CENTS + fee);
     const pi = await stripe.paymentIntents.retrieve(checkout.paymentIntentId);
@@ -170,12 +141,9 @@ test.describe("stripe lifecycle (real test-mode Stripe)", () => {
     expect(pi.application_fee_amount).toBe(fee + processingFee);
     expect(pi.transfer_data?.destination).toBe(organiser.stripeAccountId);
 
-    // 3. Confirm with a Stripe test card. Checkout uses manual capture (#569),
-    //    so the card is only authorised at this point.
     const confirmed = await stripe.paymentIntents.confirm(pi.id, { payment_method: "pm_card_visa" });
     expect(confirmed.status).toBe("requires_capture");
 
-    // 4. Signed webhook → CONFIRMED registration, then the card is captured.
     const retrieved = await stripe.paymentIntents.retrieve(pi.id);
     const webhookRes = await postSignedWebhook(retrieved, "payment_intent.amount_capturable_updated");
     expect(webhookRes.status).toBe(200);
@@ -191,9 +159,6 @@ test.describe("stripe lifecycle (real test-mode Stripe)", () => {
     expect(registration!.stripeFeeCents).toBe(processingFee);
     expect(registration!.feeStructure).toBe("athlete");
 
-    // 5. A paid entry cannot be refunded from the entry itself: the athlete is
-    //    sent to Support, where the organiser and Startline review it. Staff
-    //    then issue the refund from the registrations page.
     const reqRes = await request.post(`/api/user/registrations/${registration!.id}/refund-request`, {
       headers: { Cookie: "__e2e_bypass=user" },
     });

@@ -3,7 +3,6 @@ import { C, CLAMP } from '../lib/colors';
 import { useSceneTransition, fadeUp, fadeIn, scaleIn, countUp } from '../lib/transition';
 import { FONT_HEADLINE, FONT_BODY } from '../lib/fonts';
 
-// ── Top bar ───────────────────────────────────────────────────────────────────
 function TopBar() {
   return (
     <div
@@ -82,7 +81,6 @@ function TopBar() {
   );
 }
 
-// ── Mini stat card ────────────────────────────────────────────────────────────
 interface MiniStatProps {
   label: string;
   value: number | string;
@@ -156,7 +154,6 @@ function MiniStat({ label, value, sub, trend, frame, fps, delay }: MiniStatProps
   );
 }
 
-// ── Event row ─────────────────────────────────────────────────────────────────
 interface EventRowProps {
   title: string;
   discipline: string;
@@ -193,7 +190,6 @@ function EventRow({ title, discipline, city, date, status, reg, cap, frame, fps,
         transform: `translateY(${anim.translateY}px)`,
       }}
     >
-      {/* Event */}
       <div>
         <div
           style={{
@@ -222,7 +218,6 @@ function EventRow({ title, discipline, city, date, status, reg, cap, frame, fps,
         </div>
       </div>
 
-      {/* Date */}
       <div
         style={{
           fontFamily: FONT_HEADLINE,
@@ -235,7 +230,6 @@ function EventRow({ title, discipline, city, date, status, reg, cap, frame, fps,
         {date}
       </div>
 
-      {/* Status */}
       <div style={{ display: 'flex', justifyContent: 'center' }}>
         <div
           style={{
@@ -270,7 +264,6 @@ function EventRow({ title, discipline, city, date, status, reg, cap, frame, fps,
         </div>
       </div>
 
-      {/* Registrations */}
       <div>
         <span
           style={{
@@ -296,7 +289,6 @@ function EventRow({ title, discipline, city, date, status, reg, cap, frame, fps,
   );
 }
 
-// ── Main scene ────────────────────────────────────────────────────────────────
 export const DashboardScene: React.FC<{ durationInFrames: number }> = ({ durationInFrames }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -342,7 +334,6 @@ export const DashboardScene: React.FC<{ durationInFrames: number }> = ({ duratio
             flexDirection: 'column',
           }}
         >
-          {/* Header */}
           <div style={{ marginBottom: 40 }}>
             <div
               style={{
@@ -402,14 +393,12 @@ export const DashboardScene: React.FC<{ durationInFrames: number }> = ({ duratio
             </p>
           </div>
 
-          {/* Stat cards */}
           <div style={{ display: 'flex', gap: 20, marginBottom: 32 }}>
             <MiniStat label="Events live now"   value={liveCount}  sub={`of 5 total`}       trend="Taking sign-ups" frame={frame} fps={fps} delay={35} />
             <MiniStat label="Registrations"     value={regCount}   sub="across all events"  trend={regCount > 0 ? '↑ Growing' : undefined} frame={frame} fps={fps} delay={48} />
             <MiniStat label="Total events"      value={totCount}   sub="all time" frame={frame} fps={fps} delay={61} />
           </div>
 
-          {/* Events table */}
           <div
             style={{
               backgroundColor: C.white,
@@ -420,7 +409,6 @@ export const DashboardScene: React.FC<{ durationInFrames: number }> = ({ duratio
               boxShadow: '0 1px 4px rgba(0,0,0,0.05)',
             }}
           >
-            {/* Table header */}
             <div
               style={{
                 display: 'grid',
@@ -448,7 +436,6 @@ export const DashboardScene: React.FC<{ durationInFrames: number }> = ({ duratio
               ))}
             </div>
 
-            {/* Rows */}
             <EventRow
               title="Ultra Trail Hobart 2026"
               discipline="Running"

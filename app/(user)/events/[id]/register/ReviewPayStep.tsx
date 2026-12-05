@@ -8,7 +8,6 @@ import { STILL_CONFIRMING_MESSAGE, waitForEntry } from "@/lib/checkout-status-cl
 
 const stripePublishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "";
 
-/** The step footer's way back: an outlined pill, the same as the rest of the platform's back links. */
 export const backBtnCls =
   "inline-flex items-center gap-2 h-11 px-5 rounded-full border border-dark-lighter text-light font-headline text-[12px] font-bold uppercase tracking-[0.12em] hover:border-primary hover:text-primary transition-colors";
 
@@ -24,47 +23,24 @@ export interface ReviewRow {
 }
 
 interface ReviewPayStepProps {
-  /** Empty on a free order, which has no PaymentIntent behind it. */
   clientSecret: string;
   eventId: string;
-  /**
-   * A free order: nothing is charged, so no card is collected and confirming
-   * writes the registration straight away via onFreeSubmit.
-   */
   free: boolean;
-  /**
-   * A signed-in free RSVP. The account is the attendee, so there is no payment
-   * section and the copy talks about the RSVP rather than a ticket order.
-   */
   rsvp?: boolean;
   reviewRows: ReviewRow[];
-  /** Whole button text, e.g. "Confirm & pay $54.45" or "Confirm registration". */
   confirmLabel: string;
-  /** This event's actual refund policy, so terms are concrete rather than boilerplate. */
   refundLines: string[];
-  /** What cancelling right now would return, e.g. "Cancel today and you get A$134.55 back." */
   refundHeadline: string;
-  /** Present only when there is a previous step to return to. */
   onBack?: () => void;
   onConfirmed: (reference: string) => void;
-  /**
-   * Paid order only: the card went through but the entry could not be saved
-   * (the event filled or changed meanwhile), so the hold was released. The
-   * PaymentIntent cannot be used again.
-   */
   onNotConfirmed?: (message: string) => void;
-  /** Commits a free registration. Resolves to the reference, or null on failure. */
   onFreeSubmit?: () => Promise<string | null>;
   onError: (msg: string) => void;
-  /** Free RSVP only: whether the order can be confirmed. Defaults to true. */
   ready?: boolean;
-  /** Free RSVP only: the step counter, e.g. "2 / 2". */
   stepLabel?: string;
 }
 
 export default function ReviewPayStep(props: ReviewPayStepProps) {
-  // A free order never touches Stripe, so it renders outside Elements and does
-  // not care whether Stripe is configured at all.
   if (props.free) {
     return (
       <ReviewForm
@@ -128,8 +104,6 @@ function StripeReviewForm(props: ReviewPayStepProps) {
       return false;
     }
 
-    // Record the terms acceptance on the PaymentIntent before charging, so the
-    // entry stores what the athlete actually agreed to.
     const accepted = await fetch("/api/checkout/accept-terms", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -154,8 +128,6 @@ function StripeReviewForm(props: ReviewPayStepProps) {
       props.onError(error.message ?? "Payment failed.");
       return false;
     }
-    // The card is only authorised (#569). The place is not secured until the
-    // server has saved the entry and captured the payment, so wait for that.
     const paid = paymentIntent && ["requires_capture", "succeeded", "processing"].includes(paymentIntent.status);
     if (!paymentIntent || !paid) return false;
 
@@ -165,7 +137,6 @@ function StripeReviewForm(props: ReviewPayStepProps) {
       return true;
     }
     if (outcome.state === "not_confirmed") {
-      // This payment is finished with. Start a fresh one if they try again.
       if (props.onNotConfirmed) props.onNotConfirmed(outcome.message);
       else props.onError(outcome.message);
       return false;
@@ -177,10 +148,6 @@ function StripeReviewForm(props: ReviewPayStepProps) {
   return <ReviewForm {...props} ready={!!stripe} submit={submit} />;
 }
 
-/**
- * The review card itself. Shared by both paths: the only difference is whether
- * a card is collected, and what confirming does.
- */
 function ReviewForm({
   free,
   rsvp,
@@ -202,8 +169,6 @@ function ReviewForm({
     if (!ready || !terms || submitting) return;
     setSubmitting(true);
     onError("");
-    // A truthy result means the confirmation screen is taking over, so the
-    // button stays in its submitting state rather than flicking back.
     const done = await submit();
     if (!done) setSubmitting(false);
   };
@@ -230,9 +195,6 @@ function ReviewForm({
           ))}
         </div>
 
-        {/* Payment. A free event collects no card and says so, so the step does
-            not look broken where the card field would be. An RSVP has no
-            payment section at all: the athlete never leaves the account flow. */}
         {!rsvp && (
           <div className="bg-dark-light border border-dark-lighter rounded-[12px] p-5 mb-5">
             <div className="font-headline text-[10px] font-bold uppercase tracking-[0.2em] text-muted mb-4">
@@ -248,15 +210,12 @@ function ReviewForm({
           </div>
         )}
 
-        {/* What cancelling would return, stated before they pay rather than buried in
-            terms. Empty on a free event, which has no refund policy to state. */}
         {refundHeadline && (
           <div className="rounded-[12px] border border-dark-lighter bg-dark px-4 py-3 mb-4">
             <p className="text-[12.5px] text-light leading-relaxed">{refundHeadline}</p>
           </div>
         )}
 
-        {/* Terms */}
         <div className="flex items-start gap-3">
           <button
             type="button"
@@ -275,9 +234,6 @@ function ReviewForm({
               {terms && <Check className="w-3 h-3 text-dark" strokeWidth={3} />}
             </span>
           </button>
-          {/* Keep the sentence as text around the live links and the disclosure
-              control. Making each fragment its own button collapsed the spaces
-              at the inline-block edges, which is what joined the words. */}
           <div id="registration-terms-copy" className="text-[12.5px] text-muted leading-relaxed">
             I agree to the Startline{" "}
             <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">

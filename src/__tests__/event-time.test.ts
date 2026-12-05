@@ -37,7 +37,6 @@ describe("event venue timezones", () => {
   });
 
   it("uses the offset in force on each side of a daylight-saving change", () => {
-    // DST ends in Sydney on 5 April 2026 at 03:00.
     expect(iso(localDateTimeToUtc("2026-04-05", "01:30", "Australia/Sydney")))
       .toBe("2026-04-04T14:30:00.000Z");
     expect(iso(localDateTimeToUtc("2026-04-05", "03:30", "Australia/Sydney")))

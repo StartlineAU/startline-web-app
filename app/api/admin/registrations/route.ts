@@ -60,8 +60,6 @@ export async function GET(req: NextRequest) {
           createdAt: true,
           event:     { select: { id: true, title: true, eventDate: true, city: true, state: true } },
           organiser: { select: { id: true, orgName: true, contactName: true, email: true } },
-          // A team is refunded as one; `held` is how many of its members
-          // still hold a place, so a part-finished team refund can be resumed.
           team: {
             select: {
               name: true,

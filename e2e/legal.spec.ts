@@ -1,9 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { goToHomepage, organiserLogin, createCompleteDraft } from "./helpers";
 
-// The legal pages, and every place that asks someone to agree to them. Each
-// link opens in a new tab so a half-filled form is not lost, so the checks
-// follow the popup rather than the current page.
 
 const PAGES = [
   { path: "/terms",   heading: /terms of\s*service/i },
@@ -11,7 +8,6 @@ const PAGES = [
   { path: "/cookies", heading: /cookie\s*policy/i },
 ];
 
-/** Clicks a link that opens in a new tab and checks the tab lands on `path`. */
 async function expectOpensInNewTab(page: Page, link: ReturnType<Page["getByRole"]>, path: string, heading: RegExp) {
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("href", new RegExp(`${path.replace("#", "\\#")}$`));
@@ -30,7 +26,6 @@ test.describe("legal pages", () => {
       await expect(page.getByRole("navigation", { name: "Contents" })).toBeVisible();
       await expect(page.getByText("Last updated:")).toBeVisible();
       await expect(page.getByRole("link", { name: "admin@startlineau.com" }).first()).toBeVisible();
-      // No placeholder left behind from drafting.
       await expect(page.getByText(/\[COMPANY NAME\]|\[ABN\]/)).toHaveCount(0);
     });
   }
@@ -64,8 +59,6 @@ test.describe("legal pages", () => {
 });
 
 test.describe("legal pages while in waitlist mode", () => {
-  // Production rewrites /terms, /privacy and /cookies on the apex domain to
-  // /waitlist/<page>. Dev skips host routing, so the targets are visited directly.
   test("the waitlist footer names the company, the contact address and links to all three pages", async ({ page }) => {
     await page.goto("/waitlist");
     const footer = page.locator("footer").filter({ hasText: "ABN 85 775 067 904" });
@@ -135,7 +128,6 @@ test.describe("agreeing to the legal pages", () => {
     await page.goto(`/organiser/new-listing?id=${id}`);
     await expect(page.getByRole("textbox", { name: "Event title" })).toHaveValue(title, { timeout: 30000 });
 
-    // A finished listing asks for the terms when it is published.
     await page.getByRole("button", { name: /publish listing/i }).first().click();
     const link = page.getByTestId("publish-dialog").getByRole("link", { name: "Terms of Service" });
     await expect(page.getByText(/I agree to the organiser terms in the/)).toBeVisible();

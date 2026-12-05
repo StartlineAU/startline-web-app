@@ -29,10 +29,6 @@ export function formatTime(timeString: string): string {
   return `${hour12}:${minutes} ${ampm}`;
 }
 
-/**
- * The event's format for display. Given its tickets, says what they offer
- * ("Pairs", "Individual & Team"...); the stored value is the fallback.
- */
 export function formatCompetitionFormat(format: string, tickets?: unknown): string {
   const fromTickets = ticketFormatLabel(tickets);
   if (fromTickets) return fromTickets;
@@ -65,7 +61,6 @@ const DISCIPLINE_LABELS: Record<string, string> = {
 export function formatDiscipline(discipline: string): string {
   const d = discipline.toLowerCase();
   if (DISCIPLINE_LABELS[d]) return DISCIPLINE_LABELS[d];
-  // title-case unknown values, e.g. "functional_fitness" → "Functional Fitness"
   return d
     .split(/[_\-\s]+/)
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
@@ -134,9 +129,6 @@ export function filterEvents(
         event.location.toLowerCase().includes(q) ||
         event.city.toLowerCase().includes(q) ||
         (event.organizer?.toLowerCase().includes(q) ?? false) ||
-        // Divisions the organiser entered ("5K", "Half Marathon"), so searching
-        // a distance finds the events offering it — and so picking a division
-        // from the search dropdown narrows to it.
         (event.categories?.some((c) => c.toLowerCase().includes(q)) ?? false);
       if (!matches) return false;
     }
@@ -150,11 +142,6 @@ export function filterEvents(
   });
 }
 
-/**
- * Stable tie-break for paginated sorts. Without it, two events with the same
- * price or date could swap places between page requests and "Load more" would
- * skip or repeat one.
- */
 function byId(a: UserEvent, b: UserEvent): number {
   return (a.id ?? "").localeCompare(b.id ?? "");
 }
@@ -185,7 +172,6 @@ export function getUpcomingEvents(events: UserEvent[], limit = 10): UserEvent[] 
   return sortEventsByDate(upcoming).slice(0, limit);
 }
 
-/** Past events (before today), most recent first. */
 export function getPastEvents(events: UserEvent[], limit = 20): UserEvent[] {
   const today = startOfDay(new Date());
   const past = events.filter((e) => isBefore(startOfDay(parseISO(e.date)), today));
@@ -199,9 +185,55 @@ export function getTotalUpcomingEvents(events: UserEvent[]): number {
   return events.filter((e) => isOnOrAfterToday(e.date, today)).length;
 }
 
-/** Flatten rich-text HTML (organiser descriptions) to plain text for card previews. */
 export function stripHtml(html: string): string {
-  return html.replace(/<[^>]*>/g, " ").replace(/&[^;\s]+;/g, " ").replace(/\s+/g, " ").trim();
+  let text = "";
+  let cursor = 0;
+
+  while (cursor < html.length) {
+    const tagStart = html.indexOf("<", cursor);
+    if (tagStart === -1) {
+      text += html.slice(cursor);
+      break;
+    }
+
+    const tagEnd = html.indexOf(">", tagStart + 1);
+    if (tagEnd === -1) {
+      text += html.slice(cursor);
+      break;
+    }
+
+    text += html.slice(cursor, tagStart) + " ";
+    cursor = tagEnd + 1;
+  }
+
+  let withoutEntities = "";
+  cursor = 0;
+
+  while (cursor < text.length) {
+    const amp = text.indexOf("&", cursor);
+    if (amp === -1) {
+      withoutEntities += text.slice(cursor);
+      break;
+    }
+
+    const semicolon = text.indexOf(";", amp + 1);
+    if (semicolon === -1) {
+      withoutEntities += text.slice(cursor);
+      break;
+    }
+
+    const entity = text.slice(amp + 1, semicolon);
+    if (!entity || /\s/.test(entity)) {
+      withoutEntities += text.slice(cursor, amp + 1);
+      cursor = amp + 1;
+      continue;
+    }
+
+    withoutEntities += text.slice(cursor, amp) + " ";
+    cursor = semicolon + 1;
+  }
+
+  return withoutEntities.replace(/\s+/g, " ").trim();
 }
 
 export function truncateTitle(title: string, maxLength = 28): string {
