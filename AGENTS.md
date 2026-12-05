@@ -785,9 +785,11 @@ mobile bypass header.
   - The scheme must be in both Cognito app clients' callback and logout URLs
     (`startline-infra`) and in the app's manifest and `Info.plist`.
 - **App links.** `/.well-known/apple-app-site-association` and
-  `/.well-known/assetlinks.json` answer 404 until `APPLE_TEAM_ID` and
-  `ANDROID_CERT_SHA256` in `lib/mobile-app.ts` are filled in. They are on the
-  waitlist gate's allow-list because the OS fetches them from the apex.
+  `/.well-known/assetlinks.json` answer 404 until `APPLE_TEAM_ID` (build-time
+  env) and `ANDROID_CERT_SHA256` in `lib/mobile-app.ts` are filled in. The
+  paths in `APP_LINK_PATHS` must each have a native screen; organiser pages
+  stay on the web. Both files are on the waitlist gate's allow-list because
+  the OS fetches them from the apex and from `www`.
 - **Sign-out in the app is local.** It clears the tokens without visiting
   Cognito's logout page. The system browser keeps its own Cognito session, so
   the next Google sign-in may not ask which account to use.
