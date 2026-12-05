@@ -25,7 +25,7 @@ import {
   NATIVE_REDIRECT_URI, authorizeUrl, completeNativeSignIn, nativeCallbackPath, pkceChallenge,
 } from "@/lib/native-oauth";
 import { appLinkTarget, isSameSite } from "@/lib/capacitor";
-import { androidAssetLinks, appleAppSiteAssociation } from "@/lib/mobile-app";
+import { androidAssetLinks, APP_LINK_PATHS, appleAppSiteAssociation } from "@/lib/mobile-app";
 import { servesWhileWaitlisted } from "@/lib/site-mode";
 import { startSocialSignIn } from "@/lib/social-sign-in";
 
@@ -153,6 +153,15 @@ describe("app links", () => {
     expect(androidAssetLinks(["AB:CD"])?.[0].target).toEqual({
       namespace: "android_app", package_name: "com.startlineau.app", sha256_cert_fingerprints: ["AB:CD"],
     });
+  });
+
+  it("opens only paths the native app can serve", () => {
+    expect(APP_LINK_PATHS).toEqual(["/events/*", "/activity", "/checkin/*"]);
+  });
+
+  it("publishes the same paths in the association file", () => {
+    expect(appleAppSiteAssociation("A1B2C3D4E5")?.applinks.details[0].components)
+      .toEqual(APP_LINK_PATHS.map((path) => ({ "/": path })));
   });
 
   it("serves both files while the athlete site is waitlisted", () => {

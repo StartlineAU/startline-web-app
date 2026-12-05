@@ -1,11 +1,11 @@
 
 export const MOBILE_APP_ID = "com.startlineau.app";
 
-export const APPLE_TEAM_ID = "";
+export const APPLE_TEAM_ID = (process.env.APPLE_TEAM_ID ?? "").trim();
 
 export const ANDROID_CERT_SHA256: string[] = [];
 
-export const APP_LINK_PATHS = ["/events/*", "/activity", "/activity/*", "/checkin/*", "/organiser", "/organiser/*"];
+export const APP_LINK_PATHS = ["/events/*", "/activity", "/checkin/*"];
 
 export function appleAppSiteAssociation(teamId: string = APPLE_TEAM_ID) {
   if (!teamId) return null;
