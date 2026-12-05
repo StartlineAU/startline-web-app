@@ -50,6 +50,8 @@ export function announcementNotificationUserIds(
 
 export interface NotifyEventAnnouncementInput {
   eventId: string;
+  /** Ties each account's update to the announcement, so deleting it clears them. */
+  announcementId: string;
   eventTitle: string;
   organiserName: string;
   announcementTitle: string;
@@ -126,6 +128,7 @@ async function flagAnnouncementInActivity(
         userId,
         type: "EVENT_ANNOUNCEMENT" as const,
         eventId: input.eventId,
+        announcementId: input.announcementId,
         title: `New announcement: ${input.eventTitle}`,
         body: `${input.organiserName} posted "${input.announcementTitle}". Open your ticket in Activity to read it.`,
       })),

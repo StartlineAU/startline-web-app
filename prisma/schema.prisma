@@ -588,6 +588,8 @@ model Announcement {
   title       String
   body        String
   createdAt   DateTime  @default(now())
+  // The "new announcement" updates it left on entrants' accounts (#625).
+  notifications UserNotification[]
 
   @@map("announcements")
 }
@@ -898,10 +900,15 @@ model UserNotification {
   title     String
   body      String
   eventId   String?
+  // Set on EVENT_ANNOUNCEMENT rows (#625), so deleting the announcement takes
+  // its "new announcement" flag in Activity with it.
+  announcementId String?
+  announcement   Announcement?   @relation(fields: [announcementId], references: [id], onDelete: Cascade)
   read      Boolean              @default(false)
   createdAt DateTime             @default(now())
 
   @@index([userId])
+  @@index([announcementId])
   @@map("user_notifications")
 }
 
