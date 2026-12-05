@@ -622,6 +622,12 @@ interface Props {
   onNewReview: (r: Review) => void;
   /** Hide write-review CTAs (organiser portal twin). */
   readOnly?: boolean;
+  /**
+   * The `?review=<eventId>` a review link carried (#637). Passed in from
+   * useSearchParams: on a client-side navigation window.location still shows
+   * the previous page while this renders.
+   */
+  linkedEventId?: string | null;
 }
 
 export default function ReviewsSection({
@@ -631,6 +637,7 @@ export default function ReviewsSection({
   loading,
   onNewReview,
   readOnly = false,
+  linkedEventId: linkedEventIdProp = null,
 }: Props) {
   const { status } = useAuthContext();
   const [modalOpen, setModalOpen] = useState(false);
@@ -646,14 +653,11 @@ export default function ReviewsSection({
   // knows whether it is writing or editing.
   const [ownReviewLoaded, setOwnReviewLoaded] = useState(false);
   // The event a review link asked for (?review=<eventId>, #637): from the
-  // reminder email, the feed notice, the race summary or Activity. Read from
-  // the location rather than useSearchParams, so the statically rendered
-  // organiser page needs no Suspense boundary. Nothing renders from it until
-  // auth has resolved, so the server's null never mismatches.
+  // reminder email, the feed notice, the race summary or Activity. Kept from
+  // the first render: the parameter is dropped from the URL once the form
+  // opens, and that must not close it.
   const [linkedEventId] = useState<string | null>(() =>
-    readOnly || typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get(REVIEW_EVENT_PARAM)?.trim() || null,
+    readOnly ? null : linkedEventIdProp?.trim() || null,
   );
   // Set once the athlete has dealt with the link: closed a form or sign-in it opened.
   const [linkDone, setLinkDone] = useState(false);
