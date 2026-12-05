@@ -11,6 +11,8 @@ describe("normaliseInstagramHandle", () => {
     ["https://instagram.com/apexendurance?igsh=abc123", "apexendurance"],
     ["http://m.instagram.com/apexendurance/reels/", "apexendurance"],
     ["instagr.am/apexendurance", "apexendurance"],
+    ["https://www.instagram.com/stories/apexendurance/3141592653/", "apexendurance"],
+    ["www.instagram.com/apex.endurance", "apex.endurance"],
   ])("reads %j as %j", (input, handle) => {
     expect(normaliseInstagramHandle(input)).toEqual({ ok: true, handle });
   });
@@ -26,6 +28,15 @@ describe("normaliseInstagramHandle", () => {
     "https://www.instagram.com/",
     "https://example.com/apexendurance",
     "@",
+    // A post, reel or explore link names no account: refused rather than
+    // saved as "p" or "reel".
+    "https://www.instagram.com/p/ABC123/",
+    "instagram.com/reel/xyz",
+    "instagram.com/explore/tags/running",
+    // Instagram's dot rules.
+    ".apex",
+    "apex.",
+    "apex..endurance",
   ])("rejects %j", (input) => {
     expect(normaliseInstagramHandle(input)).toEqual({ ok: false });
   });

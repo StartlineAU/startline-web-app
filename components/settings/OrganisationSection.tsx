@@ -220,6 +220,7 @@ export default function OrganisationSection() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error ?? "Save failed."); return; }
+      if ("instagram" in data) patch({ instagram: data.instagram ? `@${data.instagram}` : "" });
       confirmSaved();
     } catch { setError("Something went wrong. Please try again."); }
     finally { setSaving(false); }

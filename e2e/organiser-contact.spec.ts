@@ -176,6 +176,12 @@ test("an organiser adds their Instagram in Settings and it shows on the event pa
   await expect
     .poll(async () => (await prisma.organiser.findUniqueOrThrow({ where: { id: organiserId } })).instagram)
     .toBe("coastal_fitness.e2e");
+  // The field shows what the link became.
+  await expect(instagram).toHaveValue("@coastal_fitness.e2e");
+  // A post link names no account, so it is refused rather than saved as "p".
+  await instagram.fill("https://www.instagram.com/p/ABC123/");
+  await save.click();
+  await expect(settings.getByText("Enter a valid Instagram handle")).toBeVisible();
 
   // Shown on the event page even with every other detail switched off.
   await setEvent({ showContactName: false, showContactEmail: false, showContactPhone: false });

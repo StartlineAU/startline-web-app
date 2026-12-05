@@ -175,7 +175,8 @@ export async function PUT(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ ok: true });
+    // The handle as stored, so the form can show what a pasted link became.
+    return NextResponse.json({ ok: true, ...(instagram !== undefined ? { instagram } : {}) });
   } catch {
     return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
   }
