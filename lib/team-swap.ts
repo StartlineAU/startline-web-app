@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
@@ -183,6 +184,9 @@ export async function applySwap(
       // The previous holder's details and estimate no longer apply.
       medicalNotes: null,
       estimatedFinishMinutes: null,
+      // A new ticket QR: the previous holder may still have the old one saved,
+      // and it must not check the new member in at the gate.
+      ticketToken: randomUUID(),
     },
   });
   const before = {
