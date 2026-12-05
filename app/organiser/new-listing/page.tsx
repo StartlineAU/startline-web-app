@@ -71,7 +71,10 @@ export default async function NewListingPage({
       organiserId={session.sub}
       organiserHasAbn={hasAbn(organiser?.abn)}
       organiserContact={organiser ? {
-        details: { name: organiser.contactName, email: organiser.contactEmail, phone: organiser.phone },
+        details: {
+          name: organiser.contactName, email: organiser.contactEmail,
+          phone: organiser.phone, instagram: organiser.instagram,
+        },
         visibility: visibilityFromColumns(organiser),
       } : undefined}
       organisationRefund={organiser?.refundTiers != null

@@ -1,4 +1,5 @@
-import { Mail, Phone, UserRound } from "lucide-react";
+import { AtSign, Mail, Phone, UserRound } from "lucide-react";
+import { instagramUrl } from "@/lib/instagram";
 import { telHref, type OrganiserContact } from "@/lib/organiser-contact";
 import { cn } from "@/lib/utils";
 
@@ -8,6 +9,9 @@ import { cn } from "@/lib/utils";
  * so both list the same details the same way.
  *
  * `inert` is the listing editor's preview: the rows are not links there.
+ *
+ * Instagram uses AtSign: lucide-react v1 ships no brand marks, and the design
+ * system allows Lucide icons only.
  */
 export default function OrganiserContactDetails({
   contact,
@@ -21,17 +25,21 @@ export default function OrganiserContactDetails({
   className?: string;
 }) {
   const rows = [
-    contact.name && { key: "name", icon: UserRound, label: "Contact", value: contact.name, href: null },
-    contact.email && { key: "email", icon: Mail, label: "Email", value: contact.email, href: `mailto:${contact.email}` },
-    contact.phone && { key: "phone", icon: Phone, label: "Phone", value: contact.phone, href: telHref(contact.phone) },
+    contact.name && { key: "name", icon: UserRound, label: "Contact", value: contact.name, href: null, external: false },
+    contact.email && { key: "email", icon: Mail, label: "Email", value: contact.email, href: `mailto:${contact.email}`, external: false },
+    contact.phone && { key: "phone", icon: Phone, label: "Phone", value: contact.phone, href: telHref(contact.phone), external: false },
+    contact.instagram && {
+      key: "instagram", icon: AtSign, label: "Instagram", value: `@${contact.instagram}`,
+      href: instagramUrl(contact.instagram), external: true,
+    },
   ].filter((row): row is Exclude<typeof row, null | "" | false> => !!row);
 
   return (
     <ul
       data-testid="organiser-contact"
-      className={cn(compact ? "space-y-1.5" : "grid gap-2 sm:grid-cols-3", className)}
+      className={cn(compact ? "space-y-1.5" : "grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]", className)}
     >
-      {rows.map(({ key, icon: Icon, label, value, href }) => {
+      {rows.map(({ key, icon: Icon, label, value, href, external }) => {
         const body = (
           <>
             <Icon className={cn("shrink-0 text-primary", compact ? "w-3.5 h-3.5" : "w-4 h-4")} aria-hidden="true" />
@@ -55,7 +63,7 @@ export default function OrganiserContactDetails({
         return (
           <li key={key} data-contact={key} className="min-w-0">
             {href && !inert ? (
-              <a href={href} className={cn(rowClass, "transition-colors hover:text-primary", !compact && "hover:border-primary/40")}>
+              <a href={href} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})} className={cn(rowClass, "transition-colors hover:text-primary", !compact && "hover:border-primary/40")}>
                 {body}
               </a>
             ) : (

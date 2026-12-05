@@ -6,6 +6,9 @@
  * follows the organisation. Hidden details are dropped here, on the server, so
  * they never reach the browser: the event page and the ticket only ever
  * receive the resolved `OrganiserContact`.
+ *
+ * Instagram is the exception: it is a public account the organisation chose to
+ * list, so it has no switch and shows wherever it is set.
  */
 
 export type ContactField = "name" | "email" | "phone";
@@ -28,6 +31,8 @@ export type OrganiserContact = {
   name: string | null;
   email: string | null;
   phone: string | null;
+  /** Bare handle, see lib/instagram.ts. */
+  instagram: string | null;
 };
 
 /** The Prisma columns, under the names the schema gives them. */
@@ -41,6 +46,7 @@ export type OrganiserContactSource = ContactDisplayColumns & {
   contactName: string | null;
   contactEmail: string | null;
   phone: string | null;
+  instagram: string | null;
 };
 
 /** Selects every column `resolveOrganiserContact` reads, for a Prisma `select`. */
@@ -48,6 +54,7 @@ export const organiserContactSelect = {
   contactName: true,
   contactEmail: true,
   phone: true,
+  instagram: true,
   showContactName: true,
   showContactEmail: true,
   showContactPhone: true,
@@ -102,8 +109,14 @@ export function resolveOrganiserContact(
     name: show.name ? present(organiser.contactName) : null,
     email: show.email ? present(organiser.contactEmail) : null,
     phone: show.phone ? present(organiser.phone) : null,
+    instagram: present(organiser.instagram),
   };
-  return contact.name || contact.email || contact.phone ? contact : null;
+  return hasContact(contact) ? contact : null;
+}
+
+/** Whether there is anything to show, so a caller can drop the whole section. */
+export function hasContact(contact: OrganiserContact): boolean {
+  return !!(contact.name || contact.email || contact.phone || contact.instagram);
 }
 
 /** `tel:` wants digits and a leading +, not the spaces people type. */
