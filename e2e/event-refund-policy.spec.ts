@@ -141,7 +141,11 @@ test("an event's own policy freezes what was sold and survives an organisation c
 test("the listing editor offers the organisation's policy and a policy for this event", async ({ page }) => {
   await prisma.organiser.update({ where: { id: organiserId }, data: { refundTiers: ORG_TIERS } });
   await organiserLogin(page);
+  // The card renders from the editor's defaults before the event arrives, and
+  // the loaded event then replaces the whole form. Clicking before that lands
+  // loses the click, so wait until the event's own title is in the form.
   await page.goto(`/organiser/new-listing?id=${EVENT_ID}`);
+  await expect(page.getByRole("textbox", { name: "Event title" })).toHaveValue("E2E Refund Policy 10K", { timeout: 30000 });
   const card = page.getByTestId("refund-card");
   await expect(card).toContainText("Your organisation's policy", { timeout: 15000 });
   await card.getByRole("button", { name: "Set a policy for this event" }).click();
