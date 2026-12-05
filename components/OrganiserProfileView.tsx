@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { format } from "date-fns";
+import { AtSign } from "lucide-react";
+import { instagramUrl } from "@/lib/instagram";
 import type { UserEvent } from "@/types";
 import type { PublicReview } from "@/lib/reviews";
 import type { OrganiserPublicStats } from "@/lib/organiser-follows";
@@ -17,6 +19,7 @@ export type OrganiserProfileData = {
   id: string;
   orgName: string | null;
   bio: string | null;
+  instagram?: string | null;
   logoUrl: string | null;
   logoPosition: string | null;
   coverImageUrl: string | null;
@@ -138,6 +141,19 @@ export default function OrganiserProfileView({
                   Organiser since {format(organiser.createdAt, "MMMM yyyy")}
                 </p>
                 <OrganiserRating rating={rating} size="md" />
+                {organiser.instagram && (
+                  <a
+                    href={instagramUrl(organiser.instagram)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="organiser-instagram"
+                    className="inline-flex items-center gap-1 font-headline text-xs font-bold uppercase tracking-widest text-primary hover:text-primary/80 transition-colors"
+                  >
+                    <AtSign className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="sr-only">Instagram: </span>
+                    {organiser.instagram}
+                  </a>
+                )}
               </div>
             </div>
 

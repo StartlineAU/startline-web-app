@@ -1,6 +1,10 @@
 import prisma from "@/lib/prisma";
 
-/** Public-safe organiser profile — never exposes contact/legal/payment fields. */
+/**
+ * Public-safe organiser profile — never exposes contact/legal/payment fields.
+ * Instagram is the one contact detail here: it is a public account the
+ * organisation listed to be shown.
+ */
 export async function getPublicOrganiser(
   id: string,
   opts?: { requireApproved?: boolean },
@@ -13,6 +17,7 @@ export async function getPublicOrganiser(
         id: true,
         orgName: true,
         bio: true,
+        instagram: true,
         logoUrl: true,
         logoPosition: true,
         coverImageUrl: true,

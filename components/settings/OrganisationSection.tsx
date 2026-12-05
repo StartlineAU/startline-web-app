@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Mail, Move, Phone, Upload } from "lucide-react";
+import { AtSign, Mail, Move, Phone, Upload } from "lucide-react";
 import { useSettings } from "@/context/SettingsContext";
 import { Skeleton } from "@/components/ui/skeleton";
 import { uploadFile } from "@/lib/upload-client";
@@ -105,7 +105,7 @@ function ImageEditor({
 
 interface ProfileForm {
   orgName: string; bio: string; contactName: string;
-  contactEmail: string; phone: string;
+  contactEmail: string; phone: string; instagram: string;
   showContactName: boolean; showContactEmail: boolean; showContactPhone: boolean;
   logoUrl: string; logoPosition: string; coverImageUrl: string; coverPosition: string;
 }
@@ -114,7 +114,7 @@ type ImageFields = Pick<ProfileForm, "logoUrl" | "logoPosition" | "coverImageUrl
 
 const EMPTY_FORM: ProfileForm = {
   orgName: "", bio: "", contactName: "", contactEmail: "",
-  phone: "",
+  phone: "", instagram: "",
   showContactName:  DEFAULT_CONTACT_VISIBILITY.name,
   showContactEmail: DEFAULT_CONTACT_VISIBILITY.email,
   showContactPhone: DEFAULT_CONTACT_VISIBILITY.phone,
@@ -154,6 +154,7 @@ export default function OrganisationSection() {
           contactName:   data.contactName   ?? "",
           contactEmail:  data.contactEmail  ?? "",
           phone:         data.phone         ?? "",
+          instagram:     data.instagram ? `@${data.instagram}` : "",
           showContactName:  data.showContactName  ?? DEFAULT_CONTACT_VISIBILITY.name,
           showContactEmail: data.showContactEmail ?? DEFAULT_CONTACT_VISIBILITY.email,
           showContactPhone: data.showContactPhone ?? DEFAULT_CONTACT_VISIBILITY.phone,
@@ -219,6 +220,7 @@ export default function OrganisationSection() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error ?? "Save failed."); return; }
+      if ("instagram" in data) patch({ instagram: data.instagram ? `@${data.instagram}` : "" });
       confirmSaved();
     } catch { setError("Something went wrong. Please try again."); }
     finally { setSaving(false); }
@@ -346,6 +348,18 @@ export default function OrganisationSection() {
                 <input id="settings-org-phone" className={`${inputCls} pl-9`} type="tel" value={form.phone}
                   onChange={e => patch({ phone: e.target.value })} placeholder="+61 4xx xxx xxx" />
               </div>
+            </div>
+            <div>
+              <FieldLabel label="Instagram" hint="Optional" htmlFor="settings-org-instagram" />
+              <div className="relative">
+                <AtSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-dark" />
+                <input id="settings-org-instagram" className={`${inputCls} pl-9`} value={form.instagram}
+                  aria-describedby="settings-org-instagram-note" autoCapitalize="none" spellCheck={false}
+                  onChange={e => patch({ instagram: e.target.value })} placeholder="@yourorg or instagram.com/yourorg" />
+              </div>
+              <p id="settings-org-instagram-note" className="text-[12px] text-muted-dark mt-1.5">
+                Always shown to athletes on your event pages, profile and tickets when set.
+              </p>
             </div>
           </div>
 

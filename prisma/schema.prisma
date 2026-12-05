@@ -57,6 +57,9 @@ model Organiser {
   contactName   String?
   contactEmail  String?
   phone         String?
+  // Instagram handle, stored bare (no @, no URL). Shown publicly on the
+  // organisation's events and profile (lib/instagram.ts normalises it).
+  instagram     String?
   // Which contact details athletes see on the event page and on their ticket.
   // Each event can override these (Event.showContact*). Phone is off by
   // default: it is often a personal mobile (lib/organiser-contact.ts).

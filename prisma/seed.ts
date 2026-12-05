@@ -512,6 +512,8 @@ async function main() {
           contactName: "Test Organiser",
           contactEmail: "sarah.mitchell@startline.test",
           phone: "+61 400 000 000",
+          // Shows the Instagram row locally. Coastal has none, for the empty case.
+          instagram: "apexendurance.test",
           abn: "51 824 753 556",
           bio: "Melbourne-based crew behind The Apex Throwdown and the Hybrid Hustle Series. We've been putting on functional fitness and endurance events across Victoria since 2019 — athlete-first programming, tight heat schedules, and a finish-line party worth staying for.",
           logoUrl: "https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=400&q=80",

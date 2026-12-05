@@ -37,7 +37,7 @@ import { STATE_LABELS } from "@/types";
 import OrganiserContactDetails from "@/components/OrganiserContactDetails";
 import { useSettings } from "@/context/SettingsContext";
 import {
-  CONTACT_FIELDS, NO_CONTACT_OVERRIDE, effectiveVisibility,
+  CONTACT_FIELDS, NO_CONTACT_OVERRIDE, effectiveVisibility, hasContact,
   type ContactField, type ContactVisibility, type OrganiserContact,
 } from "@/lib/organiser-contact";
 import {
@@ -923,8 +923,10 @@ export function ContactEditor({ form, update, organisation }: Props & { organisa
     name:  shown.name  ? organisation.details.name  : null,
     email: shown.email ? organisation.details.email : null,
     phone: shown.phone ? organisation.details.phone : null,
+    // No switch: Instagram shows wherever it is set (lib/organiser-contact.ts).
+    instagram: organisation.details.instagram,
   } : null;
-  const hasPreview = !!preview && !!(preview.name || preview.email || preview.phone);
+  const hasPreview = !!preview && hasContact(preview);
 
   // The details themselves belong to the organisation, so they are edited in
   // Settings, opened over the editor (#579). A save there reloads the page's
@@ -944,7 +946,8 @@ export function ContactEditor({ form, update, organisation }: Props & { organisa
       <SectionHeading info={
         <InfoTip label="Contact the organiser">
           Athletes see these on this page and on their ticket. Tap a detail to show or hide it on this
-          event. Edit contact details changes them for your whole organisation.
+          event. Your Instagram shows whenever it is set. Edit contact details changes them for your
+          whole organisation.
         </InfoTip>
       }>
         Contact the organiser
