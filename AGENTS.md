@@ -640,7 +640,10 @@ Settings → Refunds (`OrganisationRefundsSection`, owner only) holds
 with `Event.refundFollowsOrg` true. The listing editor's refund card shows the
 organisation's policy and can set one for that event alone
 (`refundFollowsOrg: false`, a preset plus notes); "Use my organisation's
-policy" switches it back. Whenever an event's tiers change, by either route,
+policy" switches it back. Organiser and admin edits resolve the policy through
+`resolveEventRefundPolicy`, and both create routes through
+`newEventRefundPolicy` (`lib/organisation-refund-policy.ts`), so an admin follows
+the same rules. Whenever an event's tiers change, by any route,
 the tiers each existing entry was sold under are frozen first into
 `Registration.soldRefundTiers` (`freezeEventRefundTiers`,
 `saveOrganisationRefundPolicy`), so a change, stricter or not, only reaches

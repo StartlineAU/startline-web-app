@@ -12,6 +12,7 @@ export async function getPublicOrganiser(
         id: true,
         orgName: true,
         bio: true,
+        instagram: true,
         logoUrl: true,
         logoPosition: true,
         coverImageUrl: true,

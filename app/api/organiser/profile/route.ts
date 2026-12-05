@@ -6,12 +6,27 @@ import { isValidAbn } from "@/lib/abn";
 import { assetUrl } from "@/lib/asset-url";
 import { parseTiers } from "@/lib/refund-policy";
 import { saveOrganisationRefundPolicy } from "@/lib/organisation-refund-policy";
+import { normaliseInstagramHandle } from "@/lib/instagram";
 
 const organiserProfileSchema = z.object({
   orgName: z.string().max(200),
   contactName: z.string().max(200),
   contactEmail: z.string().trim().max(255).email("Enter a valid contact email."),
   phone: z.string().max(50),
+  instagram: z
+    .string()
+    .max(200)
+    .nullable()
+    .optional()
+    .transform((value, ctx) => {
+      if (value === undefined) return undefined;
+      const parsed = normaliseInstagramHandle(value);
+      if (!parsed.ok) {
+        ctx.addIssue({ code: "custom", message: "Enter a valid Instagram handle, like @yourorg." });
+        return z.NEVER;
+      }
+      return parsed.handle;
+    }),
   showContactName: z.boolean().optional(),
   showContactEmail: z.boolean().optional(),
   showContactPhone: z.boolean().optional(),
@@ -58,7 +73,7 @@ export async function GET() {
       where:  { id: session.sub },
       select: {
         id: true, email: true, status: true,
-        orgName: true, contactName: true, contactEmail: true, phone: true,
+        orgName: true, contactName: true, contactEmail: true, phone: true, instagram: true,
         showContactName: true, showContactEmail: true, showContactPhone: true,
         abn: true,
         bio: true, logoUrl: true, logoPosition: true, coverImageUrl: true, coverPosition: true, photos: true,
@@ -95,7 +110,7 @@ export async function PUT(req: NextRequest) {
     );
   }
   const {
-    orgName, contactName, contactEmail, phone,
+    orgName, contactName, contactEmail, phone, instagram,
     showContactName, showContactEmail, showContactPhone,
     abn, bio,
     logoUrl, logoPosition, coverImageUrl, coverPosition, photos,
@@ -135,7 +150,7 @@ export async function PUT(req: NextRequest) {
     await prisma.organiser.update({
       where: { id: session.sub },
       data: {
-        orgName, contactName, contactEmail, phone,
+        orgName, contactName, contactEmail, phone, instagram,
         showContactName, showContactEmail, showContactPhone,
         abn, bio,
         logoUrl, logoPosition, coverImageUrl, coverPosition, photos,
@@ -144,7 +159,7 @@ export async function PUT(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, ...(instagram !== undefined ? { instagram } : {}) });
   } catch {
     return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
   }

@@ -23,12 +23,13 @@ import { notifyEventChange } from "@/lib/notify-event-change";
 import { supersedePendingRevision } from "@/lib/event-revision";
 import { notifyOrganiserRevisionSuperseded } from "@/lib/notify-event-revision";
 import { withTicketFormat } from "@/lib/team-tickets";
+import { freezeEventRefundTiers, resolveEventRefundPolicy } from "@/lib/organisation-refund-policy";
 
 const AUDIT_FIELDS = [
   "title", "discipline", "description", "eventDate", "endDate", "startTime", "endTime",
   "venue", "address", "city", "state", "latitude", "longitude", "format", "level",
   "categories", "cap", "minAge", "waves", "inclusions", "extras", "activations",
-  "refundTiers", "refundPolicy", "registrationType", "feeStructure", "registrationUrl",
+  "refundTiers", "refundPolicy", "refundFollowsOrg", "registrationType", "feeStructure", "registrationUrl",
   "accessibilityInfo", "coverImageUrl", "coverPosition", "informationPdfs", "photos", "status",
   "showContactName", "showContactEmail", "showContactPhone",
 ] as const;
@@ -136,6 +137,9 @@ export async function PATCH(
     });
     const nextStatus = effectiveEventStatus({ status: submittedAs, ...times });
 
+    const { refundTiers, refundPolicy, refundFollowsOrg, refundTiersChanged } =
+      await resolveEventRefundPolicy({ organiserId: existing.organiserId, existing, requested: data });
+
     const fields = {
       title:             data.title             ?? undefined,
       discipline:        data.discipline        ?? undefined,
@@ -159,8 +163,9 @@ export async function PATCH(
       inclusions:        data.inclusions        ?? undefined,
       extras:            data.extras            ?? undefined,
       activations:       data.activations       ?? undefined,
-      refundTiers:       data.refundTiers       ?? undefined,
-      refundPolicy:      data.refundPolicy      ?? undefined,
+      refundTiers:       refundTiers as Prisma.InputJsonValue | undefined,
+      refundPolicy,
+      refundFollowsOrg,
       registrationType:  data.registrationType  ?? undefined,
       feeStructure:      data.feeStructure      ?? undefined,
       registrationUrl:   data.registrationUrl   ?? undefined,
@@ -185,6 +190,7 @@ export async function PATCH(
     let superseded = 0;
     const updated = await prisma.$transaction(async (tx) => {
       superseded = await supersedePendingRevision(tx, id);
+      if (refundTiersChanged) await freezeEventRefundTiers(tx, id);
       const updated = await tx.event.update({
         where: { id },
         data: { ...times, ...fields, status: nextStatus },

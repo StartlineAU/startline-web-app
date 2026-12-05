@@ -14,11 +14,9 @@
   --color-light: #f5f7fa;
   --color-light-dark: #e8ebf0;
 
-
   --color-muted: #e6e9ee;
   --color-muted-light: #f0f2f5;
   --color-muted-dark: #bcc1ca;
-
 
   --color-placeholder: #8f949e;
 
@@ -38,7 +36,6 @@ textarea::placeholder {
 
 :root {
   color-scheme: dark;
-
 
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
@@ -211,20 +208,16 @@ body:has([data-organiser-bar]) .app-shell {
     animation: slideUp 0.3s ease-out;
   }
 
-
   .pt-safe { padding-top: var(--sat); }
   .pb-safe { padding-bottom: var(--sab); }
   .pl-safe { padding-left: var(--sal); }
   .pr-safe { padding-right: var(--sar); }
   .px-safe { padding-left: var(--sal); padding-right: var(--sar); }
 
-
   .pt-safe-14 { padding-top: calc(3.5rem + var(--sat)); }
   .pt-safe-16 { padding-top: calc(4rem + var(--sat)); }
 
-
   .safe-area-bottom { padding-bottom: calc(0.75rem + var(--sab)); }
-
 
   .h-dvh { height: 100dvh; }
   .min-h-dvh { min-height: 100dvh; }

@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   registrationCount: vi.fn(),
   registrationUpdateMany: vi.fn(),
   eventRevisionUpdateMany: vi.fn(),
+  organiserFindUnique: vi.fn(),
+  executeRaw: vi.fn(),
 }));
 
 vi.mock("@/lib/amplify-server", () => ({
@@ -27,8 +29,10 @@ vi.mock("@/lib/prisma", () => {
     eventChange: { create: mocks.eventChangeCreate, findFirst: mocks.eventChangeFindFirst },
     registration: { count: mocks.registrationCount, updateMany: mocks.registrationUpdateMany },
     eventRevision: { updateMany: mocks.eventRevisionUpdateMany },
+    organiser: { findUnique: mocks.organiserFindUnique },
   };
   client.$transaction = (fn: (tx: unknown) => unknown) => fn(client);
+  client.$executeRaw = mocks.executeRaw;
   return { default: client };
 });
 vi.mock("@/lib/notify-event-change", () => ({ notifyEventChange: vi.fn().mockResolvedValue(undefined) }));
@@ -79,6 +83,7 @@ beforeEach(() => {
   mocks.eventRevisionUpdateMany.mockResolvedValue({ count: 0 });
   mocks.syncEventSchedules.mockResolvedValue(undefined);
   mocks.writeAuditLog.mockResolvedValue(undefined);
+  mocks.executeRaw.mockResolvedValue(0);
   mocks.eventUpdate.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
     const defined = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
     return { ...baseEvent, ...defined };
@@ -121,5 +126,59 @@ describe("PATCH /api/admin/events/[id] — edit history", () => {
       to: waves,
     });
     expect(audit.meta.status).toBe("APPROVED");
+  });
+});
+
+describe("PATCH /api/admin/events/[id] — refund policy", () => {
+  const ORG_TIERS = [{ daysBefore: 7, percent: 100 }];
+  const OWN_TIERS = [{ daysBefore: 0, percent: 100 }];
+  const updateData = () => mocks.eventUpdate.mock.calls[0][0].data as Record<string, unknown>;
+  const existing = (extra: Record<string, unknown>) =>
+    mocks.eventFindUnique.mockResolvedValue({ ...baseEvent, ...extra, organiser: { verified: true } });
+
+  it("freezes entries already sold before changing an event's own policy", async () => {
+    existing({ refundFollowsOrg: false, refundTiers: ORG_TIERS });
+    const res = await patch({ refundFollowsOrg: false, refundTiers: OWN_TIERS, refundPolicy: "Stricter." });
+    expect(res.status).toBe(200);
+    expect(updateData()).toMatchObject({ refundFollowsOrg: false, refundTiers: OWN_TIERS, refundPolicy: "Stricter." });
+    expect(mocks.executeRaw).toHaveBeenCalledTimes(1);
+    expect(mocks.executeRaw.mock.invocationCallOrder[0]).toBeLessThan(mocks.eventUpdate.mock.invocationCallOrder[0]);
+  });
+
+  it("freezes entries already sold when the tickets are made free", async () => {
+    existing({ refundFollowsOrg: false, refundTiers: ORG_TIERS });
+    const res = await patch({ waves: [{ label: "General", price: "0" }], refundFollowsOrg: false, refundTiers: [] });
+    expect(res.status).toBe(200);
+    expect(updateData().refundTiers).toEqual([]);
+    expect(mocks.executeRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes the event off the organisation's policy when told to, so an organisation save cannot undo it", async () => {
+    existing({ refundFollowsOrg: true, refundTiers: ORG_TIERS });
+    await patch({ refundFollowsOrg: false, refundTiers: OWN_TIERS });
+    expect(updateData().refundFollowsOrg).toBe(false);
+    expect(mocks.executeRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a following event on the organisation's policy when the editor sends tiers", async () => {
+    existing({ refundFollowsOrg: true, refundTiers: ORG_TIERS });
+    await patch({ title: "Changed", refundTiers: OWN_TIERS });
+    expect(updateData().refundTiers).toBeUndefined();
+    expect(mocks.executeRaw).not.toHaveBeenCalled();
+  });
+
+  it("does not freeze when the tiers are unchanged", async () => {
+    existing({ refundFollowsOrg: false, refundTiers: OWN_TIERS });
+    await patch({ title: "Changed", refundFollowsOrg: false, refundTiers: OWN_TIERS });
+    expect(mocks.executeRaw).not.toHaveBeenCalled();
+  });
+
+  it("returns the event to its organisation's policy", async () => {
+    existing({ refundFollowsOrg: false, refundTiers: OWN_TIERS });
+    mocks.organiserFindUnique.mockResolvedValue({ refundTiers: ORG_TIERS, refundPolicy: "Org notes" });
+    await patch({ refundFollowsOrg: true, refundTiers: OWN_TIERS });
+    expect(mocks.organiserFindUnique.mock.calls[0][0].where).toEqual({ id: "org-1" });
+    expect(updateData()).toMatchObject({ refundFollowsOrg: true, refundTiers: ORG_TIERS, refundPolicy: "Org notes" });
+    expect(mocks.executeRaw).toHaveBeenCalledTimes(1);
   });
 });

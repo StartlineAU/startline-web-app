@@ -48,6 +48,7 @@ model Organiser {
   contactName   String?
   contactEmail  String?
   phone         String?
+  instagram     String?
   showContactName  Boolean @default(true)
   showContactEmail Boolean @default(true)
   showContactPhone Boolean @default(false)

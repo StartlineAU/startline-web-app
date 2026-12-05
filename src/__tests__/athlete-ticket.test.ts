@@ -108,7 +108,7 @@ describe("loadAthleteTicket", () => {
     mocks.eventFindUnique.mockResolvedValue(eventWith({ showContactEmail: false }));
     const ticket = await loadAthleteTicket(session, "evt-1");
 
-    expect(ticket?.event.organiser.contact).toEqual({ name: "Jade Nguyen", email: null, phone: null });
+    expect(ticket?.event.organiser.contact).toEqual({ name: "Jade Nguyen", email: null, phone: null, instagram: null });
     const json = JSON.stringify(ticket);
     expect(json).not.toContain("hello@coastal.test");
     expect(json).not.toContain("0400 111 222");

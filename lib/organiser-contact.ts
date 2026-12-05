@@ -18,6 +18,7 @@ export type OrganiserContact = {
   name: string | null;
   email: string | null;
   phone: string | null;
+  instagram: string | null;
 };
 
 export type ContactDisplayColumns = {
@@ -30,12 +31,14 @@ export type OrganiserContactSource = ContactDisplayColumns & {
   contactName: string | null;
   contactEmail: string | null;
   phone: string | null;
+  instagram: string | null;
 };
 
 export const organiserContactSelect = {
   contactName: true,
   contactEmail: true,
   phone: true,
+  instagram: true,
   showContactName: true,
   showContactEmail: true,
   showContactPhone: true,
@@ -85,8 +88,13 @@ export function resolveOrganiserContact(
     name: show.name ? present(organiser.contactName) : null,
     email: show.email ? present(organiser.contactEmail) : null,
     phone: show.phone ? present(organiser.phone) : null,
+    instagram: present(organiser.instagram),
   };
-  return contact.name || contact.email || contact.phone ? contact : null;
+  return hasContact(contact) ? contact : null;
+}
+
+export function hasContact(contact: OrganiserContact): boolean {
+  return !!(contact.name || contact.email || contact.phone || contact.instagram);
 }
 
 export function telHref(phone: string): string {

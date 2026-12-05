@@ -16,7 +16,9 @@ const BIB = "E2E-CONTACT";
 
 type Flags = { showContactName: boolean; showContactEmail: boolean; showContactPhone: boolean };
 let organiserId = "";
-let original: Flags & { contactName: string | null; contactEmail: string | null; phone: string | null };
+let original: Flags & {
+  contactName: string | null; contactEmail: string | null; phone: string | null; instagram: string | null;
+};
 
 async function signInAs(page: Page, identity: "athlete" | "user" | "organiser") {
   await page.context().addCookies([
@@ -40,7 +42,7 @@ test.beforeAll(async () => {
     select: {
       organiser: {
         select: {
-          id: true, contactName: true, contactEmail: true, phone: true,
+          id: true, contactName: true, contactEmail: true, phone: true, instagram: true,
           showContactName: true, showContactEmail: true, showContactPhone: true,
         },
       },
@@ -56,7 +58,7 @@ test.beforeEach(async () => {
   await setEvent({ showContactName: null, showContactEmail: null, showContactPhone: null });
   await prisma.organiser.update({
     where: { id: organiserId },
-    data: { ...original, showContactName: true, showContactEmail: true, showContactPhone: false },
+    data: { ...original, instagram: null, showContactName: true, showContactEmail: true, showContactPhone: false },
   });
 });
 
@@ -143,6 +145,49 @@ test("an owner chooses in Settings which contact details athletes see", async ({
   await expect
     .poll(async () => (await prisma.organiser.findUniqueOrThrow({ where: { id: organiserId } })).showContactPhone)
     .toBe(true);
+});
+
+test("an organiser adds their Instagram in Settings and it shows on the event page and profile", async ({ page }) => {
+  await signInAs(page, "user");
+  await page.goto("/organiser/dashboard?settings=organisation");
+
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const instagram = settings.getByLabel("Instagram");
+  await expect(instagram).toBeVisible({ timeout: 30000 });
+  const save = settings.getByRole("button", { name: "Save", exact: true });
+
+  await instagram.fill("not a handle!");
+  await save.click();
+  await expect(settings.getByText("Enter a valid Instagram handle")).toBeVisible();
+  expect((await prisma.organiser.findUniqueOrThrow({ where: { id: organiserId } })).instagram).toBeNull();
+
+  await instagram.fill("https://www.instagram.com/Coastal_Fitness.E2E/?igsh=abc");
+  await save.click();
+  await expect(settings.getByText("Saved")).toBeVisible();
+  await expect
+    .poll(async () => (await prisma.organiser.findUniqueOrThrow({ where: { id: organiserId } })).instagram)
+    .toBe("coastal_fitness.e2e");
+  await expect(instagram).toHaveValue("@coastal_fitness.e2e");
+  await instagram.fill("https://www.instagram.com/p/ABC123/");
+  await save.click();
+  await expect(settings.getByText("Enter a valid Instagram handle")).toBeVisible();
+
+  await setEvent({ showContactName: false, showContactEmail: false, showContactPhone: false });
+  await page.goto(`/events/${EVENT_ID}`);
+  const link = page.getByTestId("organiser-contact").locator('[data-contact="instagram"] a');
+  await expect(link).toHaveAttribute("href", "https://www.instagram.com/coastal_fitness.e2e/", { timeout: 20000 });
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link).toContainText("@coastal_fitness.e2e");
+
+  await page.goto(`/organisers/${organiserId}`);
+  await expect(page.getByTestId("organiser-instagram"))
+    .toHaveAttribute("href", "https://www.instagram.com/coastal_fitness.e2e/", { timeout: 20000 });
+});
+
+test("an organisation without Instagram shows no Instagram row", async ({ page }) => {
+  await page.goto(`/events/${EVENT_ID}`);
+  await expect(page.getByRole("heading", { name: "Contact the organiser" })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByTestId("organiser-contact").locator('[data-contact="instagram"]')).toHaveCount(0);
 });
 
 test("the listing editor sets this event's contact details, then hands them back to the organisation", async ({ page }) => {

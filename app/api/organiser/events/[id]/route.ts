@@ -31,8 +31,7 @@ import {
   definedPayload, pendingRevision, publishedEditNeedsReview, queueEventRevision,
 } from "@/lib/event-revision";
 import { withTicketFormat } from "@/lib/team-tickets";
-import { parseTiers } from "@/lib/refund-policy";
-import { freezeEventRefundTiers } from "@/lib/organisation-refund-policy";
+import { freezeEventRefundTiers, resolveEventRefundPolicy } from "@/lib/organisation-refund-policy";
 
 export async function GET(
   _req: NextRequest,
@@ -157,30 +156,8 @@ export async function PATCH(
     });
     const lifecycleStatus = effectiveEventStatus({ status: nextStatus, ...times });
 
-    let refundTiers: unknown = undefined;
-    let refundPolicy: string | null | undefined = undefined;
-    let refundFollowsOrg: boolean | undefined = undefined;
-    if (data.refundFollowsOrg === true) {
-      const org = await prisma.organiser.findUnique({
-        where: { id: session.sub },
-        select: { refundTiers: true, refundPolicy: true },
-      });
-      refundFollowsOrg = true;
-      if (org?.refundTiers != null) {
-        refundTiers = parseTiers(org.refundTiers);
-        refundPolicy = org.refundPolicy ?? null;
-      }
-    } else if (data.refundFollowsOrg === false) {
-      refundFollowsOrg = false;
-      refundTiers = data.refundTiers ?? undefined;
-      refundPolicy = data.refundPolicy ?? undefined;
-    } else if (!existing.refundFollowsOrg) {
-      refundTiers = data.refundTiers ?? undefined;
-      refundPolicy = data.refundPolicy ?? undefined;
-    }
-    const refundTiersChanged =
-      refundTiers !== undefined &&
-      JSON.stringify(parseTiers(refundTiers)) !== JSON.stringify(parseTiers(existing.refundTiers));
+    const { refundTiers, refundPolicy, refundFollowsOrg, refundTiersChanged } =
+      await resolveEventRefundPolicy({ organiserId: session.sub, existing, requested: data });
 
     const coords = data.city && data.state ? getEventCoords(data.city, data.state) : null;
     const fields = {

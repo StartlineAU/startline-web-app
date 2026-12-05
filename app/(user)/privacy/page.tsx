@@ -106,11 +106,12 @@ const SECTIONS: LegalSection[] = [
         </Clause>
         <Clause n="2.5" title="Organisations">
           <p>
-            The organisation’s name, contact name, email address, phone number, ABN, description,
-            images and refund policy, and who its owners and managers are. The organisation chooses
-            whether its contact name, email address and phone number are shown on its event pages
-            (name and email are shown unless it turns them off; phone is hidden unless it turns it
-            on). We keep a history of the changes made to each event once it has been submitted,
+            The organisation’s name, contact name, email address, phone number, Instagram account,
+            ABN, description, images and refund policy, and who its owners and managers are. The
+            organisation chooses whether its contact name, email address and phone number are shown
+            on its event pages (name and email are shown unless it turns them off; phone is hidden
+            unless it turns it on). An Instagram account, if it adds one, is always shown on its
+            event pages and profile. We keep a history of the changes made to each event once it has been submitted,
             including the email address of the person who made each change. To take paid entries we also collect the
             legal name and date of birth of the person responsible, which we need for identity
             checks and for tax reporting to the Australian Taxation Office under the Sharing Economy
