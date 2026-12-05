@@ -398,6 +398,12 @@ model PaymentAdjustment {
   // The event had already been paid out when this arrived, so the money has to
   // be recovered from the organiser by hand (terms 5.6).
   afterPayout           Boolean               @default(false)
+  // When an admin recorded getting an afterPayout amount back from the
+  // organiser. Until then it counts as owed on /admin/payouts (#636).
+  recoveredAt           DateTime?
+  // A refund Stripe accepted and later reported failed (#636). The money never
+  // left, so it is not owed, not taken off the payout and not matched.
+  refundFailedAt        DateTime?
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
 
@@ -689,6 +695,13 @@ model Registration {
   // When the last refund attempt ran, so a failing one is retried every few
   // minutes rather than on every one-minute sweep.
   cancelRefundAttemptAt DateTime?
+  // A refund Stripe accepted and later reported failed (charge.refund.updated,
+  // #636): the card was closed, say, so the money never reached the athlete.
+  // The entry stays REFUNDED (the place is gone) but is no longer settled:
+  // admins see it on /admin/payouts until they mark it resolved.
+  refundFailedAt          DateTime?
+  refundFailureReason     String?
+  refundFailureResolvedAt DateTime?
 
   // Set when the athlete confirms attendance via the check-in QR.
   checkedInAt DateTime?
@@ -718,6 +731,7 @@ model Registration {
   @@index([teamId])
   @@index([stripePaymentIntentId])
   @@index([cancelRefundStatus])
+  @@index([refundFailedAt])
   @@map("registrations")
 }
 

@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
 import { confirmPaidOrder } from "@/lib/paid-order-confirm";
 import { syncChargeRefunds, syncDispute } from "@/lib/payment-adjustments";
+import { handleRefundUpdated } from "@/lib/refund-failures";
 import { reportCaught } from "@/lib/error-reporting";
 
 function getWebhookSecret(): string {
@@ -77,6 +78,9 @@ export async function POST(req: NextRequest) {
       // Refunds and disputes made in Stripe rather than through Startline (#550).
       case "charge.refunded":
         await syncChargeRefunds(event.data.object as Stripe.Charge);
+        break;
+      case "charge.refund.updated": // A refund that failed after creation (#636).
+        await handleRefundUpdated(event.data.object as Stripe.Refund);
         break;
       case "charge.dispute.created":
       case "charge.dispute.closed":

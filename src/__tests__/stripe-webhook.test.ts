@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   sendNotConfirmed: vi.fn(),
   syncChargeRefunds: vi.fn(),
   syncDispute: vi.fn(),
+  handleRefundUpdated: vi.fn(),
   pendingOrder: { findUnique: vi.fn(), deleteMany: vi.fn() },
 }));
 
@@ -70,6 +71,10 @@ vi.mock("@/lib/email", () => ({
 vi.mock("@/lib/payment-adjustments", () => ({
   syncChargeRefunds: mocks.syncChargeRefunds,
   syncDispute: mocks.syncDispute,
+}));
+
+vi.mock("@/lib/refund-failures", () => ({
+  handleRefundUpdated: mocks.handleRefundUpdated,
 }));
 
 vi.mock("@/lib/athlete-accounts", () => ({
@@ -768,6 +773,13 @@ describe("POST /api/stripe/webhook", () => {
     const res = await post({ id: "evt_1" });
     expect(res.status).toBe(200);
     expect(mocks.syncDispute).toHaveBeenCalledWith({ id: "du_1" });
+  });
+
+  it("hands a refund's status change to the failed refund handler (#636)", async () => {
+    signedEvent({ id: "re_1", status: "failed" }, "charge.refund.updated");
+    const res = await post({ id: "evt_1" });
+    expect(res.status).toBe(200);
+    expect(mocks.handleRefundUpdated).toHaveBeenCalledWith({ id: "re_1", status: "failed" });
   });
 
   it("fails the delivery so Stripe retries when the sync throws", async () => {

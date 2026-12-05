@@ -42,7 +42,7 @@ interface ReviewPayStepProps {
   confirmLabel: string;
   /** This event's actual refund policy, so terms are concrete rather than boilerplate. */
   refundLines: string[];
-  /** What cancelling right now would return, e.g. "Cancel today and you get A$134.55 back." */
+  /** Reminder to read the organiser's refund policy before paying. Empty on a free event. */
   refundHeadline: string;
   /** Present only when there is a previous step to return to. */
   onBack?: () => void;
@@ -248,8 +248,8 @@ function ReviewForm({
           </div>
         )}
 
-        {/* What cancelling would return, stated before they pay rather than buried in
-            terms. Empty on a free event, which has no refund policy to state. */}
+        {/* A reminder to read the organiser's refund policy before paying. Empty on
+            a free event, which has no refund policy to state. */}
         {refundHeadline && (
           <div className="rounded-[12px] border border-dark-lighter bg-dark px-4 py-3 mb-4">
             <p className="text-[12.5px] text-light leading-relaxed">{refundHeadline}</p>

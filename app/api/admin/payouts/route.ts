@@ -6,6 +6,8 @@ import {
   PayoutError,
   runPayoutForEvent,
 } from "@/lib/payout";
+import { getOutstandingRecoveries } from "@/lib/organiser-recovery";
+import { getUnresolvedFailedRefunds } from "@/lib/refund-failures";
 import { z } from "zod";
 import { reportCaught } from "@/lib/error-reporting";
 
@@ -16,11 +18,13 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
 
   try {
-    const [events, attention] = await Promise.all([
+    const [events, attention, owed, failedRefunds] = await Promise.all([
       getPayoutEligibleEvents(),
       getPayoutAttention(),
+      getOutstandingRecoveries(),
+      getUnresolvedFailedRefunds(),
     ]);
-    return NextResponse.json({ events, attention });
+    return NextResponse.json({ events, attention, owed, failedRefunds });
   } catch (err) {
     console.error("Admin payout list error:", err);
     reportCaught(err, "payout:admin-list");

@@ -16,7 +16,7 @@ import SaveDetailsPrompt, { type ProfileUpdate } from "@/components/registration
 import { botCheckAppliesTo } from "@/lib/bot-check-hosts";
 import { useAuthContext } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
-import { daysUntil, describeTiersWithDates, parseTiers, policyToday, refundAmountCents } from "@/lib/refund-policy";
+import { describeTiersWithDates, parseTiers } from "@/lib/refund-policy";
 import { isFreeEvent } from "@/lib/event-types";
 import { MAX_TEAM_NAME_LENGTH, normaliseTeamName, teamNameError, teamSizeLabel, teamSizeOf } from "@/lib/team-tickets";
 import { getLifecyclePhase } from "@/lib/event-status";
@@ -495,16 +495,11 @@ function RegisterContent() {
 
   const refundTiers = parseTiers(event?.refundTiers);
   const refundLines = freeEvent ? [] : describeTiersWithDates(refundTiers, event?.eventDate ?? "");
-  // Counted the way the refund form counts it: the Sydney date.
-  const daysToEvent = event ? daysUntil(event.eventDate, policyToday()) : 0;
-  // A change-of-mind refund is a share of the ticket price. The booking fee is
-  // never part of it (terms 3.4); only a cancelled event returns the fee.
-  const refundIfCancelledNow = refundAmountCents(refundTiers, Math.round(subtotal * 100), daysToEvent) / 100;
+  // A reminder rather than a computed quote: the organiser's policy is listed in
+  // full under "entry terms & waiver" right below it.
   const refundHeadline = freeEvent
     ? ""
-    : refundIfCancelledNow > 0
-      ? `Cancel today and you get ${money(refundIfCancelledNow)} of the ${money(subtotal)} ticket price back. The booking fee is not refunded, and the amount drops as the event gets closer.`
-      : `This event's policy does not cover a refund at this date, so treat this entry as final.`;
+    : "Please review the organiser's refund policy under entry terms & waiver before you pay.";
 
   const isMulti = participants.length > 1;
   const sharedContactActive = isMulti && useSharedContact;
