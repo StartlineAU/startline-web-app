@@ -1,11 +1,11 @@
 /**
  * Pure capacity decision for a registration checkout. Given the event cap, the
- * per-tier quantities, and the current confirmed (paid) counts, decide whether
- * the requested order can proceed — and if not, the message to show the buyer.
+ * per-tier quantities, and the places already taken, decide whether the
+ * requested order can proceed — and if not, the message to show the buyer.
  *
- * Counts reflect confirmed registrations only, so this blocks new checkouts once
- * an event or tier is full. It does not close the narrow race between concurrent
- * in-flight payments near the cap; that needs a reservation/hold system.
+ * "Confirmed" counts are places taken: entries that hold a place plus the
+ * unexpired checkout holds (lib/registration-holds.ts, #639). Callers count
+ * them under the event lock wherever the answer is binding.
  */
 
 import { teamSizeOf } from "@/lib/team-tickets";

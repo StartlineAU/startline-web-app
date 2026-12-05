@@ -29,6 +29,15 @@ const mocks = vi.hoisted(() => ({
   syncChargeRefunds: vi.fn(),
   syncDispute: vi.fn(),
   pendingOrder: { findUnique: vi.fn(), deleteMany: vi.fn() },
+  /** Transactions open right now: above zero means the event lock is held. */
+  openTransactions: 0,
+  registrationHold: {
+    findMany: vi.fn(),
+    findUnique: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    deleteMany: vi.fn(),
+  },
 }));
 
 const tx = {
@@ -36,6 +45,7 @@ const tx = {
   event: mocks.event,
   user: mocks.user,
   organiserBlock: mocks.organiserBlock,
+  registrationHold: mocks.registrationHold,
   // The per-event advisory lock taken before the capacity count.
   $executeRaw: vi.fn(async () => 0),
 };
@@ -58,7 +68,17 @@ vi.mock("@/lib/prisma", () => ({
     userNotification: mocks.userNotification,
     organiser: mocks.organiser,
     pendingOrder: mocks.pendingOrder,
-    $transaction: async (cb: (t: typeof tx) => unknown) => cb(tx),
+    registrationHold: mocks.registrationHold,
+    // Counts open transactions, so a test can tell whether a Stripe call
+    // happened while the event lock was held.
+    $transaction: async (cb: (t: typeof tx) => unknown) => {
+      mocks.openTransactions++;
+      try {
+        return await cb(tx);
+      } finally {
+        mocks.openTransactions--;
+      }
+    },
   },
 }));
 
@@ -157,6 +177,11 @@ beforeEach(() => {
   mocks.organiserBlock.findFirst.mockResolvedValue(null);
   mocks.pendingOrder.findUnique.mockResolvedValue(null);
   mocks.pendingOrder.deleteMany.mockResolvedValue({ count: 1 });
+  mocks.registrationHold.findMany.mockResolvedValue([]);
+  mocks.registrationHold.findUnique.mockResolvedValue(null);
+  mocks.registrationHold.create.mockResolvedValue({});
+  mocks.registrationHold.update.mockResolvedValue({});
+  mocks.registrationHold.deleteMany.mockResolvedValue({ count: 0 });
 });
 
 describe("parseParticipantsFromMetadata", () => {
@@ -803,7 +828,12 @@ describe("authorise, then capture (#569)", () => {
     mocks.registration.groupBy.mockResolvedValue([{ waveLabel: "General", _count: { _all: 1 } }]);
   };
 
-  it("saves the entry, then captures the card before the transaction commits", async () => {
+  it("captures the card outside the event lock, then saves the entry (#639)", async () => {
+    let lockedDuringCapture: boolean | null = null;
+    mocks.piCapture.mockImplementation(async () => {
+      lockedDuringCapture = mocks.openTransactions > 0;
+      return { id: "pi_auth", status: "succeeded" };
+    });
     signedEvent(authorised(), "payment_intent.amount_capturable_updated");
 
     const res = await post({ type: "payment_intent.amount_capturable_updated" });
@@ -817,11 +847,13 @@ describe("authorise, then capture (#569)", () => {
     expect(mocks.piCapture).toHaveBeenCalledWith(
       "pi_auth",
       {},
-      // No client-side retries: three timeouts in a row would outlast the transaction.
+      // No client-side retries: three timeouts in a row would outlast the hold.
       expect.objectContaining({ idempotencyKey: "capture-order-pi_auth", maxNetworkRetries: 0 }),
     );
+    expect(lockedDuringCapture).toBe(false);
+    // The money first: an entry is never written without it.
     expect(mocks.piCapture.mock.invocationCallOrder[0])
-      .toBeGreaterThan(mocks.registration.createMany.mock.invocationCallOrder[0]);
+      .toBeLessThan(mocks.registration.createMany.mock.invocationCallOrder[0]);
     expect(mocks.notification.create).toHaveBeenCalled();
     expect(mocks.piCancel).not.toHaveBeenCalled();
     expect(mocks.refundCreate).not.toHaveBeenCalled();
@@ -935,8 +967,9 @@ describe("authorise, then capture (#569)", () => {
       expect(res.status).toBe(200);
 
       const written = mocks.registration.createMany.mock.calls.map(([args]) => args.data[0].status);
-      // The confirmed rows rolled back with the capture; the claim replaces them.
-      expect(written).toEqual(["CONFIRMED", "CANCELLED"]);
+      // Nothing was entered before the capture, so only the claim is written.
+      expect(written).toEqual(["CANCELLED"]);
+      expect(mocks.registrationHold.deleteMany).toHaveBeenCalledWith({ where: { paymentIntentId: "pi_auth" } });
       expect(mocks.piCancel).not.toHaveBeenCalled();
       expect(mocks.refundCreate).not.toHaveBeenCalled();
       expect(mocks.notification.create).not.toHaveBeenCalled();
@@ -1040,4 +1073,215 @@ describe("authorise, then capture (#569)", () => {
       expect.objectContaining({ reason: "This event is sold out.", charged: false }),
     );
   });
+});
+
+// #639: the place is held at checkout and again for the capture, so the
+// capture runs with the event lock released and only the insert queues on it.
+describe("holds and capture outside the event lock (#639)", () => {
+  const authorised = (overrides: Record<string, unknown> = {}) => ({
+    id: "pi_auth",
+    status: "requires_capture",
+    amount: 10540,
+    amount_capturable: 10540,
+    amount_received: 0,
+    currency: "aud",
+    metadata: metadata(ONE_PARTICIPANT),
+    ...overrides,
+  });
+  const cappedEvent = { ...approvedEvent, cap: 10, waves: [{ label: "General", price: "100.00", qty: 10 }] };
+
+  it("holds the place for the capture, leaving its own checkout hold out of the count", async () => {
+    mocks.event.findUnique.mockResolvedValue(cappedEvent);
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+    expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(200);
+
+    // Other checkouts' holds count; this order's own does not.
+    expect(mocks.registrationHold.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        eventId: "seed-event-001",
+        OR: [{ paymentIntentId: null }, { paymentIntentId: { not: "pi_auth" } }],
+      }),
+    }));
+    const created = mocks.registrationHold.create.mock.calls[0][0].data;
+    expect(created).toMatchObject({ paymentIntentId: "pi_auth", people: 1, tierUnits: { General: 1 } });
+    expect(created.expiresAt.getTime()).toBeGreaterThan(Date.now());
+    expect(mocks.registrationHold.create.mock.invocationCallOrder[0])
+      .toBeLessThan(mocks.piCapture.mock.invocationCallOrder[0]);
+    // Saved as an entry, so the hold goes.
+    expect(mocks.registrationHold.deleteMany).toHaveBeenCalledWith({ where: { paymentIntentId: "pi_auth" } });
+  });
+
+  it("extends the checkout's own hold rather than taking a second one", async () => {
+    mocks.event.findUnique.mockResolvedValue(cappedEvent);
+    const later = new Date(Date.now() + 10 * 60 * 1000);
+    mocks.registrationHold.findUnique.mockResolvedValue({ id: "hold-1", expiresAt: later });
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+    expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(200);
+    expect(mocks.registrationHold.create).not.toHaveBeenCalled();
+    expect(mocks.registrationHold.update).toHaveBeenCalledWith({
+      where: { id: "hold-1" },
+      // Never shortened: the checkout hold still had longer to run.
+      data: expect.objectContaining({ expiresAt: later }),
+    });
+  });
+
+  it("takes no hold on an uncapped event", async () => {
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+    expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(200);
+    expect(mocks.registrationHold.create).not.toHaveBeenCalled();
+    expect(mocks.registrationHold.findMany).not.toHaveBeenCalled();
+    expect(mocks.piCapture).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses before capturing when another checkout holds the last place", async () => {
+    mocks.event.findUnique.mockResolvedValue({ ...approvedEvent, cap: 1 });
+    mocks.registrationHold.findMany.mockResolvedValue([{ people: 1, tierUnits: { General: 1 } }]);
+    mocks.piRetrieve.mockResolvedValue(authorised());
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+    expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(200);
+    expect(mocks.piCapture).not.toHaveBeenCalled();
+    expect(mocks.piCancel).toHaveBeenCalledWith("pi_auth");
+    expect(mocks.sendNotConfirmed).toHaveBeenCalledWith(
+      "jordan@example.com",
+      expect.objectContaining({ reason: "This event is sold out.", charged: false }),
+    );
+  });
+
+  it("refunds in full if the event changes between the capture and the insert", async () => {
+    // Read once up front, once under the lock before the capture, and once
+    // under the lock before the insert, by which time the price has changed.
+    mocks.event.findUnique
+      .mockResolvedValueOnce(approvedEvent)
+      .mockResolvedValueOnce(approvedEvent)
+      .mockResolvedValue({ ...approvedEvent, waves: [{ label: "General", price: "120.00" }] });
+    mocks.piRetrieve.mockResolvedValue(authorised({ status: "succeeded", amount_capturable: 0, amount_received: 10540 }));
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+    expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(200);
+    expect(mocks.piCapture).toHaveBeenCalledTimes(1);
+    const statuses = mocks.registration.createMany.mock.calls.map(([args]) => args.data[0].status);
+    expect(statuses).toEqual(["CANCELLED"]);
+    expect(mocks.refundCreate).toHaveBeenCalledTimes(1);
+    expect(mocks.sendNotConfirmed).toHaveBeenCalledWith(
+      "jordan@example.com",
+      expect.objectContaining({ charged: true }),
+    );
+  });
+
+  it("writes the entry when an earlier attempt captured but did not save it", async () => {
+    // The idempotency key has expired, so Stripe refuses the second capture.
+    mocks.piCapture.mockRejectedValue(Object.assign(new Error("already captured"), {
+      type: "StripeInvalidRequestError",
+      payment_intent: { status: "succeeded" },
+    }));
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+    expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(200);
+    expect(mocks.registration.createMany.mock.calls[0][0].data[0].status).toBe("CONFIRMED");
+    expect(mocks.refundCreate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the place held for the retry when the capture times out", async () => {
+    mocks.event.findUnique.mockResolvedValue(cappedEvent);
+    mocks.piCapture.mockRejectedValue(new Error("Stripe timed out"));
+    signedEvent(authorised(), "payment_intent.amount_capturable_updated");
+
+    expect((await post({ type: "payment_intent.amount_capturable_updated" })).status).toBe(500);
+    expect(mocks.registrationHold.create).toHaveBeenCalledTimes(1);
+    expect(mocks.registrationHold.deleteMany).not.toHaveBeenCalled();
+    expect(mocks.registration.createMany).not.toHaveBeenCalled();
+  });
+
+  it("confirms a burst of 200 on one event without any capture waiting on the lock", async () => {
+    // A real mutex stands in for the advisory lock, and each capture takes
+    // 25 ms. With the capture inside the lock this burst would take 5 s of
+    // lock time; outside it, the lock only ever covers database work.
+    const BURST = 200;
+    const CAPTURE_MS = 25;
+    mocks.event.findUnique.mockResolvedValue({ ...cappedEvent, cap: BURST, waves: [{ label: "General", price: "100.00", qty: BURST }] });
+
+    let queue: Promise<void> = Promise.resolve();
+    let lockHeldMs = 0;
+    let longestHoldMs = 0;
+    const prismaModule = await import("@/lib/prisma");
+    const client = prismaModule.default as unknown as { $transaction: (cb: (t: typeof tx) => unknown) => Promise<unknown> };
+    const original = client.$transaction;
+    client.$transaction = async (cb) => {
+      let release!: () => void;
+      const previous = queue;
+      queue = new Promise((resolve) => { release = resolve; });
+      await previous;
+      const started = Date.now();
+      mocks.openTransactions++;
+      try {
+        return await cb(tx);
+      } finally {
+        mocks.openTransactions--;
+        const held = Date.now() - started;
+        lockHeldMs += held;
+        longestHoldMs = Math.max(longestHoldMs, held);
+        release();
+      }
+    };
+
+    // The mock database: entries written so far, and the live holds.
+    let entries = 0;
+    const holds = new Map<string, number>();
+    mocks.registration.count.mockImplementation(async (args: { where: Record<string, unknown> }) =>
+      "stripePaymentIntentId" in args.where ? 0 : entries,
+    );
+    mocks.registration.groupBy.mockImplementation(async () =>
+      entries > 0 ? [{ waveLabel: "General", teamId: null, _count: { _all: entries } }] : [],
+    );
+    mocks.registration.createMany.mockImplementation(async (args: { data: { status: string }[] }) => {
+      entries += args.data.filter((row) => row.status === "CONFIRMED").length;
+      return { count: args.data.length };
+    });
+    mocks.registrationHold.findMany.mockImplementation(async (args: { where: { OR?: { paymentIntentId: { not: string } }[] } }) => {
+      const own = args.where.OR?.[1]?.paymentIntentId.not;
+      return [...holds].filter(([pi]) => pi !== own).map(([, people]) => ({ people, tierUnits: { General: people } }));
+    });
+    mocks.registrationHold.create.mockImplementation(async (args: { data: { paymentIntentId: string } }) => {
+      holds.set(args.data.paymentIntentId, 1);
+      return {};
+    });
+    mocks.registrationHold.deleteMany.mockImplementation(async (args: { where: { paymentIntentId: string } }) => {
+      holds.delete(args.where.paymentIntentId);
+      return { count: 1 };
+    });
+
+    mocks.piCapture.mockImplementation(async (id: string) => {
+      await new Promise((resolve) => setTimeout(resolve, CAPTURE_MS));
+      return { id, status: "succeeded" };
+    });
+
+    const { confirmPaidOrder } = await import("@/lib/paid-order-confirm");
+    try {
+      const refusals = await Promise.all(
+        Array.from({ length: BURST }, (_, i) =>
+          confirmPaidOrder(authorised({
+            id: `pi_${i}`,
+            metadata: metadata({
+              ...ONE_PARTICIPANT,
+              participant0: JSON.stringify({ fn: "Athlete", ln: String(i), em: `athlete${i}@example.com`, wav: "General" }),
+            }),
+          }) as unknown as Stripe.PaymentIntent),
+        ),
+      );
+      expect(refusals.every((r) => r === null)).toBe(true);
+    } finally {
+      client.$transaction = original;
+    }
+
+    expect(entries).toBe(BURST);
+    expect(holds.size).toBe(0);
+    expect(mocks.piCapture).toHaveBeenCalledTimes(BURST);
+    // No single hold of the lock lasted as long as one capture, so no
+    // capture ran inside one. Far below the serial capture time: no confirm waited on another's capture.
+    expect(longestHoldMs).toBeLessThan(CAPTURE_MS);
+    expect(lockHeldMs).toBeLessThan((BURST * CAPTURE_MS) / 2);
+  }, 30_000);
 });

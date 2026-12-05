@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, startTransition } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Plus, Minus, LogIn, Check, ChevronDown } from "lucide-react";
+import { ArrowLeft, ArrowRight, Plus, Minus, LogIn, Check, ChevronDown, Timer } from "lucide-react";
 import SignInModal from "@/components/SignInModal";
 import ParticipantFormSection, { GUEST_EMAIL_HINT } from "@/components/registration/ParticipantFormSection";
 import SharedEmergencyContactSection from "@/components/registration/SharedEmergencyContactSection";
@@ -21,6 +21,7 @@ import { isFreeEvent } from "@/lib/event-types";
 import { MAX_TEAM_NAME_LENGTH, normaliseTeamName, teamNameError, teamSizeLabel, teamSizeOf } from "@/lib/team-tickets";
 import { getLifecyclePhase } from "@/lib/event-status";
 import { useApiResource } from "@/hooks/useApiResource";
+import { holdDeadlineFrom } from "@/lib/hold-time";
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 import {
@@ -230,6 +231,10 @@ function RegisterContent() {
   const [clientSecret, setClientSecret] = useState("");
   // The authoritative total, returned by /api/checkout. Null until it answers.
   const [serverTotal, setServerTotal] = useState<number | null>(null);
+  // A capped event holds the place while the athlete pays (#639): when that
+  // hold runs out on this device's clock, and whether it already has.
+  const [holdDeadline, setHoldDeadline] = useState<number | null>(null);
+  const [holdExpired, setHoldExpired] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [confirmed, setConfirmed] = useState<{ ref: string; email: string; tierSummary: string; count: number; amount: string; free: boolean; later: number } | null>(null);
   // A duplicate can still lose the race against another tab. If the confirm
@@ -667,6 +672,8 @@ function RegisterContent() {
   // ── Checkout (create PaymentIntent) ──
   const startCheckout = useCallback(async () => {
     setError("");
+    setHoldExpired(false);
+    setHoldDeadline(null);
     setProcessing(true);
     try {
       const res = await fetch("/api/checkout", {
@@ -674,7 +681,7 @@ function RegisterContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(orderPayload()),
       });
-      const data = (await res.json()) as { clientSecret?: string; error?: string; amount?: number };
+      const data = (await res.json()) as { clientSecret?: string; error?: string; amount?: number; holdSeconds?: number };
       if (!res.ok || !data.clientSecret) {
         setError(data.error ?? "Failed to start payment.");
         setProcessing(false);
@@ -684,12 +691,39 @@ function RegisterContent() {
       // PaymentIntent for. Adopt it as the confirmed total so the figure on the
       // pay screen can never disagree with the figure on the card.
       if (typeof data.amount === "number") setServerTotal(data.amount);
+      setHoldDeadline(holdDeadlineFrom(data.holdSeconds, Date.now()));
       setClientSecret(data.clientSecret);
     } catch {
       setError("Something went wrong. Please try again.");
     }
     setProcessing(false);
   }, [orderPayload]);
+
+  // Give a held place back as soon as the athlete leaves the pay step (#639),
+  // so going back to fix a detail does not leave them sold out to their own
+  // hold. Best-effort: an unreleased hold still runs out on its own.
+  const releaseCheckout = useCallback(async (secret: string) => {
+    if (!secret) return;
+    await fetch("/api/checkout/release", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clientSecret: secret }),
+      keepalive: true,
+    }).catch(() => undefined);
+  }, []);
+
+  const onHoldExpired = useCallback(() => setHoldExpired(true), []);
+
+  // The hold ran out: drop that payment and hold the place again if it is
+  // still free. Waits for the release so the old hold cannot count against
+  // the new one.
+  const restartCheckout = useCallback(async () => {
+    const stale = clientSecret;
+    setClientSecret("");
+    setServerTotal(null);
+    await releaseCheckout(stale);
+    await startCheckout();
+  }, [clientSecret, releaseCheckout, startCheckout]);
 
   // ── Free registration (no PaymentIntent, written on confirm) ──
   // Returns the new registration id to build a reference from, or null when the
@@ -812,8 +846,11 @@ function RegisterContent() {
     setOpenTicket(0);
     setStep(1);
     setError("");
+    void releaseCheckout(clientSecret);
     setClientSecret("");
     setServerTotal(null);
+    setHoldDeadline(null);
+    setHoldExpired(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const goToReview = () => {
@@ -1746,7 +1783,39 @@ function RegisterContent() {
             )}
 
             {step === 2 && !freeRsvp && !freeOrder && (
-              !clientSecret ? (
+              holdExpired ? (
+                // The place held for this payment went back (#639). Nothing
+                // was charged; starting again holds it afresh if it is free.
+                <div data-testid="hold-expired" className="bg-dark border border-dark-lighter rounded-[14px] p-8 text-center">
+                  <Timer className="w-6 h-6 text-muted mx-auto mb-3" />
+                  <h2 className="font-headline text-[13px] font-bold uppercase tracking-[0.15em] text-light mb-2">
+                    Your held place has expired
+                  </h2>
+                  <p className="text-[13px] text-muted mb-6 max-w-sm mx-auto">
+                    You haven&apos;t been charged. Start again to check the place is still available.
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void releaseCheckout(clientSecret);
+                        setClientSecret("");
+                        setServerTotal(null);
+                        setHoldDeadline(null);
+                        setHoldExpired(false);
+                        setError("");
+                        setStep(1);
+                      }}
+                      className={backBtnCls}
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" /> Back to details
+                    </button>
+                    <button type="button" onClick={restartCheckout} className={continueBtnCls}>
+                      Start again <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ) : !clientSecret ? (
                 error && !processing ? (
                   // Checkout could not start (e.g. the event sold out mid-session).
                   // Offer recovery instead of an endless spinner. The message is
@@ -1784,10 +1853,14 @@ function RegisterContent() {
                   confirmLabel={`Confirm & pay ${money(total)}`}
                   refundLines={refundLines}
                   refundHeadline={refundHeadline}
+                  holdDeadline={holdDeadline}
+                  onHoldExpired={onHoldExpired}
                   onBack={() => {
                     setError("");
+                    void releaseCheckout(clientSecret);
                     setClientSecret("");
                     setServerTotal(null);
+                    setHoldDeadline(null);
                     setStep(1);
                   }}
                   onConfirmed={onConfirmed}
@@ -1797,6 +1870,7 @@ function RegisterContent() {
                     // again starts a fresh checkout and re-checks capacity.
                     setClientSecret("");
                     setServerTotal(null);
+                    setHoldDeadline(null);
                     setError(message);
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}

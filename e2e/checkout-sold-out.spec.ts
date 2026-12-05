@@ -15,13 +15,15 @@ if (!process.env.STRIPE_SECRET_KEY) {
 }
 
 /**
- * The event sells out mid-checkout (#569). REAL test-mode Stripe, env-guarded.
+ * The last place, held and then lost (#569, #639). REAL test-mode Stripe,
+ * env-guarded.
  *
- * With one place left, two athletes both pass checkout's capacity check and
- * both authorise their cards. The first authorisation to reach the webhook is
- * saved and captured. The second finds the event full, so its hold is released
- * and the athlete is never charged. Their confirmation page then says the
- * entry was not confirmed.
+ * With one place left, the first athlete's checkout holds it, so a second
+ * athlete cannot start checkout. Once the first hold expires, the second can.
+ * If the first athlete pays anyway after their hold ran out and the second
+ * reaches the webhook first, the first finds the event full: their card
+ * authorisation is released and they are never charged. Their confirmation
+ * page then says the entry was not confirmed.
  *
  * Prerequisites are the same as stripe-lifecycle.spec.ts: a dev server with
  * STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET, a Stripe-onboarded seed
@@ -68,6 +70,7 @@ async function ensureFixture(organiserId: string) {
     create: { id: FIXTURE_EVENT_ID, organiserId, ...data },
   });
   await prisma.registration.deleteMany({ where: { eventId: FIXTURE_EVENT_ID } });
+  await prisma.registrationHold.deleteMany({ where: { eventId: FIXTURE_EVENT_ID } });
 }
 
 async function postSignedWebhook(paymentIntent: Stripe.PaymentIntent) {
@@ -108,11 +111,12 @@ const participant = (firstName: string, lastName: string, email: string) => ({
   waveLabel: "General",
 });
 
-test.describe("event sells out mid-checkout (#569)", () => {
+test.describe("the last place is held, then sells out mid-checkout (#569, #639)", () => {
   test.skip(!hasStripe, "STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET not set: skipping real Stripe sold-out path");
 
   test.afterAll(async () => {
     await prisma.registration.deleteMany({ where: { eventId: FIXTURE_EVENT_ID } });
+    await prisma.registrationHold.deleteMany({ where: { eventId: FIXTURE_EVENT_ID } });
     await prisma.$disconnect();
   });
 
@@ -127,44 +131,63 @@ test.describe("event sells out mid-checkout (#569)", () => {
     }
     await ensureFixture(organiser.id);
 
-    // 1. Both athletes start checkout while the place is still free. Neither
-    //    start holds it, so both are let through.
-    const start = async (identity: string, person: ReturnType<typeof participant>) => {
-      const res = await request.post("/api/checkout", {
+    const post = (identity: string, person: ReturnType<typeof participant>) =>
+      request.post("/api/checkout", {
         headers: { Cookie: `__e2e_bypass=${identity}` },
         data: { eventId: FIXTURE_EVENT_ID, waveLabel: "General", participants: [person] },
       });
+    const start = async (identity: string, person: ReturnType<typeof participant>) => {
+      const res = await post(identity, person);
       if (res.status() === 400 && (await res.text()).includes("human")) {
         test.skip(true, "Turnstile is configured: checkout requires a real token");
       }
       expect(res.status()).toBe(200);
-      return (await res.json()) as { paymentIntentId: string; clientSecret: string };
+      return (await res.json()) as { paymentIntentId: string; clientSecret: string; holdSeconds?: number };
     };
-    const first = await start("user", participant("Jade", "Nguyen", "jade.nguyen@startline.test"));
-    const second = await start("athlete", participant("Harper", "Jones", "harper.jones@startline.test"));
+    const jade = participant("Jade", "Nguyen", "jade.nguyen@startline.test");
+    const harper = participant("Harper", "Jones", "harper.jones@startline.test");
 
-    // 2. Both pay. With manual capture the cards are only authorised.
+    // 1. The first athlete's checkout holds the last place, so the second
+    //    cannot start one.
+    const first = await start("user", jade);
+    expect(first.holdSeconds).toBeGreaterThan(0);
+    const blocked = await post("athlete", harper);
+    expect(blocked.status()).toBe(409);
+    expect((await blocked.json()).error).toBe("This event is sold out.");
+
+    // 2. Once the first hold has run out, the second athlete can.
+    await prisma.registrationHold.updateMany({
+      where: { paymentIntentId: first.paymentIntentId },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    const second = await start("athlete", harper);
+
+    // Both pay. With manual capture the cards are only authorised.
     for (const { paymentIntentId } of [first, second]) {
       const authorised = await stripe.paymentIntents.confirm(paymentIntentId, { payment_method: "pm_card_visa" });
       expect(authorised.status).toBe("requires_capture");
     }
 
-    // 3. The first authorisation reaches the webhook and takes the place.
-    expect((await postSignedWebhook(await stripe.paymentIntents.retrieve(first.paymentIntentId))).status).toBe(200);
-    const taken = await prisma.registration.findMany({ where: { stripePaymentIntentId: first.paymentIntentId } });
+    // 3. The second athlete, whose hold is live, reaches the webhook and takes
+    //    the place.
+    expect((await postSignedWebhook(await stripe.paymentIntents.retrieve(second.paymentIntentId))).status).toBe(200);
+    const taken = await prisma.registration.findMany({ where: { stripePaymentIntentId: second.paymentIntentId } });
     expect(taken.map((row) => row.status)).toEqual(["CONFIRMED"]);
-    const charged = await stripe.paymentIntents.retrieve(first.paymentIntentId);
+    const charged = await stripe.paymentIntents.retrieve(second.paymentIntentId);
     expect(charged.status).toBe("succeeded");
     expect(charged.amount_received).toBe(charged.amount);
+    // Its hold became the entry.
+    expect(await prisma.registrationHold.count({ where: { paymentIntentId: second.paymentIntentId } })).toBe(0);
 
-    // 4. The second finds the event full: the hold is released, not captured
-    //    and refunded, so the athlete is never charged.
-    expect((await postSignedWebhook(await stripe.paymentIntents.retrieve(second.paymentIntentId))).status).toBe(200);
-    const refused = await prisma.registration.findMany({ where: { stripePaymentIntentId: second.paymentIntentId } });
+    // 4. The first, whose hold ran out, finds the event full: the
+    //    authorisation is released, not captured and refunded, so the athlete
+    //    is never charged.
+    expect((await postSignedWebhook(await stripe.paymentIntents.retrieve(first.paymentIntentId))).status).toBe(200);
+    const refused = await prisma.registration.findMany({ where: { stripePaymentIntentId: first.paymentIntentId } });
     expect(refused.length).toBeGreaterThan(0);
     expect(refused.every((row) => row.status === "CANCELLED" && row.amountCents === 0)).toBe(true);
     expect(refused.every((row) => row.stripeRefundId === null)).toBe(true);
-    const released = await stripe.paymentIntents.retrieve(second.paymentIntentId);
+    const released = await stripe.paymentIntents.retrieve(first.paymentIntentId);
     expect(released.status).toBe("canceled");
     expect(released.amount_received).toBe(0);
 
@@ -172,19 +195,19 @@ test.describe("event sells out mid-checkout (#569)", () => {
     expect((await postSignedWebhook(released)).status).toBe(200);
     expect(await prisma.registration.count({ where: { eventId: FIXTURE_EVENT_ID, status: "CONFIRMED" } })).toBe(1);
 
-    // 5. Back from the card step, the second athlete is told, and not told
+    // 5. Back from the card step, the first athlete is told, and not told
     //    they are entered.
     await page.goto(
       `/events/${FIXTURE_EVENT_ID}/register/confirmation` +
-      `?payment_intent=${second.paymentIntentId}&payment_intent_client_secret=${second.clientSecret}&redirect_status=succeeded`,
+      `?payment_intent=${first.paymentIntentId}&payment_intent_client_secret=${first.clientSecret}&redirect_status=succeeded`,
     );
     await expect(page.getByRole("heading", { name: /entry not\s*confirmed/i })).toBeVisible();
     await expect(page.getByText(/registration\s*confirmed/i)).toHaveCount(0);
 
-    // ...and the first is shown their place.
+    // ...and the second is shown their place.
     await page.goto(
       `/events/${FIXTURE_EVENT_ID}/register/confirmation` +
-      `?payment_intent=${first.paymentIntentId}&payment_intent_client_secret=${first.clientSecret}&redirect_status=succeeded`,
+      `?payment_intent=${second.paymentIntentId}&payment_intent_client_secret=${second.clientSecret}&redirect_status=succeeded`,
     );
     await expect(page.getByRole("heading", { name: /registration\s*confirmed/i })).toBeVisible();
   });

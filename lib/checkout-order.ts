@@ -20,8 +20,8 @@ import {
   type EmergencyContact,
 } from "@/lib/registration-form";
 import { getCapacityError, hasCappedWave } from "@/lib/registration-capacity";
+import { placesTaken } from "@/lib/registration-holds";
 import {
-  confirmedUnitsByWave,
   groupOrderTeams,
   requestedUnitsByWave,
   MAX_TEAM_NAME_LENGTH,
@@ -170,6 +170,16 @@ export interface ResolvedOrder {
   userSession: { sub: string; email: string } | null;
   athleteName: string;
   athleteEmail: string;
+  /**
+   * What a checkout hold for this order takes (#639). `needsHold` is false on
+   * an uncapped event, which takes none.
+   */
+  hold: {
+    needsHold: boolean;
+    usedLabels: string[];
+    /** Units per tier: tickets, or teams for a team tier. */
+    tierUnits: Record<string, number>;
+  };
 }
 
 export type OrderFailure = { error: string; status: number };
@@ -346,28 +356,21 @@ export async function resolveCheckoutOrder(
   const requestedByWave = requestedUnitsByWave(
     participants.map((p, i) => ({ waveLabel: waveLabels[i], team: p.team })),
   );
+  // Places held by other checkouts count as taken (#639).
   const needsCapCheck = event.cap != null;
   const needsWaveCheck = hasCappedWave(waves, usedLabels);
   if (needsCapCheck || needsWaveCheck) {
-    const confirmedWhere = { eventId, status: "CONFIRMED" as const };
-    const confirmedTotal = needsCapCheck
-      ? await prisma.registration.count({ where: confirmedWhere })
-      : 0;
-    const confirmedRows = needsWaveCheck
-      ? await prisma.registration.groupBy({
-          by: ["waveLabel", "teamId"],
-          where: confirmedWhere,
-          _count: { _all: true },
-        })
-      : [];
-    const confirmedByWave = confirmedUnitsByWave(confirmedRows);
+    const taken = await placesTaken(prisma, event.id, {
+      countTotal: needsCapCheck,
+      countWaves: needsWaveCheck,
+    });
     const capacityError = getCapacityError({
       cap: event.cap,
-      confirmedTotal,
+      confirmedTotal: taken.total,
       requestedTotal: participants.length,
       waves,
       usedLabels,
-      confirmedByWave,
+      confirmedByWave: taken.byWave,
       requestedByWave,
     });
     if (capacityError) return { error: capacityError, status: 409 };
@@ -422,6 +425,7 @@ export async function resolveCheckoutOrder(
     userSession: userSession ? { sub: userSession.sub, email: userSession.email } : null,
     athleteName: athleteNameFromParticipant(primary),
     athleteEmail: buyerEmail,
+    hold: { needsHold: needsCapCheck || needsWaveCheck, usedLabels, tierUnits: requestedByWave },
   };
 }
 

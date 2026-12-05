@@ -205,6 +205,26 @@ database through `/api/stripe/webhook` (#550), handled in
 - Anything that lands after the payout is flagged `afterPayout` and emailed to
   admins: the money has to be recovered from the organiser by hand (terms 5.6).
 
+## Checkout holds (#639)
+
+On a capped event (an event `cap`, or a tier `qty`), `POST /api/checkout` holds
+the order's places in `RegistrationHold` under the event lock before it creates
+the PaymentIntent, and answers `holdSeconds` for the pay step's countdown. All
+of it lives in `lib/registration-holds.ts`.
+
+- **Every capacity count includes unexpired holds.** Use `placesTaken` or
+  `heldPlaces`, never a bare registration count, or the next athlete is sold a
+  place someone is paying for.
+- **The confirm captures outside the event lock.** `lib/paid-order-confirm.ts`
+  checks the order and re-holds the place under the lock
+  (`reserveOrderForCapture`), captures with the lock released, then inserts
+  under the lock and deletes the hold. Nothing that calls Stripe may run inside
+  a transaction that holds `lockEventEntries`.
+- Holds last 15 minutes; accept-terms refuses payment in the last minute. The
+  lifecycle worker's sweep deletes expired holds and cancels their unpaid
+  PaymentIntents. Going back from the pay step calls `/api/checkout/release`.
+- Uncapped events take no hold and show no countdown.
+
 ## Uploads
 
 **File bytes must never pass through a route handler on a deployed

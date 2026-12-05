@@ -29,7 +29,11 @@ import { buildCheckInQrImage, checkInQrImageFilename } from "@/lib/check-in-qr-i
 import { stripHtml } from "@/lib/utils";
 import { useApiResource } from "@/hooks/useApiResource";
 
-interface Wave { label: string; price: string; qty?: number; sold?: number }
+interface Wave {
+  label: string; price: string; qty?: number; sold?: number;
+  /** Held by athletes paying right now (#639): tickets, or teams for a team tier. */
+  held?: number;
+}
 
 interface DashboardData {
   event: {
@@ -40,6 +44,8 @@ interface DashboardData {
     startTime: string; endTime: string;
     venue: string; city: string; state: string;
     cap?: number | null; registrationCount: number;
+    /** People in checkouts still paying, whose places are held. */
+    heldCount?: number;
     editNeedsReview?: boolean;
     checkedInCount: number;
     timeZone: string;
@@ -347,7 +353,7 @@ function EventDashboardInner({
       ),
       shortLabel: "Registered",
       accent: false,
-      title: undefined as string | undefined,
+      title: heldTitle(event.heldCount) as string | undefined,
     },
     { label: "Checked in", shortLabel: "Checked in", value: event.checkedInCount.toLocaleString(), accent: true, title: undefined },
   ];
@@ -656,6 +662,7 @@ function EventDashboardInner({
                   <div className="divide-y divide-white/5 mt-3">
                     {event.waves.map((w, i) => {
                       const sold = w.sold ?? 0;
+                      const held = w.held ?? 0;
                       const capped = w.qty != null;
                       return (
                         <div key={i} className="py-3">
@@ -667,6 +674,14 @@ function EventDashboardInner({
                             <div className="font-headline text-[13px] text-muted-light shrink-0">
                               {sold.toLocaleString()}
                               {capped ? ` / ${w.qty!.toLocaleString()}` : ""}
+                              {held > 0 && (
+                                <div
+                                  className="font-headline text-[10px] uppercase tracking-widest text-muted-dark text-right"
+                                  title="Held for athletes paying right now. Released if they don't finish."
+                                >
+                                  +{held.toLocaleString()} held
+                                </div>
+                              )}
                             </div>
                           </div>
                           {capped && (
@@ -955,4 +970,10 @@ function EventDashboardInner({
       </Dialog>
     </div>
   );
+}
+
+/** Hover text for the Registered stat while checkouts hold places (#639). */
+function heldTitle(held: number | undefined): string | undefined {
+  if (!held) return undefined;
+  return `${held.toLocaleString()} more ${held === 1 ? "place is" : "places are"} held for athletes paying right now.`;
 }

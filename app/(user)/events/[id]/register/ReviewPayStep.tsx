@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { loadStripe, type StripeElementsOptions } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js";
-import { ArrowLeft, Check, ChevronDown, CreditCard } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, CreditCard, Timer } from "lucide-react";
 import { STILL_CONFIRMING_MESSAGE, waitForEntry } from "@/lib/checkout-status-client";
+import { formatHoldTime, secondsUntil } from "@/lib/hold-time";
 
 const stripePublishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "";
 
@@ -60,6 +61,13 @@ interface ReviewPayStepProps {
   ready?: boolean;
   /** Free RSVP only: the step counter, e.g. "2 / 2". */
   stepLabel?: string;
+  /**
+   * Paid order on a capped event: when the held place goes back (#639), as a
+   * time on this device's clock. Shows the countdown. Null when nothing is held.
+   */
+  holdDeadline?: number | null;
+  /** The hold ran out before the athlete paid. The page shows "start again". */
+  onHoldExpired?: () => void;
 }
 
 export default function ReviewPayStep(props: ReviewPayStepProps) {
@@ -136,7 +144,12 @@ function StripeReviewForm(props: ReviewPayStepProps) {
       body: JSON.stringify({ clientSecret: props.clientSecret }),
     }).catch(() => null);
     if (!accepted?.ok) {
-      const body = (await accepted?.json().catch(() => null)) as { error?: string } | null;
+      const body = (await accepted?.json().catch(() => null)) as { error?: string; expired?: boolean } | null;
+      // The held place ran out (the server's clock decides, not this one's).
+      if (body?.expired && props.onHoldExpired) {
+        props.onHoldExpired();
+        return false;
+      }
       props.onError(body?.error ?? "Could not record your acceptance of the terms. Please try again.");
       return false;
     }
@@ -193,13 +206,23 @@ function ReviewForm({
   onBack,
   onError,
   stepLabel = "3 / 3",
+  holdDeadline,
+  onHoldExpired,
 }: ReviewPayStepProps & { ready: boolean; submit: () => Promise<boolean> }) {
   const [terms, setTerms] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const secondsLeft = useSecondsLeft(holdDeadline ?? null);
+  const holdExpired = secondsLeft === 0;
+
+  // Out of time with nothing in flight: hand over to the page's expired state.
+  // A payment already submitted is left to finish; the server decides it.
+  useEffect(() => {
+    if (holdExpired && !submitting) onHoldExpired?.();
+  }, [holdExpired, submitting, onHoldExpired]);
 
   const handleConfirm = async () => {
-    if (!ready || !terms || submitting) return;
+    if (!ready || !terms || submitting || holdExpired) return;
     setSubmitting(true);
     onError("");
     // A truthy result means the confirmation screen is taking over, so the
@@ -229,6 +252,8 @@ function ReviewForm({
             </div>
           ))}
         </div>
+
+        {secondsLeft != null && <HoldCountdown secondsLeft={secondsLeft} />}
 
         {/* Payment. A free event collects no card and says so, so the step does
             not look broken where the card field would be. An RSVP has no
@@ -340,7 +365,7 @@ function ReviewForm({
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={!terms || !ready || submitting}
+            disabled={!terms || !ready || submitting || holdExpired}
             className="inline-flex items-center gap-2 h-11 px-[22px] rounded-xl bg-machined text-dark font-headline text-[12px] font-bold uppercase tracking-[0.13em] shadow-machined hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0 active:translate-y-0 active:shadow-none transition-all disabled:opacity-40 disabled:pointer-events-none"
           >
             {submitting ? (
@@ -355,5 +380,49 @@ function ReviewForm({
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * Whole seconds until `deadline` (a time on this device's clock), ticking once
+ * a second. Null when there is no deadline.
+ */
+function useSecondsLeft(deadline: number | null): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (deadline == null) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [deadline]);
+  return deadline == null ? null : secondsUntil(deadline, now);
+}
+
+/** How long the athlete's place is held for (#639). Capped events only. */
+function HoldCountdown({ secondsLeft }: { secondsLeft: number }) {
+  const urgent = secondsLeft <= 120;
+  return (
+    <div
+      data-testid="hold-countdown"
+      role="timer"
+      aria-live="off"
+      className={`flex items-center justify-between gap-3 rounded-[12px] border px-4 py-3 mb-5 ${
+        urgent ? "border-primary/60 bg-primary/[0.06]" : "border-dark-lighter bg-dark-light"
+      }`}
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <Timer className={`w-4 h-4 shrink-0 ${urgent ? "text-primary" : "text-muted"}`} />
+        <span className="text-[12.5px] text-muted leading-snug">
+          Your place is held while you pay.
+        </span>
+      </div>
+      <span
+        className={`font-headline text-[15px] font-bold tabular-nums tracking-[0.08em] shrink-0 ${
+          urgent ? "text-primary" : "text-light"
+        }`}
+        aria-label={`${Math.ceil(secondsLeft / 60)} minutes left to pay`}
+      >
+        {formatHoldTime(secondsLeft)}
+      </span>
+    </div>
   );
 }

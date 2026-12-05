@@ -9,6 +9,7 @@ import { z } from "zod";
 import { RACE_FEATURES_SELECT, organiserSeesBibs, organiserSeesWaves } from "@/lib/race-features";
 import { getCapacityError } from "@/lib/registration-capacity";
 import { confirmedUnitsByWave } from "@/lib/team-tickets";
+import { addTaken, heldPlaces } from "@/lib/registration-holds";
 import { lockEventEntries } from "@/lib/event-entry-lock";
 import { isFreeEntry, organiserStatusChange } from "@/lib/registration-status-policy";
 import { findOrganiserBlock } from "@/lib/organiser-blocks";
@@ -332,15 +333,18 @@ export async function PATCH(
         // and the same lock as the checkout confirmation.
         await lockEventEntries(tx, id);
         const waves = Array.isArray(event.waves) ? (event.waves as { label: string; qty?: number }[]) : [];
-        const [confirmedTotal, grouped] = await Promise.all([
+        // Places held by checkouts in progress count as taken (#639): putting
+        // someone back must not take a place an athlete is paying for.
+        const [confirmedTotal, grouped, held] = await Promise.all([
           tx.registration.count({ where: { eventId: id, status: "CONFIRMED" } }),
           tx.registration.groupBy({
             by: ["waveLabel", "teamId"],
             where: { eventId: id, status: "CONFIRMED" },
             _count: { _all: true },
           }),
+          heldPlaces(tx, id),
         ]);
-        const confirmedByWave = confirmedUnitsByWave(grouped);
+        const confirmedByWave = addTaken({ total: 0, byWave: confirmedUnitsByWave(grouped) }, held).byWave;
         // A tier counts a team once. A member rejoining a team that still has
         // a confirmed member takes no tier place; the first back takes one.
         const confirmedTeams = new Set(grouped.map((g) => g.teamId).filter(Boolean));
@@ -356,7 +360,7 @@ export async function PATCH(
         }
         const error = getCapacityError({
           cap: event.cap,
-          confirmedTotal,
+          confirmedTotal: confirmedTotal + held.total,
           requestedTotal: reinstated.length,
           waves,
           usedLabels: [...new Set(reinstated.map((r) => r.waveLabel).filter((l): l is string => !!l))],

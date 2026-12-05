@@ -4,12 +4,14 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   retrieve: vi.fn(),
   update: vi.fn(),
+  holdAllowsPayment: vi.fn(),
 }));
 
 vi.mock("@/lib/stripe", () => ({
   getStripe: () => ({ paymentIntents: { retrieve: mocks.retrieve, update: mocks.update } }),
 }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: async () => null }));
+vi.mock("@/lib/registration-holds", () => ({ holdAllowsPayment: mocks.holdAllowsPayment }));
 
 import { POST } from "@/app/api/checkout/accept-terms/route";
 
@@ -32,6 +34,7 @@ beforeEach(() => {
     metadata: { eventId: "evt-1" },
   });
   mocks.update.mockResolvedValue({});
+  mocks.holdAllowsPayment.mockResolvedValue(true);
 });
 
 describe("POST /api/checkout/accept-terms", () => {
@@ -42,6 +45,15 @@ describe("POST /api/checkout/accept-terms", () => {
     expect(mocks.update).toHaveBeenCalledWith("pi_abc", {
       metadata: { termsAcceptedAt: expect.any(String) },
     });
+  });
+
+  it("refuses payment once the held place has run out (#639)", async () => {
+    mocks.holdAllowsPayment.mockResolvedValue(false);
+    const res = await post({ clientSecret: SECRET });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ expired: true });
+    expect(mocks.holdAllowsPayment).toHaveBeenCalledWith("pi_abc");
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 
   it("refuses a secret that does not match the PaymentIntent", async () => {

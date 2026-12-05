@@ -13,6 +13,7 @@ import {
 } from "@/lib/event-cancellation";
 import { purgeExpiredPendingOrders } from "@/lib/pending-order";
 import { sweepUncapturedAuthorisations } from "@/lib/authorisation-sweep";
+import { sweepExpiredHolds, type HoldSweepResult } from "@/lib/registration-holds";
 import { reportCaught } from "@/lib/error-reporting";
 import { notifyEventFinished, notifyFinishedEvents } from "@/lib/notify-event-finished";
 
@@ -125,6 +126,19 @@ async function run(req: NextRequest) {
     }
   }
 
+  // Checkout holds that ran out (#639). They stopped counting against capacity
+  // when they expired; this removes them and cancels the PaymentIntents nobody
+  // paid, so an abandoned card form cannot be paid later.
+  let holds: HoldSweepResult | null = null;
+  if (sweep) {
+    try {
+      holds = await sweepExpiredHolds(now);
+    } catch (err) {
+      console.error("Hold sweep failed:", err);
+      reportCaught(err, "lifecycle:hold-sweep");
+    }
+  }
+
   // Housekeeping that rides on the sweep. Best-effort: a failure here must not
   // hide the lifecycle result, so it is reported and the sweep carries on.
   let purgedOrders = 0;
@@ -157,6 +171,7 @@ async function run(req: NextRequest) {
     cancellationRefunds,
     finishedNotices,
     authorisations,
+    holds,
     purgedOrders,
     purgedRateLimits,
   }, { status: failures.length === 0 ? 200 : 500 });

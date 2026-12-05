@@ -14,6 +14,11 @@ const mocks = vi.hoisted(() => ({
   notifyFinishedEvents: vi.fn(),
   notifyEventFinished: vi.fn(),
   sweepUncapturedAuthorisations: vi.fn(),
+  sweepExpiredHolds: vi.fn(),
+}));
+
+vi.mock("@/lib/registration-holds", () => ({
+  sweepExpiredHolds: mocks.sweepExpiredHolds,
 }));
 
 vi.mock("@/lib/authorisation-sweep", () => ({
@@ -80,6 +85,7 @@ beforeEach(() => {
   mocks.sweepUncapturedAuthorisations.mockResolvedValue({
     found: 0, confirmed: [], released: [], skipped: [], failed: [], deferred: 0,
   });
+  mocks.sweepExpiredHolds.mockResolvedValue({ deleted: 0, cancelled: 0, failed: 0 });
 });
 
 afterEach(() => {
@@ -220,6 +226,30 @@ describe("POST /api/internal/events/lifecycle", () => {
       const res = await request();
       expect(res.status).toBe(200);
       expect((await res.json()).authorisations).toBeNull();
+      error.mockRestore();
+    });
+  });
+
+  describe("expired checkout holds (#639)", () => {
+    it("clears them on a sweep and reports the counts", async () => {
+      mocks.sweepExpiredHolds.mockResolvedValue({ deleted: 3, cancelled: 2, failed: 1 });
+      const res = await request();
+      expect(res.status).toBe(200);
+      expect((await res.json()).holds).toEqual({ deleted: 3, cancelled: 2, failed: 1 });
+    });
+
+    it("does not run on a targeted call", async () => {
+      mocks.findUnique.mockResolvedValue(null);
+      await request("eventId=evt-1");
+      expect(mocks.sweepExpiredHolds).not.toHaveBeenCalled();
+    });
+
+    it("keeps the sweep's answer when the hold sweep fails", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      mocks.sweepExpiredHolds.mockRejectedValue(new Error("db down"));
+      const res = await request();
+      expect(res.status).toBe(200);
+      expect((await res.json()).holds).toBeNull();
       error.mockRestore();
     });
   });

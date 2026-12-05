@@ -302,6 +302,7 @@ model Event {
   reviews       Review[]
   announcements Announcement[]
   registrations Registration[]
+  registrationHolds RegistrationHold[]
   savedEvents   SavedEvent[]
   startWaveRows StartWave[]
   teams         Team[]
@@ -1126,6 +1127,31 @@ model PendingOrder {
 
   @@index([expiresAt])
   @@map("pending_orders")
+}
+
+/// A place held for a paid checkout on a capped event (#639). Created under the
+/// event lock when checkout starts, so a second athlete cannot start paying for
+/// the same last place. Until `expiresAt` it counts against the event cap and
+/// the tier quantities everywhere capacity is checked (lib/registration-holds.ts).
+/// Confirming the order deletes it; the lifecycle worker deletes expired ones
+/// and cancels their unpaid PaymentIntents.
+model RegistrationHold {
+  id              String   @id @default(uuid())
+  eventId         String
+  event           Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  /// Set as soon as checkout has created the PaymentIntent. Null only in the
+  /// moment between, or when that creation failed.
+  paymentIntentId String?  @unique
+  /// People in the order: what the event cap counts.
+  people          Int
+  /// Units per ticket tier, { [label]: n }: tickets, or teams for a team tier.
+  tierUnits       Json
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+
+  @@index([eventId, expiresAt])
+  @@index([expiresAt])
+  @@map("registration_holds")
 }
 
 model RateLimit {

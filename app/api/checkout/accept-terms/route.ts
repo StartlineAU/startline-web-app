@@ -5,6 +5,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { reportCaught } from "@/lib/error-reporting";
 import { pendingOrderIsLive } from "@/lib/pending-order";
 import { retrieveCheckoutPaymentIntent } from "@/lib/checkout-client-secret";
+import { holdAllowsPayment } from "@/lib/registration-holds";
 
 // POST /api/checkout/accept-terms
 //
@@ -52,6 +53,16 @@ export async function POST(req: NextRequest) {
     if (!(await pendingOrderIsLive(paymentIntent.metadata))) {
       return NextResponse.json(
         { error: "This checkout has expired. Go back and start your registration again.", expired: true },
+        { status: 409 },
+      );
+    }
+
+    // The place held for this checkout has run out (#639), or is about to:
+    // paying now could only be refused, so have them start again. Starting
+    // again takes a fresh hold if the place is still free.
+    if (!(await holdAllowsPayment(paymentIntentId))) {
+      return NextResponse.json(
+        { error: "Your held place has expired. Start again to check it's still available.", expired: true },
         { status: 409 },
       );
     }

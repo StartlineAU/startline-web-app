@@ -9,6 +9,9 @@ import {
   ensureParticipantUsers,
   insertConfirmedRegistrations,
   legacySelfIndex,
+  reserveOrderForCapture,
+  type ConfirmOrderOptions,
+  type ConfirmRefusal,
   type PricedEntry,
 } from "@/lib/registration-confirm";
 import { athleteNameFromParticipant, type CompactParticipant } from "@/lib/registration-form";
@@ -18,21 +21,29 @@ import { BLOCKED_ENTRY_MESSAGE, isBlockedByOrganiser } from "@/lib/organiser-blo
 import { sendEntryNotConfirmedEmail } from "@/lib/email";
 import { reportCaught } from "@/lib/error-reporting";
 import { deletePendingOrder, orderMetadata } from "@/lib/pending-order";
+import { releaseHoldForPaymentIntent } from "@/lib/registration-holds";
 
 /**
  * Turn a paid checkout's PaymentIntent into entries, or give the money back.
  *
  * Checkout creates the PaymentIntent with manual capture (#569), so by the time
- * this runs for a new order the card is only authorised. The entries are
- * written under the event lock, the card is captured inside that same
- * transaction, and only then does it commit. When the order cannot be entered
- * (the event filled, closed or changed while the athlete was paying) the
- * authorisation is released, so the athlete is never charged for a place they
- * did not get.
+ * this runs for a new order the card is only authorised. Three steps (#639):
+ *
+ * 1. Under the event lock, check the order exactly as the insert will and hold
+ *    its places for the capture (reserveOrderForCapture). A refusal here
+ *    releases the authorisation: the athlete is never charged.
+ * 2. With the lock released, capture the card. A burst of confirms on one
+ *    event no longer queues behind each other's Stripe calls.
+ * 3. Under the lock again, write the entries and drop the hold.
+ *
+ * The hold makes step 3 a formality for capacity. Should it still refuse (the
+ * organiser changed the event in the second between), the captured payment is
+ * refunded in full. There is never an entry without the money: the entries are
+ * written only after the capture succeeded.
  *
  * It also accepts a PaymentIntent that has already been captured: one created
- * before manual capture, or one whose capture succeeded in a transaction that
- * then failed to commit. That path is the one this code had before, and a
+ * before manual capture, or one captured by an earlier attempt whose insert
+ * then failed. That path is the one this code had before, and a
  * refused order is refunded instead of released.
  *
  * Called from `payment_intent.amount_capturable_updated` and
@@ -104,6 +115,8 @@ async function confirmOrRefuse(paymentIntent: Stripe.PaymentIntent): Promise<str
   // the refund instead of confirming.
   const refuse = async (reason: string, athleteReason: string): Promise<string> => {
     console.error(`PaymentIntent refused (${reason}), ${authorised ? "releasing" : "refunding"}:`, paymentIntent.id);
+    // The place goes back to the event whatever happens to the money.
+    await releaseHoldForPaymentIntent(paymentIntent.id);
     if (!event || event.organiserId !== organiserId) {
       await undoRefusedPayment(paymentIntent);
       return athleteReason;
@@ -224,53 +237,64 @@ async function confirmOrRefuse(paymentIntent: Stripe.PaymentIntent): Promise<str
     if (own !== null) entries[own] = { ...entries[own], participant: { ...entries[own].participant, me: 1 } };
   }
 
-  let outcome: Awaited<ReturnType<typeof insertConfirmedRegistrations>>;
-  try {
-    outcome = await insertConfirmedRegistrations({
-      event,
-      organiserId,
-      entries,
-      buyerUserId,
-      userIdByEmail,
-      stripePaymentIntentId: paymentIntent.id,
-      teams: grouped.teams,
-      // Written by /api/checkout/accept-terms just before the card is charged.
-      termsAccepted: Boolean(meta.termsAcceptedAt),
-      // Guest account creation sits outside the lock and can outlast a webhook
-      // retry. Re-read the event before inserting, or a price or status change
-      // in that window confirms an order the other delivery is refunding.
-      beforeInsert: async (tx) => {
-        const fresh = await tx.event.findUnique({
-          where: { id: eventId },
-          select: {
-            status: true,
-            registrationType: true,
-            feeStructure: true,
-            waves: true,
-            organiserId: true,
-            organiser: { select: { status: true } },
-          },
-        });
-        return paymentRefusalReason(fresh, organiserId, paymentIntent, participants);
-      },
-      // Take the money only once the place is saved, and inside the same
-      // transaction: a capture that fails rolls the entries back for the retry.
-      afterInsert: authorised ? () => capturePayment(paymentIntent.id) : undefined,
-    });
-  } catch (err) {
-    // The hold was released before we could capture it: it lapsed, or someone
-    // cancelled it in the Dashboard. The entries rolled back with the failed
-    // capture. Retrying could never succeed, so this is a refusal (#638).
-    if (err instanceof AuthorisationReleasedError) {
-      return refuse("authorisation released before capture", AUTHORISATION_RELEASED_REASON);
-    }
-    throw err;
-  }
-
-  if (!outcome.ok) {
+  const confirmOptions: ConfirmOrderOptions & { stripePaymentIntentId: string } = {
+    event,
+    organiserId,
+    entries,
+    buyerUserId,
+    userIdByEmail,
+    stripePaymentIntentId: paymentIntent.id,
+    teams: grouped.teams,
+    // Written by /api/checkout/accept-terms just before the card is charged.
+    termsAccepted: Boolean(meta.termsAcceptedAt),
+    // Guest account creation sits outside the lock and can outlast a webhook
+    // retry. Re-read the event before inserting, or a price or status change
+    // in that window confirms an order the other delivery is refunding.
+    beforeInsert: async (tx) => {
+      const fresh = await tx.event.findUnique({
+        where: { id: eventId },
+        select: {
+          status: true,
+          registrationType: true,
+          feeStructure: true,
+          waves: true,
+          organiserId: true,
+          organiser: { select: { status: true } },
+        },
+      });
+      return paymentRefusalReason(fresh, organiserId, paymentIntent, participants);
+    },
+  };
+  const refuseOutcome = (outcome: ConfirmRefusal) => {
     const athleteReason = outcome.reason === "stale" ? athleteRefusalReason(outcome.error) : outcome.error;
     return refuse(`confirmation refused: ${outcome.error}`, athleteReason);
+  };
+
+  if (authorised) {
+    // Hold the place, then take the money with the event lock released. The
+    // hold is what stops the place going to someone else during the capture.
+    const reserved = await reserveOrderForCapture(confirmOptions);
+    if (!reserved.ok) return refuseOutcome(reserved);
+    // Another delivery of this payment already wrote its rows.
+    if (reserved.alreadyRecorded) return null;
+    try {
+      await capturePayment(paymentIntent.id);
+    } catch (err) {
+      // The hold on the card was released before we could capture it: it
+      // lapsed, or someone cancelled it in the Dashboard. Nothing was written
+      // and retrying could never succeed, so this is a refusal (#638). Any
+      // other failure is thrown for the webhook's retry; the place stays held
+      // for a couple of minutes and the retry holds it again.
+      if (err instanceof AuthorisationReleasedError) {
+        return refuse("authorisation released before capture", AUTHORISATION_RELEASED_REASON);
+      }
+      throw err;
+    }
   }
+
+  // The card is captured (or was already). Write the entries.
+  const outcome = await insertConfirmedRegistrations(confirmOptions);
+  if (!outcome.ok) return refuseOutcome(outcome);
   // Another delivery of this payment got there first.
   if (outcome.alreadyRecorded) return null;
 
@@ -279,15 +303,15 @@ async function confirmOrRefuse(paymentIntent: Stripe.PaymentIntent): Promise<str
 }
 
 /**
- * Half the transaction's own timeout in registration-confirm, so a slow Stripe
- * normally gives up first and the entries roll back cleanly.
+ * Shorter than the hold the confirm takes for the capture (CAPTURE_HOLD_MS),
+ * so a slow Stripe gives up while the place is still held.
  */
 const CAPTURE_TIMEOUT_MS = 10_000;
 
 /**
  * The capture failed because Stripe no longer holds the card: the intent is
  * `canceled` (the authorisation lapsed after about 7 days, or was released in
- * the Dashboard). Thrown out of the transaction so the entries roll back.
+ * the Dashboard, or the hold sweep cancelled it). Nothing has been written.
  */
 export class AuthorisationReleasedError extends Error {
   constructor(paymentIntentId: string) {
@@ -303,42 +327,43 @@ async function capturePayment(paymentIntentId: string): Promise<void> {
   try {
     await sendCapture(paymentIntentId);
   } catch (err) {
-    if (await wasReleased(paymentIntentId, err)) throw new AuthorisationReleasedError(paymentIntentId);
+    const status = await statusAfterRefusedCapture(paymentIntentId, err);
+    if (status === "canceled") throw new AuthorisationReleasedError(paymentIntentId);
+    // Captured by an earlier attempt whose insert then failed, and the
+    // idempotency key has since expired: the money is in, so carry on.
+    if (status === "succeeded") return;
     throw err;
   }
 }
 
 /**
- * True when a failed capture was refused because the intent is cancelled. Only
- * an answer from Stripe (an invalid request, never a timeout) is checked, so a
- * slow network does not spend more of the transaction on another call.
+ * The intent's status when Stripe refused the capture, or null when it is
+ * unknown. Only an answer from Stripe (an invalid request, never a timeout) is
+ * checked, so a slow network does not spend more time on another call.
  */
-async function wasReleased(paymentIntentId: string, err: unknown): Promise<boolean> {
-  if ((err as { type?: string } | null)?.type !== "StripeInvalidRequestError") return false;
+async function statusAfterRefusedCapture(paymentIntentId: string, err: unknown): Promise<string | null> {
+  if ((err as { type?: string } | null)?.type !== "StripeInvalidRequestError") return null;
   const reported = (err as { payment_intent?: { status?: string } }).payment_intent?.status;
-  if (reported) return reported === "canceled";
+  if (reported) return reported;
   try {
     const current = await getStripe().paymentIntents.retrieve(
       paymentIntentId,
       {},
       { timeout: 5_000, maxNetworkRetries: 0 },
     );
-    return current.status === "canceled";
+    return current.status;
   } catch {
-    return false;
+    return null;
   }
 }
 
 async function sendCapture(paymentIntentId: string): Promise<void> {
-  // The key makes a retried capture after a commit failure return the first
-  // capture rather than erroring, so the retry can commit the entries.
+  // The key makes a retried capture after a failed insert return the first
+  // capture rather than erroring, so the retry can write the entries.
   //
   // No client-side retries: stripe-node retries network errors twice by
   // default, which would let one capture run three timeouts long and outlast
-  // the transaction. The webhook's own retry is the retry. If the transaction
-  // still times out first (a long wait for the event lock), a capture that
-  // went through is replayed by the idempotency key on that retry, or refunded
-  // if the place has gone meanwhile.
+  // the hold taken for it. The webhook's own retry is the retry.
   await getStripe().paymentIntents.capture(
     paymentIntentId,
     {},

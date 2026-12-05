@@ -38,6 +38,14 @@ const prismaMock = vi.hoisted(() => {
     organiser: { findUnique: async () => ({ notifyNewRegistration: true }) },
     notification: { create: mocks.notificationCreate },
     pendingOrder: { create: mocks.pendingOrderCreate },
+    // Checkout holds (#639). None unless a test adds one.
+    registrationHold: {
+      findMany: async () => [],
+      findUnique: async () => null,
+      create: async () => ({ id: "hold-1", expiresAt: new Date(Date.now() + 15 * 60 * 1000) }),
+      update: async () => ({}),
+      deleteMany: async () => ({ count: 0 }),
+    },
     $transaction: (fn: (tx: unknown) => unknown) => fn(client),
     // The per-event advisory lock the confirm transaction takes first.
     $executeRaw: mocks.executeRaw,

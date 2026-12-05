@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type Stripe from "stripe";
 import { isDevDirectCharge } from "@/lib/stripe-direct-charge";
 import { getStripe } from "@/lib/stripe";
 import { assertTurnstile } from "@/lib/turnstile";
@@ -12,6 +13,7 @@ import {
   resolveCheckoutOrder,
 } from "@/lib/checkout-order";
 import { reportCaught } from "@/lib/error-reporting";
+import { attachHold, releaseHold, reserveCheckoutHold, secondsToPay } from "@/lib/registration-holds";
 
 export async function POST(req: NextRequest) {
   // Every accepted request creates a Stripe PaymentIntent and holds capacity
@@ -46,7 +48,7 @@ export async function POST(req: NextRequest) {
     const {
       event, participants, waveLabels, wavePricing, teams,
       totalCents, platformFeeCents, stripeFeeCents, applicationFeeCents,
-      groupRegistration, userSession, athleteName, athleteEmail,
+      groupRegistration, userSession, athleteName, athleteEmail, hold,
     } = order;
 
     // Nothing to charge, so there is no PaymentIntent to create. The free path
@@ -107,36 +109,62 @@ export async function POST(req: NextRequest) {
       groupRegistration: groupRegistration ? "true" : "false",
       ...participantMetadata,
     };
-    // Personal details stay in our database; Stripe gets an opaque order id.
-    // See lib/pending-order.ts.
-    const split = splitOrderMetadata(metadata);
-    const orderId = await createPendingOrder(event.id, split.private);
-    const stripeMetadata = { ...split.stripe, orderId };
-    assertMetadataBudget(stripeMetadata);
+    // Hold the places before the athlete sees a card form (#639), under the
+    // event lock, so two athletes cannot both start paying for the last one.
+    // The check in resolveCheckoutOrder above only failed fast.
+    let held: { holdId: string; expiresAt: Date } | null = null;
+    if (hold.needsHold) {
+      const reserved = await reserveCheckoutHold({
+        eventId: event.id,
+        cap: event.cap,
+        waves: order.waves,
+        usedLabels: hold.usedLabels,
+        people: participants.length,
+        tierUnits: hold.tierUnits,
+      });
+      if (!reserved.ok) return NextResponse.json({ error: reserved.error }, { status: 409 });
+      held = reserved;
+    }
 
-    const paymentIntent = await stripe.paymentIntents.create({
-      amount: totalCents,
-      currency: "aud",
-      // Card-only checkout to match the registration payment design (plain
-      // card number / expiry / CVC, no multi-method accordion).
-      // @ts-expect-error v23 types describe the newer API; the pinned version still accepts this.
-      payment_method_types: ["card"],
-      // Authorise now, capture once the entries are saved (#569). The capacity
-      // check above does not hold a place, so the event can fill while the
-      // athlete is at the card form. Then the hold is released instead of the
-      // athlete being charged and refunded. lib/paid-order-confirm.ts captures.
-      capture_method: "manual",
-      ...(useConnect
-        ? {
-            // Booking fee plus the Stripe fee estimate: Stripe debits its
-            // processing fee from the platform, and the organiser absorbs it
-            // (#470). The athlete's total is unchanged.
-            application_fee_amount: applicationFeeCents,
-            transfer_data: { destination: event.organiser.stripeAccountId as string },
-          }
-        : {}),
-      metadata: stripeMetadata,
-    });
+    let paymentIntent: Stripe.PaymentIntent;
+    try {
+      // Personal details stay in our database; Stripe gets an opaque order id.
+      // See lib/pending-order.ts.
+      const split = splitOrderMetadata(metadata);
+      const orderId = await createPendingOrder(event.id, split.private);
+      const stripeMetadata = { ...split.stripe, orderId };
+      assertMetadataBudget(stripeMetadata);
+
+      paymentIntent = await stripe.paymentIntents.create({
+        amount: totalCents,
+        currency: "aud",
+        // Card-only checkout to match the registration payment design (plain
+        // card number / expiry / CVC, no multi-method accordion).
+        // @ts-expect-error v23 types describe the newer API; the pinned version still accepts this.
+        payment_method_types: ["card"],
+        // Authorise now, capture once the order has passed its checks (#569).
+        // A capped event holds the place (above), but the event can still
+        // change while the athlete pays. Then the authorisation is released
+        // instead of the athlete being charged and refunded.
+        // lib/paid-order-confirm.ts captures.
+        capture_method: "manual",
+        ...(useConnect
+          ? {
+              // Booking fee plus the Stripe fee estimate: Stripe debits its
+              // processing fee from the platform, and the organiser absorbs it
+              // (#470). The athlete's total is unchanged.
+              application_fee_amount: applicationFeeCents,
+              transfer_data: { destination: event.organiser.stripeAccountId as string },
+            }
+          : {}),
+        metadata: stripeMetadata,
+      });
+      if (held) await attachHold(held.holdId, paymentIntent.id);
+    } catch (err) {
+      // Nothing can pay against this hold, so give the place straight back.
+      if (held) await releaseHold(held.holdId).catch(() => undefined);
+      throw err;
+    }
 
     return NextResponse.json({
       clientSecret: paymentIntent.client_secret,
@@ -146,6 +174,10 @@ export async function POST(req: NextRequest) {
       amount: totalCents / 100,
       platformFee: platformFeeCents / 100,
       participantCount: participants.length,
+      // Seconds left to pay before the held place goes back, for the countdown.
+      // Relative, so a wrong clock on the athlete's device does not matter.
+      // Absent on an uncapped event, which holds nothing and shows no countdown.
+      ...(held ? { holdSeconds: secondsToPay(held.expiresAt) } : {}),
     });
   } catch (err) {
     console.error("Checkout error:", err);

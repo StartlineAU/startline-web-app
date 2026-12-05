@@ -8,7 +8,7 @@ import { googleCalendarUrl } from "@/lib/email-format";
 import { formatEventPlace } from "@/lib/event-place";
 import { getCapacityError, hasCappedWave } from "@/lib/registration-capacity";
 import { lockEventEntries } from "@/lib/event-entry-lock";
-import { HOLDS_PLACE_WHERE } from "@/lib/registration-status";
+import { CAPTURE_HOLD_MS, placesTaken, releaseHoldForPaymentIntent } from "@/lib/registration-holds";
 import {
   createEmptyParticipant,
   expandCompactParticipant,
@@ -19,7 +19,6 @@ import {
 } from "@/lib/registration-form";
 import { ensureAthleteCognitoUser } from "@/lib/athlete-accounts";
 import {
-  confirmedUnitsByWave,
   pendingMemberName,
   pendingMemberNumbers,
   requestedUnitsByWave,
@@ -202,15 +201,15 @@ export type ConfirmOutcome =
   // alreadyRecorded: rows for this PaymentIntent already exist (a webhook
   // redelivery), so nothing was written and nothing should be announced.
   | { ok: true; registrationIds: string[]; alreadyRecorded?: boolean }
-  | { ok: false; error: string; reason: "capacity" | "duplicate" | "stale" | "blocked" };
+  | ConfirmRefusal;
 
-/**
- * Write the registrations for an order.
- *
- * The capacity check runs inside the same transaction as the insert, so two
- * concurrent orders can never both pass the count and oversell the event.
- */
-export async function insertConfirmedRegistrations(opts: {
+export type ConfirmRefusal = {
+  ok: false;
+  error: string;
+  reason: "capacity" | "duplicate" | "stale" | "blocked";
+};
+
+export interface ConfirmOrderOptions {
   event: ConfirmEvent;
   organiserId: string;
   entries: PricedEntry[];
@@ -218,6 +217,11 @@ export async function insertConfirmedRegistrations(opts: {
   buyerUserId: string;
   /** Guest accounts created by ensureParticipantUsers, keyed by email. */
   userIdByEmail: Record<string, string>;
+  /**
+   * The paid order's PaymentIntent, or null on the free path. Its own hold
+   * (lib/registration-holds.ts) is left out of the capacity count, since it is
+   * the place this order is about to take, and is deleted with the insert.
+   */
   stripePaymentIntentId: string | null;
   /**
    * Whether the athlete accepted the terms and the event waiver for this order,
@@ -258,138 +262,191 @@ export async function insertConfirmedRegistrations(opts: {
    * the order, not confirm it. Return an error to abort without writing.
    */
   beforeInsert?: (tx: Prisma.TransactionClient) => Promise<string | null>;
-  /**
-   * Runs under the event lock, after the entries are written and before the
-   * transaction commits. A paid order captures its card here (#569): a capture
-   * that throws rolls the entries back, so there is never an entry without the
-   * money or money taken for a place that was not saved.
-   */
-  afterInsert?: () => Promise<void>;
-}): Promise<ConfirmOutcome> {
+}
+
+type OrderCheck =
+  | { kind: "recorded" }
+  | { kind: "refused"; refusal: ConfirmRefusal }
+  | { kind: "ok"; requestedByWave: Record<string, number>; capped: boolean };
+
+/**
+ * Every check an order must pass before it is written: idempotency, the event
+ * re-read, the block list, duplicates, team names and capacity. The caller
+ * holds the event lock. Shared by the insert and by the paid confirm's
+ * reservation before it captures, so a place is never charged for on a check
+ * the insert would then fail.
+ */
+async function checkOrder(tx: Prisma.TransactionClient, opts: ConfirmOrderOptions): Promise<OrderCheck> {
   const { event, organiserId, entries, buyerUserId, userIdByEmail, stripePaymentIntentId } = opts;
   const waves = Array.isArray(event.waves) ? (event.waves as { label: string; qty?: number }[]) : [];
-  const registrationIds = entries.map(() => randomUUID());
   const duplicateStatus = opts.duplicateStatuses
     ? { in: opts.duplicateStatuses }
     : { notIn: ["CANCELLED", "REMOVED"] as RegistrationStatus[] };
+  const refused = (reason: ConfirmRefusal["reason"], error: string): OrderCheck =>
+    ({ kind: "refused", refusal: { ok: false, reason, error } });
+
+  // A PaymentIntent belongs to one event, so under that event's lock this
+  // check cannot race another delivery of the same payment.
+  if (stripePaymentIntentId) {
+    const recorded = await tx.registration.count({ where: { stripePaymentIntentId } });
+    if (recorded > 0) return { kind: "recorded" };
+  }
+
+  if (opts.beforeInsert) {
+    const stale = await opts.beforeInsert(tx);
+    if (stale) return refused("stale", stale);
+  }
+
+  // Every path that creates an entry comes through here, so this is the
+  // backstop for the organisation's block list (#571). The routes check
+  // earlier too, so a blocked person is normally stopped before paying.
+  const block = await findOrganiserBlock(
+    organiserId,
+    {
+      userIds: [buyerUserId, ...Object.values(userIdByEmail)],
+      emails: entries.filter((e) => !e.participant.pnd).map((e) => e.participant.em),
+    },
+    tx,
+  );
+  if (block) return refused("blocked", BLOCKED_ENTRY_MESSAGE);
+
+  if (opts.rejectExistingUserEntries && buyerUserId) {
+    const existingForAccount = await tx.registration.findFirst({
+      where: { eventId: event.id, userId: buyerUserId, status: duplicateStatus },
+      select: { id: true },
+    });
+    if (existingForAccount) return refused("duplicate", "You are already registered for this event.");
+  }
+
+  if (opts.rejectExistingEntries) {
+    // A place left for later names nobody yet, so it cannot duplicate anyone.
+    const named = entries.filter((e) => !e.participant.pnd);
+    const emails = [...new Set(named.map((e) => normalizeEmail(e.participant.em)).filter(Boolean))];
+    const existing = await tx.registration.findMany({
+      where: { eventId: event.id, status: duplicateStatus, athleteEmail: { in: emails, mode: "insensitive" } },
+      select: { athleteEmail: true, firstName: true, lastName: true, dateOfBirth: true },
+    });
+    // Match on the person, not just the address: one email can legitimately
+    // carry several entries (a parent registering their children).
+    const taken = new Set(
+      existing.map((r) =>
+        entryIdentityKey(r.athleteEmail, r.firstName ?? "", r.lastName ?? "", r.dateOfBirth ?? ""),
+      ),
+    );
+    for (const { participant } of named) {
+      const key = entryIdentityKey(participant.em, participant.fn, participant.ln, participant.dob);
+      if (taken.has(key)) {
+        return refused("duplicate", `${athleteNameFromParticipant(participant)} is already registered for this event.`);
+      }
+      // Catches duplicates inside a single order too.
+      taken.add(key);
+    }
+  }
+
+  const teams = opts.teams ?? [];
+  if (teams.length > 0) {
+    const taken = await findTakenTeamNames(event.id, teams.map((t) => t.name), tx);
+    if (taken) return refused("duplicate", `A team called "${taken}" is already entered in this event.`);
+  }
+
+  // Tier quantities count tickets, or teams for a team tier. Unexpired holds
+  // count as taken, except this order's own (#639).
+  const requestedByWave = requestedUnitsByWave(entries);
+  const usedLabels = Object.keys(requestedByWave);
+  const needsCapCheck = event.cap != null;
+  const needsWaveCheck = hasCappedWave(waves, usedLabels);
+  if (needsCapCheck || needsWaveCheck) {
+    const taken = await placesTaken(tx, event.id, {
+      countTotal: needsCapCheck,
+      countWaves: needsWaveCheck,
+      exclude: stripePaymentIntentId,
+    });
+    const capacityError = getCapacityError({
+      cap: event.cap,
+      confirmedTotal: taken.total,
+      requestedTotal: entries.length,
+      waves,
+      usedLabels,
+      confirmedByWave: taken.byWave,
+      requestedByWave,
+    });
+    if (capacityError) return refused("capacity", capacityError);
+  }
+
+  return { kind: "ok", requestedByWave, capped: needsCapCheck || needsWaveCheck };
+}
+
+export type ReserveOutcome =
+  /** alreadyRecorded: rows for this PaymentIntent exist, so there is nothing to capture for. */
+  | { ok: true; alreadyRecorded?: boolean }
+  | ConfirmRefusal;
+
+/**
+ * Check a paid order and hold its places for the capture, without writing it.
+ *
+ * The paid confirm calls this, captures the card with the event lock released,
+ * then calls insertConfirmedRegistrations (#639). The hold keeps the place
+ * through the capture, so a burst of confirms queues only on these two short
+ * transactions and never on a Stripe call. The order's checkout hold, when it
+ * has one, is extended rather than duplicated.
+ */
+export async function reserveOrderForCapture(
+  opts: ConfirmOrderOptions & { stripePaymentIntentId: string },
+  now = new Date(),
+): Promise<ReserveOutcome> {
+  return prisma.$transaction(async (tx) => {
+    await lockEventEntries(tx, opts.event.id);
+    const checked = await checkOrder(tx, opts);
+    if (checked.kind === "recorded") return { ok: true as const, alreadyRecorded: true };
+    if (checked.kind === "refused") return checked.refusal;
+    if (!checked.capped) return { ok: true as const };
+
+    const until = new Date(now.getTime() + CAPTURE_HOLD_MS);
+    const existing = await tx.registrationHold.findUnique({
+      where: { paymentIntentId: opts.stripePaymentIntentId },
+      select: { id: true, expiresAt: true },
+    });
+    const data = { people: opts.entries.length, tierUnits: checked.requestedByWave };
+    if (existing) {
+      await tx.registrationHold.update({
+        where: { id: existing.id },
+        data: { ...data, expiresAt: existing.expiresAt > until ? existing.expiresAt : until },
+      });
+    } else {
+      await tx.registrationHold.create({
+        data: { ...data, eventId: opts.event.id, paymentIntentId: opts.stripePaymentIntentId, expiresAt: until },
+      });
+    }
+    return { ok: true as const };
+  }, CONFIRM_TRANSACTION);
+}
+
+/**
+ * Write the registrations for an order.
+ *
+ * The capacity check runs inside the same transaction as the insert, so two
+ * concurrent orders can never both pass the count and oversell the event. No
+ * Stripe call runs in here: a paid order is captured before this, with its
+ * place held (reserveOrderForCapture), so the event lock is held only for the
+ * database work.
+ */
+export async function insertConfirmedRegistrations(opts: ConfirmOrderOptions): Promise<ConfirmOutcome> {
+  const { event, organiserId, entries, buyerUserId, userIdByEmail, stripePaymentIntentId } = opts;
+  const registrationIds = entries.map(() => randomUUID());
 
   return prisma.$transaction(async (tx) => {
-    // Confirms for one event run one at a time. Every check below (duplicate
+    // Confirms for one event run one at a time. Every check (duplicate
     // entries, team names, tier and event capacity) reads rows and then
     // writes; under READ COMMITTED two concurrent confirms could both pass and
     // both write, overselling a tier or entering two teams with one name.
     // Every writer that can add or change an entry takes this same lock.
     await lockEventEntries(tx, event.id);
 
-    // A PaymentIntent belongs to one event, so under that event's lock this
-    // check cannot race another delivery of the same payment.
-    if (stripePaymentIntentId) {
-      const recorded = await tx.registration.count({ where: { stripePaymentIntentId } });
-      if (recorded > 0) return { ok: true as const, registrationIds: [], alreadyRecorded: true };
-    }
-
-    if (opts.beforeInsert) {
-      const stale = await opts.beforeInsert(tx);
-      if (stale) return { ok: false as const, reason: "stale" as const, error: stale };
-    }
-
-    // Every path that creates an entry comes through here, so this is the
-    // backstop for the organisation's block list (#571). The routes check
-    // earlier too, so a blocked person is normally stopped before paying.
-    const block = await findOrganiserBlock(
-      organiserId,
-      {
-        userIds: [buyerUserId, ...Object.values(userIdByEmail)],
-        emails: entries.filter((e) => !e.participant.pnd).map((e) => e.participant.em),
-      },
-      tx,
-    );
-    if (block) return { ok: false as const, reason: "blocked" as const, error: BLOCKED_ENTRY_MESSAGE };
-
-    if (opts.rejectExistingUserEntries && buyerUserId) {
-      const existingForAccount = await tx.registration.findFirst({
-        where: { eventId: event.id, userId: buyerUserId, status: duplicateStatus },
-        select: { id: true },
-      });
-      if (existingForAccount) {
-        return {
-          ok: false as const,
-          reason: "duplicate" as const,
-          error: "You are already registered for this event.",
-        };
-      }
-    }
-
-    if (opts.rejectExistingEntries) {
-      // A place left for later names nobody yet, so it cannot duplicate anyone.
-      const named = entries.filter((e) => !e.participant.pnd);
-      const emails = [...new Set(named.map((e) => normalizeEmail(e.participant.em)).filter(Boolean))];
-      const existing = await tx.registration.findMany({
-        where: { eventId: event.id, status: duplicateStatus, athleteEmail: { in: emails, mode: "insensitive" } },
-        select: { athleteEmail: true, firstName: true, lastName: true, dateOfBirth: true },
-      });
-      // Match on the person, not just the address: one email can legitimately
-      // carry several entries (a parent registering their children).
-      const taken = new Set(
-        existing.map((r) =>
-          entryIdentityKey(r.athleteEmail, r.firstName ?? "", r.lastName ?? "", r.dateOfBirth ?? ""),
-        ),
-      );
-      for (const { participant } of named) {
-        const key = entryIdentityKey(participant.em, participant.fn, participant.ln, participant.dob);
-        if (taken.has(key)) {
-          return {
-            ok: false as const,
-            reason: "duplicate" as const,
-            error: `${athleteNameFromParticipant(participant)} is already registered for this event.`,
-          };
-        }
-        // Catches duplicates inside a single order too.
-        taken.add(key);
-      }
-    }
+    const checked = await checkOrder(tx, opts);
+    if (checked.kind === "recorded") return { ok: true as const, registrationIds: [], alreadyRecorded: true };
+    if (checked.kind === "refused") return checked.refusal;
 
     const teams = opts.teams ?? [];
-    if (teams.length > 0) {
-      const taken = await findTakenTeamNames(event.id, teams.map((t) => t.name), tx);
-      if (taken) {
-        return {
-          ok: false as const,
-          reason: "duplicate" as const,
-          error: `A team called "${taken}" is already entered in this event.`,
-        };
-      }
-    }
-
-    // Tier quantities count tickets, or teams for a team tier.
-    const requestedByWave = requestedUnitsByWave(entries);
-    const usedLabels = Object.keys(requestedByWave);
-    const needsCapCheck = event.cap != null;
-    const needsWaveCheck = hasCappedWave(waves, usedLabels);
-    const confirmedTotal = needsCapCheck
-      ? await tx.registration.count({ where: { eventId: event.id, ...HOLDS_PLACE_WHERE } })
-      : 0;
-    const confirmedRows = needsWaveCheck
-      ? await tx.registration.groupBy({
-          by: ["waveLabel", "teamId"],
-          where: { eventId: event.id, ...HOLDS_PLACE_WHERE },
-          _count: { _all: true },
-        })
-      : [];
-    const confirmedByWave = confirmedUnitsByWave(confirmedRows);
-    const capacityError = getCapacityError({
-      cap: event.cap,
-      confirmedTotal,
-      requestedTotal: entries.length,
-      waves,
-      usedLabels,
-      confirmedByWave,
-      requestedByWave,
-    });
-    if (capacityError) {
-      return { ok: false as const, reason: "capacity" as const, error: capacityError };
-    }
-
     // Team rows first, so each member's entry can point at its team.
     const teamIdByIndex = new Map<number, string>();
     for (const team of teams) {
@@ -467,10 +524,11 @@ export async function insertConfirmedRegistrations(opts: {
       }),
     });
 
-    if (opts.afterInsert) await opts.afterInsert();
+    // The place is an entry now, so its hold no longer needs to count.
+    if (stripePaymentIntentId) await releaseHoldForPaymentIntent(stripePaymentIntentId, tx);
 
     return { ok: true as const, registrationIds };
-  }, opts.afterInsert ? AFTER_INSERT_TRANSACTION : CONFIRM_TRANSACTION);
+  }, CONFIRM_TRANSACTION);
 }
 
 /**
@@ -540,13 +598,6 @@ export function athleteUserIdsFor(
     return userIdByEmail[email] ?? null;
   });
 }
-
-/**
- * Room for a Stripe call inside the transaction. Prisma's default 5 s timeout
- * is shorter than a slow capture. The capture's own timeout is shorter still
- * (lib/paid-order-confirm.ts), so Stripe gives up before the transaction does.
- */
-const AFTER_INSERT_TRANSACTION = { maxWait: 10_000, timeout: 20_000 };
 
 /**
  * Tell the organiser and email the athletes. Best-effort throughout: the

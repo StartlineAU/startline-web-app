@@ -33,6 +33,14 @@ const prismaMock = vi.hoisted(() => {
     organiserBlock: { findFirst: mocks.organiserBlockFindFirst },
     notification: { create: mocks.notificationCreate },
     pendingOrder: { create: async () => ({ id: "order-1" }) },
+    // Checkout holds (#639). None unless a test adds one.
+    registrationHold: {
+      findMany: async () => [],
+      findUnique: async () => null,
+      create: async () => ({ id: "hold-1", expiresAt: new Date(Date.now() + 15 * 60 * 1000) }),
+      update: async () => ({}),
+      deleteMany: async () => ({ count: 0 }),
+    },
     // The capacity check and the insert share one transaction; the mock hands
     // the callback the same client so both are observed by the spies above.
     $transaction: (fn: (tx: unknown) => unknown) => fn(client),

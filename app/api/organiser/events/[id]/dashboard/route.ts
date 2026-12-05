@@ -6,6 +6,7 @@ import { entryOrganiserNetCents, ticketFeeBreakdown } from "@/lib/platform-fee";
 import { idParams } from "@/lib/schemas";
 import { checkInWindow, checkInWindowJson } from "@/lib/check-in-window";
 import { publishedEditNeedsReview } from "@/lib/event-revision";
+import { heldPlaces } from "@/lib/registration-holds";
 
 export async function GET(
   _req: NextRequest,
@@ -59,7 +60,10 @@ export async function GET(
     for (const r of registrations) {
       if (r.waveLabel) soldByWave[r.waveLabel] = (soldByWave[r.waveLabel] ?? 0) + 1;
     }
-    const wavesWithSold = waves.map(w => ({ ...w, sold: soldByWave[w.label] ?? 0 }));
+    // Places held by athletes paying right now (#639). Not sold yet, but not
+    // available either, so the organiser sees why a tier reads full.
+    const held = await heldPlaces(prisma, id);
+    const wavesWithSold = waves.map(w => ({ ...w, sold: soldByWave[w.label] ?? 0, held: held.byWave[w.label] ?? 0 }));
 
     const count = registrationCount;
     const hasRealData = count > 0;
@@ -121,6 +125,8 @@ export async function GET(
         state:             event.state,
         cap:               event.cap,
         registrationCount: count,
+        // People in checkouts still paying, whose places are held (#639).
+        heldCount:         held.total,
         checkedInCount,
         timeZone:          event.timeZone,
         // When athletes can check in, and whether the organiser opened it early (#543).
