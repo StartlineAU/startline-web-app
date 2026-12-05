@@ -16,6 +16,7 @@ import { sanitizeHtml } from "@/lib/sanitize-html";
 import { withTicketFormat } from "@/lib/team-tickets";
 import { tidyLocationText } from "@/lib/event-location";
 import { checkEventLocation } from "@/lib/event-location-verify";
+import { newEventRefundPolicy } from "@/lib/organisation-refund-policy";
 
 const VALID_STATUSES = ["DRAFT", "PENDING", "APPROVED", "IN_PROGRESS", "REJECTED", "ARCHIVED", "CANCELLED"] as const;
 
@@ -140,7 +141,7 @@ export async function POST(req: NextRequest) {
 
   const organiser = await prisma.organiser.findUnique({
     where:  { id: organiserId },
-    select: { id: true, verified: true, status: true, orgName: true },
+    select: { id: true, verified: true, status: true, orgName: true, refundTiers: true, refundPolicy: true },
   });
   if (!organiser) return NextResponse.json({ error: "Organiser not found." }, { status: 404 });
   if (organiser.status === "SUSPENDED") {
@@ -208,8 +209,11 @@ export async function POST(req: NextRequest) {
         inclusions:       body.inclusions        ?? null,
         extras:           body.extras            ?? null,
         activations:      body.activations       ?? null,
-        refundTiers:      body.refundTiers       ?? [],
-        refundPolicy:     body.refundPolicy      ?? null,
+        // The organisation's policy unless the payload sets one for this event,
+        // as an organiser's create does. Writing the payload's tiers onto an
+        // event left following the organisation showed a policy the next
+        // organisation save would silently replace.
+        ...newEventRefundPolicy(organiser, body),
         registrationType: body.registrationType  ?? "startline",
         feeStructure:     body.feeStructure      ?? "athlete",
         registrationUrl:  body.registrationUrl   ?? null,

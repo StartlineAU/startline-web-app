@@ -18,6 +18,7 @@ import { hasAbn, ABN_REQUIRED_MESSAGE } from "@/lib/abn";
 import { takesPayments } from "@/lib/event-approval";
 import { baselineChanges, recordEventChange } from "@/lib/event-change-log";
 import { withTicketFormat } from "@/lib/team-tickets";
+import { newEventRefundPolicy } from "@/lib/organisation-refund-policy";
 export async function GET() {
   const auth = await requireOrganiser();
   if (auth.error) return auth.error;
@@ -195,13 +196,7 @@ export async function POST(req: NextRequest) {
         extras:           body.extras            ?? null,
         activations:      body.activations       ?? null,
         // The organisation's policy unless the organiser set one for this event.
-        refundFollowsOrg: body.refundFollowsOrg !== false,
-        refundTiers:      body.refundFollowsOrg === false
-          ? (body.refundTiers ?? [])
-          : (orgRefund.refundTiers ?? body.refundTiers ?? []),
-        refundPolicy:     body.refundFollowsOrg === false
-          ? (body.refundPolicy ?? null)
-          : (orgRefund.refundPolicy ?? body.refundPolicy ?? null),
+        ...newEventRefundPolicy(orgRefund, body),
         registrationType,
         feeStructure:     body.feeStructure      ?? "athlete",
         registrationUrl:  body.registrationUrl   ?? null,
