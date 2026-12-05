@@ -11,9 +11,10 @@ export const MOBILE_APP_ID = "com.startlineau.app";
 
 /**
  * Apple Developer Team ID, from developer.apple.com → Membership. Ten
- * characters, e.g. "A1B2C3D4E5". Empty until the Apple account exists.
+ * characters, e.g. "A1B2C3D4E5". Public, not a secret. Read at build time
+ * because the association route is prerendered.
  */
-export const APPLE_TEAM_ID = "";
+export const APPLE_TEAM_ID = (process.env.APPLE_TEAM_ID ?? "").trim();
 
 /**
  * SHA-256 fingerprints of the certificates that sign the Android app, as
@@ -22,8 +23,13 @@ export const APPLE_TEAM_ID = "";
  */
 export const ANDROID_CERT_SHA256: string[] = [];
 
-/** Paths that open the app rather than the browser. */
-export const APP_LINK_PATHS = ["/events/*", "/activity", "/activity/*", "/checkin/*", "/organiser", "/organiser/*"];
+/**
+ * Web paths that open the app rather than the browser. Each one needs a native
+ * screen. Organiser pages stay on the web for now, and nested web routes such
+ * as event registration and QR check-in are rewritten by the native app's
+ * `+native-intent` handler.
+ */
+export const APP_LINK_PATHS = ["/events/*", "/activity", "/checkin/*"];
 
 export function appleAppSiteAssociation(teamId: string = APPLE_TEAM_ID) {
   if (!teamId) return null;
