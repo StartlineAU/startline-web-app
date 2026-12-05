@@ -79,6 +79,8 @@ async function finishedEvent(title: string) {
       level: "All levels",
       categories: [],
       waves: [{ label: "General", price: "0" }],
+      // NOT NULL with no default in the database; Prisma sends null without it.
+      photos: [],
     },
   });
   created.eventIds.push(event.id);
