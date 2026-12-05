@@ -22,6 +22,7 @@ import { AccountSecurityNoticeEmail } from "@/emails/account-security-notice";
 import { OrganiserInviteEmail } from "@/emails/organiser-invite";
 import { OrganiserClaimEmail } from "@/emails/organiser-claim";
 import { PaymentAdjustmentEmail } from "@/emails/payment-adjustment";
+import { EntryNotConfirmedEmail } from "@/emails/entry-not-confirmed";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { formatEmailDate, formatEmailTime } from "@/lib/email-format";
 import { formatEventPlace } from "@/lib/event-place";
@@ -807,6 +808,46 @@ export async function sendEventCancelledEmails(
     items.map(async ({ to, data }) => ({ to, email: await buildEventCancelledEmail(data) })),
   );
   return sendEmailBatch(messages, "event cancelled");
+}
+
+// ── Paid entry not confirmed (#569) ──────────────────────────────────────────
+// The athlete paid, but the order could not become entries: the event filled,
+// closed or changed while they were at the card form. Usually the card was only
+// authorised and the hold is released; an older or already-captured payment is
+// refunded instead.
+export interface EntryNotConfirmedEmailData {
+  athleteName?: string | null;
+  eventId: string;
+  eventTitle: string;
+  reason: string;
+  charged: boolean;
+  amountCents: number;
+}
+
+export async function buildEntryNotConfirmedEmail(
+  data: EntryNotConfirmedEmailData,
+  { siteUrl = SITE }: { siteUrl?: string } = {},
+): Promise<BuiltEmail> {
+  const rendered = await renderEmail(
+    EntryNotConfirmedEmail({
+      greeting: firstNameGreeting(data.athleteName),
+      eventTitle: data.eventTitle,
+      reason: data.reason,
+      charged: data.charged,
+      amount: `$${(data.amountCents / 100).toFixed(2)}`,
+      eventUrl: `${siteUrl}/events/${encodeURIComponent(data.eventId)}`,
+      supportUrl: `${siteUrl}/support`,
+    }),
+  );
+  const subject = data.charged
+    ? `Your entry for ${data.eventTitle} wasn't confirmed: refund on its way`
+    : `Your entry for ${data.eventTitle} wasn't confirmed: you haven't been charged`;
+  return { subject, ...rendered };
+}
+
+export async function sendEntryNotConfirmedEmail(to: string, data: EntryNotConfirmedEmailData) {
+  if (!to || !getResend()) return;
+  await sendOne(to, await buildEntryNotConfirmedEmail(data));
 }
 
 // ── Account security notice ──────────────────────────────────────────────────

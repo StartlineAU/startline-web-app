@@ -21,6 +21,7 @@ import {
   buildRefundOverrideEmail,
   buildEventCancelledEmail,
   buildEventFinishedEmail,
+  buildEntryNotConfirmedEmail,
 } from "@/lib/email";
 import { formatEmailDate, formatEmailTime, googleCalendarUrl } from "@/lib/email-format";
 import { formatEventPlace } from "@/lib/event-place";
@@ -167,6 +168,10 @@ const allEmails: [string, () => Promise<{ html: string; text: string }>][] = [
   )],
   ["finished", () => buildEventFinishedEmail(
     { eventId: "evt-1", eventTitle: "Harbour 10K", entries: 120, checkedIn: 104, withResults: 0 },
+    opts,
+  )],
+  ["entry not confirmed", () => buildEntryNotConfirmedEmail(
+    { athleteName: "Harper", eventId: "evt-1", eventTitle: "Harbour 10K", reason: "This event is sold out.", charged: false, amountCents: 10540 },
     opts,
   )],
   ["refund override", () => buildRefundOverrideEmail({ athleteName: "Harper", eventTitle: "Harbour 10K", organiserDecision: "declined", decision: "approved", note: "Date <moved>" })],
@@ -327,5 +332,32 @@ describe("event finished email (#561)", () => {
     );
     expect(text).not.toContain("Enter results");
     expect(text).not.toContain("Checked in");
+  });
+});
+
+describe("entry not confirmed (#569)", () => {
+  const base = {
+    athleteName: "Harper Jones",
+    eventId: "evt 1",
+    eventTitle: "Harbour 10K",
+    reason: "This event is sold out.",
+    amountCents: 10540,
+  };
+
+  it("tells an athlete whose hold was released that they were not charged", async () => {
+    const email = await buildEntryNotConfirmedEmail({ ...base, charged: false });
+    expect(email.subject).toMatch(/haven't been charged/i);
+    expect(email.text).toContain("This event is sold out.");
+    expect(email.text).toContain("$105.40");
+    expect(email.text).toMatch(/released/i);
+    expect(email.text).not.toMatch(/refund/i);
+    expect(email.html).toContain("/events/evt%201");
+  });
+
+  it("tells an athlete who was charged that a refund is on its way", async () => {
+    const email = await buildEntryNotConfirmedEmail({ ...base, charged: true });
+    expect(email.subject).toMatch(/refund/i);
+    expect(email.text).toMatch(/refund on its way/i);
+    expect(email.text).not.toMatch(/haven't been charged/i);
   });
 });

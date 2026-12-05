@@ -151,6 +151,8 @@ describe("team checkout (#541)", () => {
     expect(args.metadata.teams).toBeUndefined();
     expect(args.metadata.userEmail).toBeUndefined();
     expect(args.metadata.userName).toBeUndefined();
+    // Authorised only; the webhook captures once the entries are saved (#569).
+    expect(args.capture_method).toBe("manual");
   });
 
   it("refuses a team with the wrong number of members", async () => {

@@ -19,7 +19,8 @@ if (!process.env.STRIPE_SECRET_KEY) {
  * Stripe lifecycle E2E — REAL test-mode Stripe, env-guarded.
  *
  * Covers checkout (via the real /api/checkout route, which the validation
- * script bypasses) → card confirm → signed webhook → CONFIRMED registration →
+ * script bypasses) → card authorised → signed webhook → CONFIRMED registration
+ * and card captured →
  * athlete refund-request → admin refund. Skips entirely when STRIPE_SECRET_KEY
  * or STRIPE_WEBHOOK_SECRET is absent, mirroring the hasCognito guard in
  * auth.spec.ts so CI without Stripe stays green.
@@ -93,7 +94,7 @@ async function getOrganiser() {
   });
 }
 
-async function postSignedWebhook(paymentIntent: Stripe.PaymentIntent) {
+async function postSignedWebhook(paymentIntent: Stripe.PaymentIntent, type = "payment_intent.succeeded") {
   const payload = JSON.stringify({
     id: `evt_test_${Date.now()}`,
     object: "event",
@@ -102,7 +103,7 @@ async function postSignedWebhook(paymentIntent: Stripe.PaymentIntent) {
     livemode: false,
     pending_webhooks: 1,
     request: { id: null, idempotency_key: null },
-    type: "payment_intent.succeeded",
+    type,
     data: { object: paymentIntent },
   });
   const signature = stripe.webhooks.generateTestHeaderString({
@@ -169,14 +170,16 @@ test.describe("stripe lifecycle (real test-mode Stripe)", () => {
     expect(pi.application_fee_amount).toBe(fee + processingFee);
     expect(pi.transfer_data?.destination).toBe(organiser.stripeAccountId);
 
-    // 3. Confirm with a Stripe test card.
+    // 3. Confirm with a Stripe test card. Checkout uses manual capture (#569),
+    //    so the card is only authorised at this point.
     const confirmed = await stripe.paymentIntents.confirm(pi.id, { payment_method: "pm_card_visa" });
-    expect(confirmed.status).toBe("succeeded");
+    expect(confirmed.status).toBe("requires_capture");
 
-    // 4. Signed webhook → CONFIRMED registration.
+    // 4. Signed webhook → CONFIRMED registration, then the card is captured.
     const retrieved = await stripe.paymentIntents.retrieve(pi.id);
-    const webhookRes = await postSignedWebhook(retrieved);
+    const webhookRes = await postSignedWebhook(retrieved, "payment_intent.amount_capturable_updated");
     expect(webhookRes.status).toBe(200);
+    expect((await stripe.paymentIntents.retrieve(pi.id)).status).toBe("succeeded");
 
     const registration = await prisma.registration.findFirst({
       where: { stripePaymentIntentId: pi.id },

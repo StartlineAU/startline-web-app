@@ -140,6 +140,18 @@ describe("allocateRefund", () => {
 });
 
 describe("syncChargeRefunds", () => {
+  it("ignores a released authorisation that was never captured (#569)", async () => {
+    mocks.refundsList.mockResolvedValue({ data: [refund("re_release", 10540)] });
+    mocks.registration.findMany.mockResolvedValue([entry("a")]);
+
+    await syncChargeRefunds(charge({ captured: false, refunded: true }));
+
+    expect(mocks.refundsList).not.toHaveBeenCalled();
+    expect(mocks.registration.updateMany).not.toHaveBeenCalled();
+    expect(mocks.paymentAdjustment.create).not.toHaveBeenCalled();
+    expect(mocks.sendAlert).not.toHaveBeenCalled();
+  });
+
   it("records a dashboard refund and takes the entry out of the payout", async () => {
     mocks.refundsList.mockResolvedValue({ data: [refund("re_dash", 5000)] });
     mocks.registration.findMany.mockResolvedValue([entry("a")]);

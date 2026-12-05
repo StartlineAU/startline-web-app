@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { getStripe } from "@/lib/stripe";
 import { rateLimit } from "@/lib/rate-limit";
 import { reportCaught } from "@/lib/error-reporting";
 import { pendingOrderIsLive } from "@/lib/pending-order";
+import { retrieveCheckoutPaymentIntent } from "@/lib/checkout-client-secret";
 
 // POST /api/checkout/accept-terms
 //
@@ -14,38 +14,36 @@ import { pendingOrderIsLive } from "@/lib/pending-order";
 // stamp rather than assuming it.
 //
 // The caller proves the payment is theirs with the PaymentIntent's client
-// secret, the same credential that lets them confirm it. Checkout works for
-// guests, so there may be no session to check instead.
+// secret (lib/checkout-client-secret.ts).
 
 const bodySchema = z.object({
   clientSecret: z.string().min(1).max(255),
 });
-
-const SECRET_SHAPE = /^(pi_[A-Za-z0-9]+)_secret_[A-Za-z0-9]+$/;
 
 export async function POST(req: NextRequest) {
   const blocked = await rateLimit(req, { prefix: "accept-terms", limit: 20, windowSeconds: 600 });
   if (blocked) return blocked;
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
-  const match = parsed.success ? SECRET_SHAPE.exec(parsed.data.clientSecret) : null;
-  if (!parsed.success || !match) {
+  if (!parsed.success) {
     return NextResponse.json({ error: "Invalid payment reference." }, { status: 400 });
   }
-  const clientSecret = parsed.data.clientSecret;
-  const paymentIntentId = match[1];
 
   try {
-    const stripe = getStripe();
-    const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
-
-    const expected = Buffer.from(paymentIntent.client_secret ?? "");
-    const given = Buffer.from(clientSecret);
-    if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
+    const paymentIntent = await retrieveCheckoutPaymentIntent(parsed.data.clientSecret);
+    if (!paymentIntent) {
       return NextResponse.json({ error: "Invalid payment reference." }, { status: 400 });
     }
-    // Only a checkout PaymentIntent that has not been paid yet.
-    if (!paymentIntent.metadata?.eventId || paymentIntent.status === "succeeded" || paymentIntent.status === "canceled") {
+    const paymentIntentId = paymentIntent.id;
+    const stripe = getStripe();
+    // Only a checkout PaymentIntent the athlete has not confirmed yet. An
+    // authorised one (requires_capture) is already paid for, just not captured.
+    if (
+      !paymentIntent.metadata?.eventId ||
+      paymentIntent.status === "succeeded" ||
+      paymentIntent.status === "requires_capture" ||
+      paymentIntent.status === "canceled"
+    ) {
       return NextResponse.json({ error: "This payment can no longer be changed." }, { status: 409 });
     }
 
