@@ -97,17 +97,17 @@ export default function SimpleRoster({
           {visible.map((a) => (
             <div key={a.id} role="row" className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-white/[0.03] group">
               <span role="cell" className="min-w-0 flex-1">
-                <span className="font-headline text-[13.5px] font-bold text-white/90 truncate block">
-                  {a.name}
+                <span className="flex min-w-0 items-center gap-2 font-headline text-[13.5px] font-bold text-white/90">
+                  <span className="min-w-0 truncate">{a.name}</span>
                   {a.teamName && (
-                    <span className="ml-2 inline-flex items-center align-middle font-headline text-[9px] font-bold uppercase tracking-widest text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.5" data-testid="team-badge">
+                    <span className="block shrink-0 max-w-[45%] truncate font-headline text-[9px] font-bold uppercase tracking-widest text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.5" title={a.teamName} data-testid="team-badge">
                       {a.teamName}
                     </span>
                   )}
                   {a.medicalNotes && (
                     <span
                       title={`Medical: ${a.medicalNotes}`}
-                      className="ml-2 inline-flex items-center gap-1 align-middle font-headline text-[9px] font-bold uppercase tracking-widest text-amber-300 bg-amber-400/10 border border-amber-400/20 rounded px-1.5 py-0.5"
+                      className="inline-flex shrink-0 items-center gap-1 font-headline text-[9px] font-bold uppercase tracking-widest text-amber-300 bg-amber-400/10 border border-amber-400/20 rounded px-1.5 py-0.5"
                     >
                       <AlertCircle className="w-2.5 h-2.5" /> Medical
                     </span>

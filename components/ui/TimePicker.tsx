@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Clock, ChevronDown, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AnchoredPortal, scrollWithin, useAnchoredPanel } from "@/components/ui/anchored-panel";
 
 /* ═══════════════════════════════════════════════════════════════
    TIME PICKER
@@ -71,9 +72,7 @@ export default function TimePicker({
   ariaLabel,
 }: TimePickerProps) {
   const [open, setOpen]     = useState(false);
-  const [dropUp, setDropUp] = useState(false);
-  const ref     = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const { anchorRef: ref, panelRef, pos, place } = useAnchoredPanel({ open, setOpen, minWidth: 256, flipAt: 300 });
   const baseId  = useId();
   const domId   = id ?? baseId;
 
@@ -87,21 +86,14 @@ export default function TimePicker({
     : BASE_MINUTES;
 
   useEffect(() => {
-    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
-
-  useEffect(() => {
     if (!open) return;
     panelRef.current?.querySelectorAll<HTMLElement>('[data-selected="true"]')
-      .forEach(el => el.scrollIntoView({ block: "center" }));
-  }, [open]);
+      .forEach(el => scrollWithin(el, "center"));
+  }, [open, panelRef]);
 
   const toggleOpen = () => {
     if (open) { setOpen(false); return; }
-    const rect = ref.current?.getBoundingClientRect();
-    if (rect) setDropUp(window.innerHeight - rect.bottom < 300 && rect.top > 300);
+    place();
     setOpen(true);
   };
 
@@ -124,7 +116,6 @@ export default function TimePicker({
         id={domId}
         type="button"
         onClick={toggleOpen}
-        onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={ariaLabel}
@@ -157,15 +148,13 @@ export default function TimePicker({
         </button>
       )}
 
-      {open && (
+      {open && pos && (
+        <AnchoredPortal pos={pos}>
         <div
           ref={panelRef}
           role="dialog"
           aria-label="Choose a time"
-          className={cn(
-            "absolute left-0 z-50 w-full sm:w-64 bg-dark border border-dark-lighter rounded-xl shadow-xl p-2 modal-in",
-            dropUp ? "bottom-full mb-2" : "top-full mt-2",
-          )}
+          className="relative bg-dark border border-dark-lighter rounded-xl shadow-xl p-2 modal-in"
         >
           <div className="grid grid-cols-3 gap-1">
             {(["Hour", "Min", "AM/PM"] as const).map(h => (
@@ -222,6 +211,7 @@ export default function TimePicker({
             </button>
           </div>
         </div>
+        </AnchoredPortal>
       )}
     </div>
   );

@@ -88,7 +88,9 @@ export default function TeamMemberDetailsDialog({
 
   return (
     <Dialog open={!!place} onOpenChange={(open) => { if (!open) { reset(); onClose(); } }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto" data-testid="team-member-details-dialog">
+      {/* The dialog box itself must not scroll: the date and gender pickers
+          render into it and would be clipped (#623). The form scrolls instead. */}
+      <DialogContent className="flex max-h-[90vh] flex-col" data-testid="team-member-details-dialog">
         <DialogHeader>
           <DialogTitle>Add {place?.athleteName ?? "team member"}</DialogTitle>
           <DialogDescription>
@@ -97,6 +99,7 @@ export default function TeamMemberDetailsDialog({
           </DialogDescription>
         </DialogHeader>
 
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
         <ParticipantFormSection
           frameless
           index={0}
@@ -115,6 +118,7 @@ export default function TeamMemberDetailsDialog({
         />
 
         {error && <p className="text-[13px] text-red-300">{error}</p>}
+        </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => { reset(); onClose(); }}>Not now</Button>
           <Button onClick={save} disabled={saving}>

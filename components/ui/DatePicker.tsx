@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, startTransition } from "react";
+import { useEffect, useState, startTransition } from "react";
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AnchoredPortal, useAnchoredPanel } from "@/components/ui/anchored-panel";
 
 /* ═══════════════════════════════════════════════════════════════
    DATE PICKER
@@ -79,18 +80,12 @@ export default function DatePicker({
   };
 
   const [open, setOpen]           = useState(false);
-  const [dropUp, setDropUp]       = useState(false);
   const [showYears, setShowYears] = useState(false);
   const [viewYear, setViewYear]   = useState(parseView(value).year);
   const [viewMonth, setViewMonth] = useState(parseView(value).month);
   const [picking, setPicking]     = useState<"start" | "end">("start");
-  const ref = useRef<HTMLDivElement>(null);
+  const { anchorRef: ref, panelRef, pos, place } = useAnchoredPanel({ open, setOpen, minWidth: 288, flipAt: 400 });
 
-  useEffect(() => {
-    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
   useEffect(() => {
     if (value) { startTransition(() => { const [y, m] = value.split("-").map(Number); setViewYear(y); setViewMonth(m - 1); }); }
   }, [value]);
@@ -98,9 +93,8 @@ export default function DatePicker({
   const toggleOpen = () => {
     if (!open) {
       setShowYears(false);
-      // Flip upwards when the panel would run off the bottom of the viewport.
-      const rect = ref.current?.getBoundingClientRect();
-      if (rect) setDropUp(window.innerHeight - rect.bottom < 400 && rect.top > 400);
+      // Flips upwards when the panel would run off the bottom of the viewport.
+      place();
       setPicking(value && !rangeEnd ? "end" : "start");
       const view = parseView(value);
       setViewYear(view.year); setViewMonth(view.month);
@@ -186,12 +180,11 @@ export default function DatePicker({
         <ChevronDown className={cn("w-4 h-4 text-muted-dark shrink-0 ml-2 transition-transform duration-200", open && "rotate-180")} />
       </button>
 
-      {open && (
+      {open && pos && (
+        <AnchoredPortal pos={pos}>
         <div
-          className={cn(
-            "absolute left-0 z-50 bg-dark border border-dark-lighter rounded-xl shadow-xl p-4 w-full sm:w-72 modal-in",
-            dropUp ? "bottom-full mb-2" : "top-full mt-2",
-          )}
+          ref={panelRef}
+          className="bg-dark border border-dark-lighter rounded-xl shadow-xl p-4 modal-in"
         >
           {isRange && (
             <div className="mb-3 flex items-center justify-between">
@@ -287,6 +280,7 @@ export default function DatePicker({
             </>
           )}
         </div>
+        </AnchoredPortal>
       )}
     </div>
   );

@@ -395,11 +395,15 @@ export function DisciplinePill({ form, update, missing }: Props & { missing?: st
       </button>
 
       {open && pos && typeof document !== "undefined" && createPortal(
+        // The wrapper carries the drop-up shift. popIn animates the list's own
+        // transform and clears it when done, which would wipe the shift and
+        // drop the menu over the button.
+        <div style={{ left: pos.left, top: pos.top, transform: pos.up ? "translateY(-100%)" : undefined }}
+          className="fixed z-[70]">
         <div ref={listRef} id={listId} role="listbox" aria-label="Category" tabIndex={-1}
           aria-activedescendant={`discipline-option-${DISCIPLINES[active].v}`}
           onKeyDown={onListKey}
-          style={{ left: pos.left, top: pos.top, transform: pos.up ? "translateY(-100%)" : undefined }}
-          className="fixed z-[70] w-72 max-w-[calc(100vw-32px)] rounded-lg border border-dark-lighter bg-dark-light p-1.5 shadow-2xl focus:outline-none">
+          className="w-72 max-w-[calc(100vw-32px)] rounded-lg border border-dark-lighter bg-dark-light p-1.5 shadow-2xl focus:outline-none">
           {DISCIPLINES.map((d, i) => {
             const on = form.discipline === d.v;
             return (
@@ -418,6 +422,7 @@ export function DisciplinePill({ form, update, missing }: Props & { missing?: st
               </div>
             );
           })}
+        </div>
         </div>,
         document.body,
       )}
