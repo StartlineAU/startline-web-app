@@ -328,6 +328,35 @@ describe("POST /api/stripe/webhook", () => {
     expect(mocks.pendingOrder.deleteMany).not.toHaveBeenCalled();
   });
 
+  // #4: a failed attempt must never write an entry. PaymentSheet keeps the
+  // intent open so the athlete can retry with another card.
+  it("acknowledges a failed card attempt without writing an entry", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    signedEvent(
+      {
+        id: "pi_declined",
+        metadata: { eventId: "seed-event-001", organiserId: "org-1" },
+        last_payment_error: { code: "card_declined", decline_code: "generic_decline" },
+      },
+      "payment_intent.payment_failed",
+    );
+
+    const res = await post({ type: "payment_intent.payment_failed" });
+
+    expect(res.status).toBe(200);
+    expect(mocks.registration.createMany).not.toHaveBeenCalled();
+    expect(mocks.refundCreate).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith("PaymentIntent failed:", {
+      paymentIntentId: "pi_declined",
+      eventId: "seed-event-001",
+      code: "card_declined",
+      declineCode: "generic_decline",
+    });
+    warn.mockRestore();
+  });
+
+  // #470: the Stripe fee the organiser absorbs is read off the intent's own
+  // application fee, never its metadata.
   it("records the Stripe fee taken in the application fee", async () => {
     signedEvent({
       id: "pi_fee",

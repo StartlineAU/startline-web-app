@@ -54,6 +54,14 @@ export async function POST(req: NextRequest) {
       case "payment_intent.succeeded":
         await confirmPaidOrder(event.data.object as Stripe.PaymentIntent);
         break;
+      // A declined or abandoned card attempt. Nothing was authorised and no
+      // entry exists, so this only records why, for diagnosing staging builds.
+      // It must not write a registration: PaymentSheet keeps the intent open so
+      // the athlete can retry with another card.
+      case "payment_intent.payment_failed":
+        logFailedPayment(event.data.object as Stripe.PaymentIntent);
+        break;
+      // Refunds and disputes made in Stripe rather than through Startline (#550).
       case "charge.refunded":
         await syncChargeRefunds(event.data.object as Stripe.Charge);
         break;
@@ -74,6 +82,22 @@ export async function POST(req: NextRequest) {
     reportCaught(err, "stripe:webhook");
     return NextResponse.json({ error: "Webhook handler failed." }, { status: 500 });
   }
+}
+
+/**
+ * A failed card attempt leaves no trace in the database: the webhook only
+ * creates entries from an authorisation, and PaymentSheet lets the athlete try
+ * another card on the same intent. Log enough to tell a staging decline from a
+ * broken card form, but never the buyer's details or anything from the card.
+ */
+function logFailedPayment(paymentIntent: Stripe.PaymentIntent): void {
+  const error = paymentIntent.last_payment_error;
+  console.warn("PaymentIntent failed:", {
+    paymentIntentId: paymentIntent.id,
+    eventId: paymentIntent.metadata?.eventId ?? null,
+    code: error?.code ?? null,
+    declineCode: error?.decline_code ?? null,
+  });
 }
 
 async function handleAccountUpdated(account: Stripe.Account) {

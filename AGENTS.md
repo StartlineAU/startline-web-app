@@ -154,9 +154,10 @@ both kinds under one secret, so local dev does not need it.
 `/api/stripe/webhook` is configured by hand in the Dashboard, so adding an event
 type in code means adding it there too, in **both** Stripe modes:
 `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`,
-`account.updated`, `charge.refunded`, `charge.dispute.created` and
-`charge.dispute.closed`. Subscribe a new type *before* deploying the code that
-needs it: the current handler acknowledges types it does not know.
+`payment_intent.payment_failed`, `account.updated`, `charge.refunded`,
+`charge.dispute.created` and `charge.dispute.closed`. Subscribe a new type
+*before* deploying the code that needs it: the current handler acknowledges
+types it does not know.
 
 ### Paid checkout: authorise, then capture
 
