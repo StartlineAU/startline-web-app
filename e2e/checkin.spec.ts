@@ -144,6 +144,9 @@ test("organiser generates a scannable check-in QR for their event", async ({ pag
 });
 
 test("downloads a print-ready A4 check-in poster", async ({ page }) => {
+  // Renders the poster PDF on first use, which alone can take most of the
+  // default CI budget on a cold server.
+  test.slow();
   await getCheckinUrl(page);
   const dialog = page.getByRole("dialog");
 
@@ -229,6 +232,9 @@ test("check-in is blocked before it opens", async ({ page }) => {
 });
 
 test("organiser opens check-in early and the athlete can check in (#543)", async ({ page }) => {
+  // Four page loads across two identities (QR, dashboard, reload, check-in)
+  // run past the 45s CI budget on a loaded shard.
+  test.slow();
   const url = await getCheckinUrl(page);
   const laterStart = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
   const laterEnd = new Date(laterStart.getTime() + 3 * 60 * 60 * 1000);
