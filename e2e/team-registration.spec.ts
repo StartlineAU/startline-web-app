@@ -7,7 +7,7 @@ ensureDatabaseUrl();
 
 // Team registration (#541). A team ticket is a tier with a team size: the
 // price is per person, the quantity counts teams, the buyer enters every
-// member, and race-day bib/wave/check-in/result belong to the team.
+// member, and race-day bib/wave/result belong to the team. Check-in is per member.
 //
 // Fixtures are free events so no Stripe keys are needed; they are local to
 // this spec and removed again.

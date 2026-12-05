@@ -14,6 +14,11 @@ export interface RosterAthlete {
   checkedInAt: string | null;
   /** Team entry: the team's name. */
   teamName?: string | null;
+  /**
+   * How many entries this athlete holds in the event. Two (a solo and a team
+   * place, say) means two races and two check-ins, one per row (#624).
+   */
+  entryCount?: number;
 }
 
 const PAGE = 50;
@@ -104,6 +109,15 @@ export default function SimpleRoster({
                       {a.teamName}
                     </span>
                   )}
+                  {a.entryCount && a.entryCount > 1 ? (
+                    <span
+                      data-testid="multi-entry-badge"
+                      title="This athlete holds more than one entry. Each entry checks in on its own."
+                      className="ml-2 inline-flex items-center align-middle font-headline text-[9px] font-bold uppercase tracking-widest text-muted-light bg-white/5 border border-white/10 rounded px-1.5 py-0.5"
+                    >
+                      {a.entryCount} entries
+                    </span>
+                  ) : null}
                   {a.medicalNotes && (
                     <span
                       title={`Medical: ${a.medicalNotes}`}
