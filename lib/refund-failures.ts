@@ -47,8 +47,14 @@ const formatAud = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
 /**
  * Handle `charge.refund.updated`. Only a move to `failed` matters here; every
- * other status change is ignored. Safe to receive more than once: an entry is
- * flagged once, and admins are emailed only by the delivery that flagged it.
+ * other status change is ignored. Safe to receive more than once: an entry or
+ * adjustment is flagged once, and admins are emailed only by the delivery that
+ * flagged something.
+ *
+ * A refund made in the Stripe dashboard is also a PaymentAdjustment. When it
+ * fails, the money never left, so it is marked failed and its unallocated
+ * cents are zeroed: it is then not taken off the payout, not matched to
+ * entries later, and not counted as owed by the organiser.
  */
 export async function handleRefundUpdated(refund: Stripe.Refund, now: Date = new Date()): Promise<void> {
   if (refund.status !== "failed") return;
@@ -63,35 +69,57 @@ export async function handleRefundUpdated(refund: Stripe.Refund, now: Date = new
       event: { select: { title: true, organiser: { select: { orgName: true } } } },
     },
   });
-  if (entries.length === 0) return;
+  const flagged = entries.length
+    ? await prisma.registration.updateMany({
+        where: { id: { in: entries.map((e) => e.id) }, refundFailedAt: null },
+        data: {
+          refundFailedAt: now,
+          refundFailureReason: (refund.failure_reason ?? "unknown").slice(0, 100),
+          refundFailureResolvedAt: null,
+        },
+      })
+    : { count: 0 };
 
-  const flagged = await prisma.registration.updateMany({
-    where: { id: { in: entries.map((e) => e.id) }, refundFailedAt: null },
-    data: {
-      refundFailedAt: now,
-      refundFailureReason: (refund.failure_reason ?? "unknown").slice(0, 100),
-      refundFailureResolvedAt: null,
-    },
+  const adjustment = await prisma.paymentAdjustment.updateMany({
+    where: { stripeObjectId: refund.id, kind: "REFUND", refundFailedAt: null },
+    data: { refundFailedAt: now, unallocatedCents: 0 },
   });
-  // A concurrent delivery got there first and sends the alert.
-  if (flagged.count === 0) return;
 
-  const event = entries[0].event;
+  // Nothing of ours, or a concurrent delivery got there first and alerts.
+  if (flagged.count === 0 && adjustment.count === 0) return;
+
   try {
+    const event =
+      entries[0]?.event ??
+      (
+        await prisma.paymentAdjustment.findUnique({
+          where: { stripeObjectId: refund.id },
+          select: { event: { select: { title: true, organiser: { select: { orgName: true } } } } },
+        })
+      )?.event;
+    const paymentIntent =
+      entries[0]?.stripePaymentIntentId ??
+      (typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id) ??
+      "Not recorded";
     await sendPaymentAdjustmentEmails(await listAdminReviewRecipients(), {
       heading: "Refund failed",
       tone: "danger",
       title: "A refund did not reach the athlete.",
       sub:
         `Stripe accepted this refund, then it failed: ${describeRefundFailure(refund.failure_reason)}. ` +
-        "The money is back in Startline's balance and the athlete has not been paid. Contact them, return it another way, " +
-        "then mark it resolved under Failed refunds.",
-      eventTitle: event.title,
-      organiserName: event.organiser.orgName ?? "Organiser",
+        "The money is back in Startline's balance and the athlete has not been paid. Contact them and return it another way" +
+        (entries.length
+          ? ", then mark it resolved under Failed refunds."
+          : ". It matched no entry, so it is not listed under Failed refunds."),
+      eventTitle: event?.title ?? "Unknown event",
+      organiserName: event?.organiser.orgName ?? "Organiser",
       items: [
         { label: "Refund", value: `${formatAud(refund.amount)} (${refund.id})` },
-        { label: "Athlete", value: entries.map((e) => `${e.athleteName} <${e.athleteEmail}>`).join(", ") },
-        { label: "Payment", value: entries[0].stripePaymentIntentId ?? "Not recorded" },
+        {
+          label: "Athlete",
+          value: entries.length ? entries.map((e) => `${e.athleteName} <${e.athleteEmail}>`).join(", ") : "Not matched to an entry",
+        },
+        { label: "Payment", value: paymentIntent },
       ],
     });
   } catch (err) {

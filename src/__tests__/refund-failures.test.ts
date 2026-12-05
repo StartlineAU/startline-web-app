@@ -6,11 +6,14 @@ import type Stripe from "stripe";
 
 const mocks = vi.hoisted(() => ({
   registration: { findMany: vi.fn(), updateMany: vi.fn() },
+  paymentAdjustment: { updateMany: vi.fn(), findUnique: vi.fn() },
   sendAlert: vi.fn(),
   recipients: vi.fn(),
 }));
 
-vi.mock("@/lib/prisma", () => ({ default: { registration: mocks.registration } }));
+vi.mock("@/lib/prisma", () => ({
+  default: { registration: mocks.registration, paymentAdjustment: mocks.paymentAdjustment },
+}));
 vi.mock("@/lib/email", () => ({ sendPaymentAdjustmentEmails: mocks.sendAlert }));
 vi.mock("@/lib/admin-notification-recipients", () => ({ listAdminReviewRecipients: mocks.recipients }));
 
@@ -45,6 +48,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.registration.findMany.mockResolvedValue([entry("reg-1")]);
   mocks.registration.updateMany.mockResolvedValue({ count: 1 });
+  mocks.paymentAdjustment.updateMany.mockResolvedValue({ count: 0 });
+  mocks.paymentAdjustment.findUnique.mockResolvedValue(null);
   mocks.recipients.mockResolvedValue(["ops@startlineau.com"]);
   mocks.sendAlert.mockResolvedValue(undefined);
 });
@@ -109,6 +114,35 @@ describe("handleRefundUpdated", () => {
     mocks.sendAlert.mockRejectedValue(new Error("Resend down"));
     await expect(handleRefundUpdated(refund(), NOW)).resolves.toBeUndefined();
     expect(mocks.registration.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks a dashboard refund's adjustment failed, so it is neither owed nor taken off the payout", async () => {
+    await handleRefundUpdated(refund(), NOW);
+    expect(mocks.paymentAdjustment.updateMany).toHaveBeenCalledWith({
+      where: { stripeObjectId: "re_1", kind: "REFUND", refundFailedAt: null },
+      data: { refundFailedAt: NOW, unallocatedCents: 0 },
+    });
+  });
+
+  it("alerts admins about a failed dashboard refund that matched no entry", async () => {
+    mocks.registration.findMany.mockResolvedValue([]);
+    mocks.paymentAdjustment.updateMany.mockResolvedValue({ count: 1 });
+    mocks.paymentAdjustment.findUnique.mockResolvedValue({
+      event: { title: "Harbour 10K", organiser: { orgName: "Apex" } },
+    });
+
+    await handleRefundUpdated(refund({ payment_intent: "pi_9" }), NOW);
+
+    expect(mocks.registration.updateMany).not.toHaveBeenCalled();
+    const [, alert] = mocks.sendAlert.mock.calls[0];
+    expect(alert).toMatchObject({ eventTitle: "Harbour 10K", organiserName: "Apex" });
+    expect(alert.sub).toContain("matched no entry");
+    expect(alert.items).toEqual(
+      expect.arrayContaining([
+        { label: "Athlete", value: "Not matched to an entry" },
+        { label: "Payment", value: "pi_9" },
+      ]),
+    );
   });
 
   it("records a missing reason as unknown", async () => {

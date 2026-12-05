@@ -27,16 +27,21 @@ export type RecoverableAdjustment = {
   disputeStatus: "OPEN" | "WON" | "LOST" | null;
   afterPayout: boolean;
   recoveredAt: Date | null;
+  /** The refund failed in Stripe after it was recorded: nothing left. */
+  refundFailedAt?: Date | null;
   createdAt: Date;
 };
 
 /**
  * Cents the organiser owes for one adjustment, recovered or not. A refund after
  * payout is owed in full; a lost dispute is owed with Stripe's dispute fee. An
- * open dispute is not owed yet, and a won one never is.
+ * open dispute is not owed yet, and a won one never is. A refund that failed
+ * never left Startline's balance, so it is not owed either.
  */
-export function adjustmentOwedCents(a: Pick<RecoverableAdjustment, "kind" | "amountCents" | "feeCents" | "disputeStatus" | "afterPayout">): number {
-  if (!a.afterPayout) return 0;
+export function adjustmentOwedCents(
+  a: Pick<RecoverableAdjustment, "kind" | "amountCents" | "feeCents" | "disputeStatus" | "afterPayout" | "refundFailedAt">,
+): number {
+  if (!a.afterPayout || a.refundFailedAt) return 0;
   if (a.kind === "REFUND") return a.amountCents;
   if (a.disputeStatus === "LOST") return a.amountCents + a.feeCents;
   return 0;
@@ -98,6 +103,7 @@ export async function getOutstandingRecoveries(): Promise<EventRecovery[]> {
         some: {
           afterPayout: true,
           recoveredAt: null,
+          refundFailedAt: null,
           OR: [{ kind: "REFUND" }, { kind: "DISPUTE", disputeStatus: "LOST" }],
         },
       },
@@ -118,6 +124,7 @@ export async function getOutstandingRecoveries(): Promise<EventRecovery[]> {
           disputeStatus: true,
           afterPayout: true,
           recoveredAt: true,
+          refundFailedAt: true,
           createdAt: true,
         },
       },
@@ -151,6 +158,7 @@ export async function markRecovered(adjustmentId: string, now: Date = new Date()
       disputeStatus: true,
       afterPayout: true,
       recoveredAt: true,
+      refundFailedAt: true,
     },
   });
   if (!adjustment || adjustment.recoveredAt) return null;

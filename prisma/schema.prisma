@@ -397,6 +397,9 @@ model PaymentAdjustment {
   // When an admin recorded getting an afterPayout amount back from the
   // organiser. Until then it counts as owed on /admin/payouts (#636).
   recoveredAt           DateTime?
+  // A refund Stripe accepted and later reported failed (#636). The money never
+  // left, so it is not owed, not taken off the payout and not matched.
+  refundFailedAt        DateTime?
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
 

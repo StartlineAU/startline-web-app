@@ -51,6 +51,10 @@ describe("adjustmentOwedCents", () => {
     expect(adjustmentOwedCents(adj({ kind: "DISPUTE", disputeStatus: "LOST", feeCents: 2500 }))).toBe(7500);
   });
 
+  it("owes nothing for a refund that failed in Stripe: the money never left", () => {
+    expect(adjustmentOwedCents(adj({ refundFailedAt: CREATED }))).toBe(0);
+  });
+
   it("owes nothing on an open or won dispute", () => {
     expect(adjustmentOwedCents(adj({ kind: "DISPUTE", disputeStatus: "OPEN", feeCents: 2500 }))).toBe(0);
     expect(adjustmentOwedCents(adj({ kind: "DISPUTE", disputeStatus: "WON" }))).toBe(0);
@@ -120,7 +124,7 @@ describe("markRecovered", () => {
   });
 
   it("refuses what is not owed, or already recovered", async () => {
-    for (const row of [null, stored({ afterPayout: false }), stored({ recoveredAt: CREATED }), stored({ kind: "DISPUTE", disputeStatus: "OPEN" })]) {
+    for (const row of [null, stored({ afterPayout: false }), stored({ recoveredAt: CREATED }), stored({ kind: "DISPUTE", disputeStatus: "OPEN" }), stored({ refundFailedAt: CREATED })]) {
       mocks.paymentAdjustment.findUnique.mockResolvedValue(row);
       expect(await markRecovered("adj-1", NOW)).toBeNull();
     }

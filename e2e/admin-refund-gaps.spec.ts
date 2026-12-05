@@ -25,6 +25,7 @@ const ADJUSTMENTS = {
   refund: "re_e2e_refund_gaps_after_payout",
   dispute: "du_e2e_refund_gaps_lost",
   beforePayout: "re_e2e_refund_gaps_before_payout",
+  failed: "re_e2e_refund_gaps_failed_after_payout",
 };
 
 async function cleanup() {
@@ -99,6 +100,8 @@ test.beforeEach(async () => {
       { stripeObjectId: ADJUSTMENTS.dispute, kind: "DISPUTE", disputeStatus: "LOST", eventId: EVENT_ID, stripePaymentIntentId: "pi_e2e_b", amountCents: 4823, feeCents: 2500, afterPayout: true },
       // Not owed: taken off the payout before it ran.
       { stripeObjectId: ADJUSTMENTS.beforePayout, kind: "REFUND", eventId: EVENT_ID, stripePaymentIntentId: "pi_e2e_c", amountCents: 9999, unallocatedCents: 9999, afterPayout: false },
+      // Not owed: a refund after payout that then failed, so no money left.
+      { stripeObjectId: ADJUSTMENTS.failed, kind: "REFUND", eventId: EVENT_ID, stripePaymentIntentId: "pi_e2e_d", amountCents: 7777, afterPayout: true, refundFailedAt: new Date() },
     ],
   });
 });
@@ -151,11 +154,12 @@ test("the amount an organiser owes after payout shows per event and drops as it 
   const event = page.getByTestId("owed-event").filter({ hasText: EVENT_TITLE });
   await expect(event).toBeVisible({ timeout: 15000 });
   // $48.23 refund + $48.23 lost dispute + $25.00 dispute fee. The refund
-  // taken off before payout is not owed.
+  // taken off before payout, and the one that failed, are not owed.
   await expect(event).toContainText("Apex Endurance Events");
   await expect(event).toContainText("$121.46");
   await expect(event).toContainText(ADJUSTMENTS.refund);
   await expect(event).not.toContainText(ADJUSTMENTS.beforePayout);
+  await expect(event).not.toContainText(ADJUSTMENTS.failed);
 
   const refundLine = event.locator("li").filter({ hasText: ADJUSTMENTS.refund });
   await refundLine.getByRole("button", { name: "Mark recovered" }).click();
